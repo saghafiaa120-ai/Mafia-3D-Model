@@ -6,36 +6,128 @@ fn weapon(b: &mut Batch, p: Vec3, id: usize) {
     let body = if id == 2 { 0x756b56 } else { 0x48535a };
     let l = [0.49, 0.22, 0.61][id];
     let at = |x, y, z| p + vec3(x, y, z);
-    b.brick(p, vec3(0.10, 0.13, l), body);
-    b.brick(at(0., 0.055, 0.), vec3(0.104, 0.04, l * 0.94), trim);
-    b.obox(
-        at(0., -0.11, l * 0.21),
-        vec3(0.084, 0.19, 0.095),
-        Quat::from_rotation_x(-0.2),
-        0x293338,
+    let bevel = &[(0., 0.74), (0.035, 1.), (0.94, 1.), (1., 0.84)];
+    b.shell(
+        at(0., 0., l * 0.41),
+        at(0., 0., -l * 0.32),
+        vec2(0.054, 0.062),
+        bevel,
+        8,
+        body,
     );
-    if id != 1 {
-        b.brick(at(0., -0.105, -0.01), vec3(0.075, 0.15, 0.11), 0x343d3d);
-        b.brick(at(0., 0., l * 0.69), vec3(0.075, 0.09, 0.21), metal);
-        for j in 0..6 {
+    b.shell(
+        at(0., 0.015, -l * 0.28),
+        at(0., 0.015, -l * 0.83),
+        vec2(0.022, 0.022),
+        bevel,
+        12,
+        metal,
+    );
+    b.shell(
+        at(0., 0.015, -l * 0.78),
+        at(0., 0.015, -l * 0.88),
+        vec2(0.034, 0.034),
+        bevel,
+        12,
+        trim,
+    );
+    b.soft(
+        at(0., -0.03, l * 0.23),
+        at(0., -0.187, l * 0.31),
+        vec2(0.047, 0.054),
+        0x333d3e,
+    );
+    b.beam(
+        at(0., -0.044, l * 0.03),
+        at(0., -0.104, l * 0.09),
+        0.015,
+        0.017,
+        metal,
+    );
+    b.beam(
+        at(0., -0.104, l * 0.09),
+        at(0., -0.105, l * 0.24),
+        0.015,
+        0.017,
+        metal,
+    );
+    if id == 1 {
+        b.shell(
+            at(0., 0.04, l * 0.43),
+            at(0., 0.04, -l * 0.73),
+            vec2(0.048, 0.04),
+            bevel,
+            8,
+            0x68717a,
+        );
+        for i in 0..5 {
             b.brick(
-                at(0., 0.02, -l * 0.14 - 0.024 * j as f32),
-                vec3(0.113, 0.115, 0.012),
-                0x252f35,
+                at(0., 0.04, l * 0.17 + 0.009 * i as f32),
+                vec3(0.095, 0.043, 0.003),
+                metal,
             );
         }
-        b.brick(at(0., 0.093, l * 0.17), vec3(0.082, 0.03, 0.069), metal);
-        for side in [-1., 1.] {
-            b.brick(
-                at(side * 0.04, 0.119, l * 0.17),
-                vec3(0.012, 0.064, 0.045),
-                trim,
-            );
+    } else {
+        b.shell(
+            at(0., 0., l * 0.39),
+            at(0., -0.03, l * 0.82),
+            vec2(0.042, 0.055),
+            &[(0., 0.8), (0.2, 0.73), (0.47, 0.9), (0.94, 1.4), (1., 1.22)],
+            8,
+            0x404a48,
+        );
+        b.shell(
+            at(0., 0.01, -l * 0.12),
+            at(0., 0.014, -l * 0.64),
+            vec2(0.056, 0.056),
+            bevel,
+            10,
+            if id == 2 { 0x88755b } else { 0x526265 },
+        );
+        for j in 0..7 {
+            let z = -l * 0.17 - j as f32 * 0.027;
+            b.brick(at(0., 0.069, z), vec3(0.065, 0.014, 0.014), metal);
+            for side in [-1., 1.] {
+                b.brick(
+                    at(side * 0.052, 0.01, z),
+                    vec3(0.008, 0.015, 0.018),
+                    0x202c30,
+                );
+            }
         }
-        b.brick(at(0., 0.15, l * 0.17), vec3(0.086, 0.012, 0.045), trim);
+        b.brick(at(-0.049, 0.01, 0.047), vec3(0.012, 0.023, 0.091), 0x202b2e);
+        b.brick(at(-0.057, 0.01, 0.080), vec3(0.017, 0.02, 0.025), trim);
+        if id == 2 {
+            b.shell(
+                at(0., 0.114, l * 0.31),
+                at(0., 0.114, -l * 0.18),
+                vec2(0.042, 0.042),
+                &[
+                    (0., 1.15),
+                    (0.08, 1.18),
+                    (0.21, 0.7),
+                    (0.73, 0.7),
+                    (0.91, 1.2),
+                    (1., 1.2),
+                ],
+                14,
+                metal,
+            );
+            b.brick(at(0., 0.082, 0.), vec3(0.035, 0.048, 0.112), metal);
+        } else {
+            for side in [-1., 1.] {
+                b.beam(
+                    at(side * 0.033, 0.067, l * 0.14),
+                    at(side * 0.028, 0.121, l * 0.13),
+                    0.011,
+                    0.022,
+                    metal,
+                );
+            }
+            b.brick(at(0., 0.121, l * 0.13), vec3(0.063, 0.01, 0.022), trim);
+        }
     }
-    b.brick(at(0., 0., -l * 0.57), vec3(0.047, 0.052, l * 0.29), metal);
-    b.brick(at(0., 0.083, -l * 0.4), vec3(0.016, 0.055, 0.025), 0xaab7a8);
+    b.brick(at(0., 0.069, -l * 0.57), vec3(0.012, 0.05, 0.019), 0x81998c);
 }
 fn torso() -> Batch {
     let mut b = Batch::new();
@@ -218,9 +310,9 @@ pub fn viewmodel(g: &Game) {
         .max(0.);
     let sway = g.walk.sin() * 0.009 * (1. - g.aim);
     let origin = g.eye()
-        + side * ((1. - g.aim) * 0.245 + sway)
-        + up * (-0.19 + g.aim * 0.061 - reload * 0.14)
-        + d * (0.56 - rec * 0.064);
+        + side * ((1. - g.aim) * 0.207 + sway)
+        + up * (-0.185 + g.aim * 0.084 - reload * 0.085 - (g.healing * 2.6).sin().max(0.) * 0.22)
+        + d * (0.70 - rec * 0.047);
     let matrix = Mat4::from_cols(
         side.extend(0.),
         up.extend(0.),
@@ -229,25 +321,45 @@ pub fn viewmodel(g: &Game) {
     ) * Mat4::from_rotation_z(reload * 0.64)
         * Mat4::from_rotation_x(rec * 0.075);
     let mut b = Batch::new();
-    weapon(&mut b, Vec3::ZERO, g.gun);
+    thread_local! {static GEAR:[Batch;3]=std::array::from_fn(|id|{let mut b=Batch::new();weapon(&mut b,Vec3::ZERO,id);b});}
+    transformed(matrix, || GEAR.with(|parts| parts[g.gun].draw()));
+    if g.gun != 1 {
+        let mag = vec3(
+            -reload * 0.045,
+            -0.052 - reload * 0.16,
+            -0.031 + reload * 0.085,
+        );
+        b.shell(
+            mag,
+            mag + vec3(0., -0.128, 0.029),
+            vec2(0.041, 0.058),
+            &[(0., 1.), (0.82, 0.93), (0.89, 1.03), (1., 1.)],
+            8,
+            0x414c48,
+        );
+    }
     for (s, z) in [(1., 0.10), (-1., -0.14)] {
-        let hand = vec3(0.045 * s, -0.082, z);
+        let hand = vec3(
+            0.045 * s,
+            -0.082 - if s < 0. { reload * 0.16 } else { 0. },
+            z + if s < 0. { reload * 0.14 } else { 0. },
+        );
         let wrist = hand + vec3(s * 0.07, -0.034, 0.10);
-        b.beam(
-            wrist + vec3(s * 0.11, -0.13, 0.24),
+        b.soft(
+            wrist + vec3(s * 0.14, -0.15, 0.31),
             wrist,
-            0.115,
-            0.115,
-            0x29364d,
+            vec2(0.077, 0.072),
+            0x30415c,
         );
-        b.beam(
+        b.shell(
+            wrist + vec3(s * 0.015, 0., 0.032),
             wrist,
-            wrist + vec3(-s * 0.012, 0., -0.035),
-            0.09,
-            0.095,
-            0xe3ddd0,
+            vec2(0.053, 0.049),
+            &[(0., 1.), (1., 0.97)],
+            10,
+            0xdbd6c6,
         );
-        b.beam(wrist, hand, 0.082, 0.083, 0xaf8066);
+        b.soft(wrist, hand, vec2(0.049, 0.041), 0xc7b99f);
         for i in 0..4 {
             b.brick(
                 hand + vec3(-s * 0.024, 0.018 - i as f32 * 0.014, -0.023),
