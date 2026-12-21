@@ -65,6 +65,7 @@ fn render(g: &Game, scene: &scenery::Environment, hero: &[(Mesh, bool)], detail:
     let op = &OPS[g.op];
     clear_background(ink(op.sky));
     let mut camera = Camera3D {
+        up: Vec3::Y,
         z_near: 0.035,
         z_far: 152.,
         ..Default::default()
@@ -340,3 +341,4 @@ async fn main() {
         next_frame().await;
     }
 }
+
