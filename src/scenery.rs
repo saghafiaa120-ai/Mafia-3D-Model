@@ -2,6 +2,8 @@ use crate::{campaign::*, geometry::*};
 use macroquad::prelude::*;
 pub struct Environment {
     pub base: Batch,
+    pub signs: Vec<Mesh>,
+    pub paving: Mesh,
     pub sky: Mesh,
     pub trim: Batch,
 }
@@ -17,14 +19,6 @@ pub fn build(id: usize, map: &Site) -> Environment {
     let mut b = Batch::new();
     let mut d = Batch::new();
     b.brick(vec3(0., -0.18, -22.), vec3(155., 0.35, 152.), op.ground);
-    // Raised curbs, inset channels, expansion joints and painted crossing stripes.
-    for i in -10..20 {
-        let z = i as f32 * 3.1;
-        b.brick(vec3(0., 0.004, z), vec3(38., 0.008, 0.023), 0x39464d);
-    }
-    for x in [-16., -8., 0., 8., 16.] {
-        b.brick(vec3(x, 0.005, -23.), vec3(0.026, 0.01, 62.), 0x39464d);
-    }
     for z in [-5., -30., -47.] {
         for j in 0..7 {
             d.brick(
@@ -33,15 +27,6 @@ pub fn build(id: usize, map: &Site) -> Environment {
                 0xc0ad83,
             );
         }
-    }
-    for i in 0..140 {
-        let x = hash(i) * 36. - 18.;
-        let z = hash(i + 201) * 60. - 53.;
-        d.brick(
-            vec3(x, 0.013, z),
-            vec3(0.05 + hash(i + 62) * 0.45, 0.007, 0.06),
-            op.structure,
-        );
     }
     for (i, v) in map.blocks.iter().enumerate() {
         let p = v.p;
@@ -53,12 +38,6 @@ pub fn build(id: usize, map: &Site) -> Environment {
             _ => 0x65727a,
         };
         b.brick(p, s, c);
-        // Painted shadow slab along the foot of each structure.
-        b.brick(
-            vec3(p.x + 0.24, 0.012, p.z + 0.28),
-            vec3(s.x + 0.5, 0.021, s.z + 0.54),
-            0x39474a,
-        );
         b.brick(
             p + Vec3::Y * (s.y * 0.5),
             vec3(s.x + 0.12, 0.14, s.z + 0.12),
@@ -275,12 +254,51 @@ pub fn build(id: usize, map: &Site) -> Environment {
         10,
         0x83ffbd,
     );
+    for i in 0..3 {
+        let x = -26. + 24. * i as f32;
+        let z = -60. + (i % 2) as f32 * 2.;
+        if id == 0 {
+            for j in 0..8 {
+                let t = j as f32 / 8.;
+                let z0 = vec3(x - 2. + 15. * t, 15. + 3. * t, z);
+                let z1 = z0 + vec3(1.875, 0.375, 0.);
+                d.beam(z0 + Vec3::Y * 0.9, z1 + Vec3::Y * 0.9, 0.13, 0.16, 0xbe8f5a);
+                d.beam(z0, z1 + Vec3::Y * 0.9, 0.1, 0.1, 0xd1a367);
+            }
+            d.brick(vec3(x, 16.3, z + 1.23), vec3(2.56, 0.9, 0.06), 0x526d76);
+        }
+        if id == 2 {
+            for j in 0..5 {
+                d.drum(
+                    vec3(x, j as f32 * 2. + 0.7, z),
+                    vec2(5.04, 5.04),
+                    0.09,
+                    1.,
+                    18,
+                    0x899ca1,
+                );
+            }
+        }
+    }
+    for i in 0..6 {
+        let z = 2. - 9. * i as f32;
+        d.brick(vec3(-18.12, 1.3, z), vec3(0.13, 0.16, 3.8), 0xd6ac62);
+        d.beam(
+            vec3(18.31, 1.85, z),
+            vec3(18.31, 1.85, z - 8.8),
+            0.12,
+            0.12,
+            0x99a59a,
+        );
+    }
     let grain = crate::atmosphere::patina();
     for mesh in &mut b.chunks {
         mesh.texture = Some(grain.clone());
     }
     Environment {
         base: b,
+        paving: crate::yard::paving(map, id),
+        signs: crate::yard::signage(map, id),
         trim: d,
         sky: crate::atmosphere::sky(id),
     }

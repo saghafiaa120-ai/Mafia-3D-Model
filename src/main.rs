@@ -10,6 +10,7 @@ mod sim;
 mod sound;
 #[cfg(test)]
 mod tests;
+mod yard;
 use bevy_app::{App, Update};
 use campaign::OPS;
 use geometry::*;
@@ -127,6 +128,10 @@ fn render(g: &Game, scene: &scenery::Environment, hero: &[(Mesh, bool)], detail:
             draw_mesh(&scene.sky)
         });
         scene.base.draw();
+        draw_mesh(&scene.paving);
+        for sign in &scene.signs {
+            draw_mesh(sign);
+        }
         if detail {
             scene.trim.draw();
         }
