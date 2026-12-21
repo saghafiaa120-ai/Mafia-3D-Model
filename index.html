@@ -1,0 +1,288 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101d2b">
+
+    <title>NOIR | Mafia 3D</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@600;700;800&family=Vazirmatn:wght@400;500;600&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            min-height: 100vh;
+            overflow: hidden;
+            background: #101d2b;
+            color: white;
+            font-family: 'Vazirmatn', sans-serif;
+        }
+
+        .background {
+            position: fixed;
+            inset: 0;
+            overflow: hidden;
+            background:
+                radial-gradient(ellipse at 50% 40%, #35495b 0%, #1b2d40 48%, #091421 100%);
+        }
+
+        /* مه و نور شهر */
+
+        .fog {
+            position: absolute;
+            width: 100%;
+            height: 45%;
+            bottom: 20%;
+            background: radial-gradient(
+                ellipse,
+                #9ba8b51c,
+                transparent 70%
+            );
+        }
+
+        /* ساختمان ها */
+
+        .city {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 57%;
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-around;
+            gap: 3px;
+        }
+
+        .building {
+            position: relative;
+            flex: 1;
+            background: linear-gradient(90deg, #091522, #172638 50%, #0a1623);
+            border-top: 2px solid #52607155;
+            box-shadow: inset 0 0 25px #00000055;
+        }
+
+        .building::before {
+            content: "";
+            position: absolute;
+            inset: 12px 8px;
+            background-image:
+                linear-gradient(#d5b98b55 1px, transparent 1px),
+                linear-gradient(90deg, #d5b98b55 1px, transparent 1px);
+            background-size: 19px 25px;
+            opacity: .5;
+        }
+
+        .building:nth-child(1) { height: 42%; }
+        .building:nth-child(2) { height: 68%; }
+        .building:nth-child(3) { height: 53%; }
+        .building:nth-child(4) { height: 82%; }
+        .building:nth-child(5) { height: 62%; }
+        .building:nth-child(6) { height: 92%; }
+        .building:nth-child(7) { height: 57%; }
+        .building:nth-child(8) { height: 76%; }
+        .building:nth-child(9) { height: 48%; }
+        .building:nth-child(10) { height: 69%; }
+        .building:nth-child(11) { height: 43%; }
+
+        .building:nth-child(2)::after,
+        .building:nth-child(6)::after,
+        .building:nth-child(8)::after {
+            content: "";
+            position: absolute;
+            width: 35%;
+            height: 18px;
+            top: -20px;
+            left: 32%;
+            background: #101d2b;
+            border-top: 2px solid #52607155;
+        }
+
+        /* باران */
+
+        .rain {
+            position: absolute;
+            inset: -100px;
+            background-image: repeating-linear-gradient(
+                105deg,
+                transparent 0,
+                transparent 35px,
+                #d9e7f019 36px,
+                transparent 37px
+            );
+            background-size: 50px 80px;
+            animation: rainfall .8s linear infinite;
+            opacity: .5;
+        }
+
+        @keyframes rainfall {
+            to {
+                transform: translateY(80px);
+            }
+        }
+
+        /* عنوان */
+
+        .title {
+            position: absolute;
+            top: 9%;
+            left: 8%;
+            direction: ltr;
+            animation: appear 1.2s ease both;
+        }
+
+        .title h1 {
+            font-family: 'Bodoni Moda', serif;
+            font-size: clamp(75px, 11vw, 135px);
+            line-height: 1;
+            letter-spacing: -5px;
+            color: #eee9e1;
+            text-shadow: 0 5px 35px #00000050;
+        }
+
+        .title p {
+            color: #b6c0ca;
+            font-family: 'Vazirmatn', sans-serif;
+            font-size: 11px;
+            letter-spacing: 5px;
+            margin-top: 13px;
+        }
+
+				/* دکمه مرکزی */
+
+
+		.enter {
+			position: absolute;
+			top: 32%;
+			left: 8%;
+			z-index: 5;
+
+			display: flex;
+			align-items: center;
+			gap: 20px;
+
+			padding: 12px 0;
+			background: transparent;
+			border: none;
+			border-bottom: 1px solid #ffffff70;
+			border-radius: 0;
+
+			color: #eee9e1;
+			text-decoration: none;
+			font-size: 14px;
+			font-weight: 500;
+
+			transition: .3s ease;
+			animation: appear 1.5s ease both;
+		}
+
+		.enter:hover {
+			color: #e58b78;
+			border-color: #e58b78;
+			padding-left: 10px;
+			transform: translateY(-2px);
+		}
+        .arrow {
+            direction: ltr;
+            font-size: 20px;
+        }
+
+        /* خط پایین */
+
+        .footer {
+            position: absolute;
+            bottom: 28px;
+            left: 8%;
+            color: #a4afbb;
+            font-size: 10px;
+            letter-spacing: 3px;
+            direction: ltr;
+        }
+
+        @keyframes appear {
+            from {
+                opacity: 0;
+                translate: 0 15px;
+            }
+            to {
+                opacity: 1;
+                translate: 0 0;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .title {
+                top: 12%;
+                left: 7%;
+            }
+
+            .title h1 {
+                font-size: 85px;
+            }
+
+            .enter {
+                top: 42%;
+                white-space: nowrap;
+            }
+
+            .city {
+                height: 45%;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation: none !important;
+                transition: none !important;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="background">
+
+        <div class="fog"></div>
+
+        <div class="city">
+            <div class="building"></div>
+            <div class="building"></div>
+            <div class="building"></div>
+            <div class="building"></div>
+            <div class="building"></div>
+            <div class="building"></div>
+            <div class="building"></div>
+            <div class="building"></div>
+            <div class="building"></div>
+            <div class="building"></div>
+            <div class="building"></div>
+        </div>
+
+        <div class="rain"></div>
+
+    </div>
+
+    <div class="title">
+        <h1>NOIR</h1>
+        <p>THE CITY NEVER SLEEPS</p>
+    </div>
+
+    <a href="Noir.html" class="enter">
+        ورود به پروژه
+        <span class="arrow">→</span>
+    </a>
+
+    <div class="footer">
+        MAFIA 3D MODEL PROJECT
+    </div>
+
+</body>
+</html>
