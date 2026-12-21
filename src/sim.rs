@@ -157,7 +157,7 @@ impl Game {
             hp: if i % 3 == 2 { 105. } else { 76. },
             phase: i as f32 * 2.3,
             cd: 1.6 + i as f32 * 0.15,
-            yaw: 3.14,
+            yaw: std::f32::consts::PI,
             alert: 0.,
             flash: 0.,
             fallen: 0.,

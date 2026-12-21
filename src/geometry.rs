@@ -13,7 +13,11 @@ impl Batch {
         Self { chunks: Vec::new() }
     }
     fn face(&mut self, pts: &[Vec3], color: Color) {
-        if self.chunks.last().map_or(true, |m| m.vertices.len() > 6000) {
+        if self
+            .chunks
+            .last()
+            .is_none_or(|m| m.vertices.len() > 6000 || m.indices.len() > 15000)
+        {
             self.chunks.push(Mesh {
                 vertices: vec![],
                 indices: vec![],

@@ -71,7 +71,8 @@ pub fn site(id: usize) -> Site {
     add(19., -23., 1., if id == 1 { 3. } else { 1.12 }, 64., 3);
     add(0., 8., 38., 3., 1., 3);
     add(0., -54., 38., 3., 1., 3);
-    let layouts: [&[(f32, f32, f32, f32, f32, u8)]; 3] = [
+    type Structure = (f32, f32, f32, f32, f32, u8);
+    let layouts: [&[Structure]; 3] = [
         &[
             (-12., -7., 7., 3., 8., 0),
             (9., -13., 12., 3., 4., 0),

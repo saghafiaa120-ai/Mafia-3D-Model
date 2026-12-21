@@ -23,6 +23,11 @@ fn window() -> macroquad::conf::Conf {
     macroquad::conf::Conf {
         miniquad_conf: Conf {
             window_title: "Night Frequency | Signal Section".into(),
+            icon: Some(macroquad::miniquad::conf::Icon {
+                small: *include_bytes!("../assets/icon-16.rgba"),
+                medium: *include_bytes!("../assets/icon-32.rgba"),
+                big: *include_bytes!("../assets/icon-64.rgba"),
+            }),
             window_width: 1280,
             window_height: 720,
             sample_count: 1,
