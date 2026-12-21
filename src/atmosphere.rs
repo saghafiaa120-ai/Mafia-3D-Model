@@ -52,17 +52,39 @@ pub fn sky(id: usize) -> Mesh {
     }
     let sun = vec3(-35., [12., 18., 23.][id], -72.);
     let sun_color = ink(if id == 2 { 0xdde8ea } else { 0xffe6aa });
-    for (radius, t) in [(7., 0.18), (5., 0.36), (3., 1.)] {
+    let near_sun = mix(horizon, top, (sun.y / 18. * 0.38).min(0.52));
+    let radii = if id == 2 {
+        [4.2, 2.4, 1.35, 1.28, 0.01]
+    } else {
+        [8.0, 5.2, 2.6, 2.32, 0.01]
+    };
+    for ring in 0..4 {
         for i in 0..40 {
-            let point = |i: usize| {
+            let point = |i: usize, t: usize| {
                 let a = i as f32 * std::f32::consts::TAU / 40.;
-                sun + vec3(radius * a.cos(), radius * a.sin(), t * 0.1)
+                (
+                    sun + vec3(radii[t] * a.cos(), radii[t] * a.sin(), 0.),
+                    mix(near_sun, sun_color, [0., 0.19, 0.36, 1., 1.][t]),
+                )
             };
-            let c = mix(horizon, sun_color, t);
             face(&[
-                (sun + Vec3::Z * t * 0.1, c),
-                (point(i), c),
-                (point(i + 1), c),
+                point(i, ring),
+                point(i + 1, ring),
+                point(i + 1, ring + 1),
+                point(i, ring + 1),
+            ]);
+        }
+    }
+    if id == 2 {
+        for i in 0..108 {
+            let a = i as f32 * 2.39996;
+            let h = 12. + (i as f32 * 13.97).rem_euclid(59.);
+            let p = vec3(87. * a.cos(), h, 87. * a.sin());
+            let c = mix(top, WHITE, 0.3 + (i % 3) as f32 * 0.1);
+            face(&[
+                (p + vec3(-0.09, 0., 0.), c),
+                (p + vec3(0.08, 0., 0.), c),
+                (p + Vec3::Y * 0.16, c),
             ]);
         }
     }

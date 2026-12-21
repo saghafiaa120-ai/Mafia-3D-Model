@@ -67,7 +67,13 @@ fn controls(p: &Profile, skip_look: bool) -> Controls {
         use_key: is_key_down(KeyCode::E),
     }
 }
-fn render(g: &Game, scene: &scenery::Environment, hero: &[(Mesh, bool)], detail: bool) {
+fn render(
+    g: &Game,
+    scene: &scenery::Environment,
+    hero: &[(Mesh, bool)],
+    detail: bool,
+    reduced: &RenderTarget,
+) {
     let live = matches!(g.mode, Mode::Live | Mode::Pause | Mode::Down);
     let t = get_time() as f32;
     let op = &OPS[g.op];
@@ -79,6 +85,10 @@ fn render(g: &Game, scene: &scenery::Environment, hero: &[(Mesh, bool)], detail:
         ..Default::default()
     };
     if live {
+        if !detail {
+            camera.render_target = Some(reduced.clone());
+            camera.aspect = Some(screen_width() / screen_height());
+        }
         camera.position = g.eye() + Vec3::Y * (0.015 * g.walk.sin() * (1. - g.aim));
         camera.target = camera.position + g.dir();
         camera.fovy = (70. - g.aim * 20.).to_radians();
@@ -129,6 +139,9 @@ fn render(g: &Game, scene: &scenery::Environment, hero: &[(Mesh, bool)], detail:
         }
     }
     set_camera(&camera);
+    if camera.render_target.is_some() {
+        clear_background(ink(op.sky));
+    }
     if live {
         transformed(Mat4::from_translation(camera.position), || {
             draw_mesh(&scene.sky)
@@ -200,6 +213,19 @@ fn render(g: &Game, scene: &scenery::Environment, hero: &[(Mesh, bool)], detail:
         );
     }
     set_default_camera();
+    if camera.render_target.is_some() {
+        draw_texture_ex(
+            &reduced.texture,
+            0.,
+            0.,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(screen_width(), screen_height())),
+                flip_y: true,
+                ..Default::default()
+            },
+        );
+    }
 }
 #[cfg(windows)]
 fn focused() -> bool {
@@ -248,6 +274,14 @@ async fn main() {
         .insert_resource(Controls::default())
         .add_systems(Update, sim::update);
     let hero = operator();
+    let reduced = render_target_ex(
+        768,
+        432,
+        RenderTargetParams {
+            sample_count: 1,
+            depth: true,
+        },
+    );
     let mut scene_id = p.op.min(2);
     let mut scene = scenery::build(scene_id, &campaign::site(scene_id));
     let audio = sound::Audio::new().await;
@@ -294,7 +328,7 @@ async fn main() {
             scene_id = g.op;
             scene = scenery::build(g.op, &g.site);
         }
-        render(&g, &scene, &hero, p.detail);
+        render(&g, &scene, &hero, p.detail, &reduced);
         hud.resize();
         let mut a = hud.overlay(&g, &p, get_fps());
         if g.mode == Mode::Live && is_key_pressed(KeyCode::F2) {
@@ -399,8 +433,12 @@ async fn main() {
                 let op = if frame == 116 { 1 } else { 2 };
                 *g = Game::new(op, 0);
                 g.mode = Mode::Live;
-                g.p = vec3(2., 0., -13.);
-                g.yaw = 0.2;
+                g.p = if op == 2 {
+                    vec3(14., 0., -23.)
+                } else {
+                    vec3(2., 0., -13.)
+                };
+                g.yaw = if op == 2 { 1.38 } else { 0.2 };
             }
             if frame == 140 || frame == 200 {
                 get_screen_data()
