@@ -4,6 +4,7 @@ mod atmosphere;
 mod campaign;
 mod geometry;
 mod interface;
+mod landmarks;
 mod profile;
 mod scenery;
 mod sim;
@@ -129,6 +130,7 @@ fn render(g: &Game, scene: &scenery::Environment, hero: &[(Mesh, bool)], detail:
         });
         scene.base.draw();
         draw_mesh(&scene.paving);
+        landmarks::traffic(g);
         for sign in &scene.signs {
             draw_mesh(sign);
         }

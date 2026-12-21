@@ -291,6 +291,7 @@ pub fn build(id: usize, map: &Site) -> Environment {
             0x99a59a,
         );
     }
+    crate::landmarks::structures(id, &mut b);
     let grain = crate::atmosphere::patina();
     for mesh in &mut b.chunks {
         mesh.texture = Some(grain.clone());
