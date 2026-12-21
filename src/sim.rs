@@ -56,7 +56,6 @@ pub struct Guard {
     pub flash: f32,
     pub fallen: f32,
     pub last: Vec3,
-    pub heavy: bool,
 }
 #[derive(Resource)]
 pub struct Game {
@@ -163,7 +162,6 @@ impl Game {
             flash: 0.,
             fallen: 0.,
             last: p,
-            heavy: i % 3 == 2,
         });
     }
     pub fn eye(&self) -> Vec3 {

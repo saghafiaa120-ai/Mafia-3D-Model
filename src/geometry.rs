@@ -33,6 +33,82 @@ impl Batch {
                 .extend_from_slice(&[start, start + i as u16, start + i as u16 + 1]);
         }
     }
+    /// Smooth elliptical cross-sections around a segment, from the first end to the second.
+    pub fn shell(
+        &mut self,
+        a: Vec3,
+        b: Vec3,
+        radius: Vec2,
+        rings: &[(f32, f32)],
+        sides: usize,
+        color: u32,
+    ) {
+        let axis = (b - a).normalize_or_zero();
+        let tangent = if axis.x.abs() < 0.8 { Vec3::X } else { Vec3::Z };
+        let u = (tangent - axis * axis.dot(tangent)).normalize();
+        let v = axis.cross(u);
+        let mut mesh = Mesh {
+            vertices: Vec::with_capacity(rings.len() * sides),
+            indices: Vec::with_capacity((rings.len() - 1) * sides * 6),
+            texture: None,
+        };
+        let lamp = vec3(-0.45, 0.77, -0.45);
+        for (row, &(t, r)) in rings.iter().enumerate() {
+            let (lt, lr) = rings[row.saturating_sub(1)];
+            let (ht, hr) = rings[(row + 1).min(rings.len() - 1)];
+            let slope = (hr - lr) * radius.max_element() / ((ht - lt) * a.distance(b)).max(0.001);
+            for j in 0..sides {
+                let angle = std::f32::consts::TAU * j as f32 / sides as f32;
+                let (sn, cs) = angle.sin_cos();
+                let n = (u * cs + v * sn - axis * slope).normalize();
+                let pos = a.lerp(b, t) + (u * (radius.x * cs) + v * (radius.y * sn)) * r;
+                mesh.vertices.push(Vertex::new2(
+                    pos,
+                    vec2(j as f32 / sides as f32, t),
+                    shade(ink(color), 0.66 + 0.46 * n.dot(lamp).max(0.) + 0.06 * t),
+                ));
+                if row > 0 {
+                    let k = (row * sides + j) as u16;
+                    let next = (row * sides + (j + 1) % sides) as u16;
+                    let gap = sides as u16;
+                    mesh.indices
+                        .extend_from_slice(&[k - gap, next - gap, next, k - gap, next, k]);
+                }
+            }
+        }
+        let count = mesh.vertices.len();
+        if self.chunks.last().is_none_or(|m| {
+            m.vertices.len() + count > 6000 || m.indices.len() + mesh.indices.len() > 15000
+        }) {
+            self.chunks.push(Mesh {
+                vertices: vec![],
+                indices: vec![],
+                texture: None,
+            });
+        }
+        let dest = self.chunks.last_mut().unwrap();
+        let offset = dest.vertices.len() as u16;
+        dest.indices
+            .extend(mesh.indices.into_iter().map(|n| n + offset));
+        dest.vertices.extend(mesh.vertices);
+    }
+    pub fn soft(&mut self, a: Vec3, b: Vec3, r: Vec2, c: u32) {
+        self.shell(
+            a,
+            b,
+            r,
+            &[
+                (0., 0.04),
+                (0.09, 0.75),
+                (0.28, 1.),
+                (0.66, 0.96),
+                (0.91, 0.67),
+                (1., 0.03),
+            ],
+            10,
+            c,
+        );
+    }
     pub fn brick(&mut self, p: Vec3, s: Vec3, c: u32) {
         self.obox(p, s, Quat::IDENTITY, c);
     }
