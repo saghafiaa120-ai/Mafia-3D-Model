@@ -300,7 +300,10 @@ pub fn tick(g: &mut Game, c: &Controls) {
     }
     if g.healing > 0. {
         g.healing = (g.healing - dt).max(0.);
-        if g.healing == 0. { g.hp = (g.hp + 55.).min(100.); g.cues.push(Cue::Key); }
+        if g.healing == 0. {
+            g.hp = (g.hp + 55.).min(100.);
+            g.cues.push(Cue::Key);
+        }
     } else if g.loading > 0. {
         g.loading -= dt;
         if g.loading <= 0. {

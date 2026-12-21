@@ -80,13 +80,56 @@ fn render(g: &Game, scene: &scenery::Environment, hero: &[(Mesh, bool)], detail:
         camera.target = vec3(-0.88, 1.01, 2.0);
         camera.fovy = 39f32.to_radians();
     }
+    if !live {
+        // A studio backdrop isolates the dark coat and hat from the level geometry.
+        let w = screen_width();
+        let h = screen_height();
+        for row in 0..96 {
+            let y = row as f32 / 96.;
+            let glow = (1. - (y - 0.42).abs() * 1.7).max(0.);
+            draw_rectangle(
+                0.,
+                y * h,
+                w,
+                h / 96. + 1.,
+                Color::new(
+                    0.08 + glow * 0.15,
+                    0.14 + glow * 0.17,
+                    0.17 + glow * 0.18,
+                    1.,
+                ),
+            );
+        }
+        for i in 0..30 {
+            draw_line(
+                i as f32 * w / 30.,
+                0.,
+                i as f32 * w / 30.,
+                h,
+                1.,
+                Color::new(0.75, 0.86, 0.85, 0.045),
+            );
+        }
+        for i in 0..18 {
+            draw_line(
+                0.,
+                i as f32 * h / 18.,
+                w,
+                i as f32 * h / 18.,
+                1.,
+                Color::new(0.75, 0.86, 0.85, 0.045),
+            );
+        }
+    }
     set_camera(&camera);
-    transformed(Mat4::from_translation(camera.position), || {
-        draw_mesh(&scene.sky)
-    });
-    scene.base.draw();
-    if detail {
-        scene.trim.draw();
+    if live {
+        transformed(Mat4::from_translation(camera.position), || {
+            draw_mesh(&scene.sky)
+        });
+        scene.base.draw();
+        if detail {
+            scene.trim.draw();
+        }
     }
     if live {
         for e in &g.guards {
@@ -228,6 +271,9 @@ async fn main() {
         render(&g, &scene, &hero, p.detail);
         hud.resize();
         let mut a = hud.overlay(&g, &p, get_fps());
+        if g.mode == Mode::Live && is_key_pressed(KeyCode::F2) {
+            a = Action::Settings;
+        }
         if save_error {
             draw_text(
                 "Checkpoint write failed. Check free space and profile access.",
@@ -342,4 +388,3 @@ async fn main() {
         next_frame().await;
     }
 }
-

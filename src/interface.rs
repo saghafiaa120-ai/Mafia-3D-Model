@@ -116,6 +116,29 @@ impl Hud {
         self.txt(x + w - 58., y + 27., 15., shortcut, c, true);
         hover && is_mouse_button_pressed(MouseButton::Left)
     }
+    fn chart(&self, g: &Game, x: f32, y: f32, scale: f32) {
+        let w = 42. * scale;
+        let h = 66. * scale;
+        self.rect(x - 8., y - 28., w + 16., h + 63., PANEL, 0.96);
+        self.small(x, y - 7., OPS[g.op].site);
+        self.rect(x, y, w, h, 0x263e46, 1.);
+        for i in 0..9 {
+            self.rect(x + i as f32 * 5. * scale, y, 1., h, 0x395158, 1.);
+        }
+        for i in 0..14 {
+            self.rect(x, y + i as f32 * 5. * scale, w, 1., 0x395158, 1.);
+        }
+        let map = |v: Vec3| (x + (v.x + 21.) * scale, y + (v.z + 55.) * scale);
+        for b in &g.site.blocks {
+            let (bx, by) = map(b.p - b.size * 0.5);
+            self.rect(bx, by, b.size.x * scale, b.size.z * scale, 0x829392, 1.);
+        }
+        let (ox, oy) = map(g.destination());
+        self.rect(ox - 4., oy - 4., 8., 8., GOLD, 1.);
+        let (px, py) = map(g.p);
+        self.rect(px - 3., py - 3., 6., 6., 0xc3ffe8, 1.);
+        self.txt(x, y + h + 23., 15., "GOLD  OBJECTIVE", GOLD, true);
+    }
     pub fn overlay(&self, g: &Game, p: &Profile, fps: i32) -> Action {
         let op = &OPS[g.op];
         if g.mode == Mode::Live {
@@ -152,7 +175,11 @@ impl Hud {
                 self.txt(631., 369., 29., "×", GOLD, false);
             }
             self.rect(32., 629., 246., 60., PANEL, 0.85);
-            self.small(48., 652., &format!("HP {:03}    H  MEDKIT �{}", g.hp.ceil() as i32, g.kits));
+            self.small(
+                48.,
+                652.,
+                &format!("HP {:03}    H  MEDKIT x{}", g.hp.ceil() as i32, g.kits),
+            );
             self.rect(48., 666., 205., 6., 0x4b5c60, 1.);
             self.rect(
                 48.,
@@ -178,10 +205,22 @@ impl Hud {
             );
             if g.loading > 0. {
                 self.txt(1118., 668., 17., "RELOADING", GOLD, true);
-                self.rect(1118., 678., 103.*(1.-g.loading/GUNS[g.gun].4), 3., GOLD, 1.);
+                self.rect(
+                    1118.,
+                    678.,
+                    103. * (1. - g.loading / GUNS[g.gun].4),
+                    3.,
+                    GOLD,
+                    1.,
+                );
             }
             self.txt(1173., 31., 16., &format!("{} FPS", fps), WHITE_INK, true);
-            let msg = if g.healing > 0. {format!("Applying field dressing   {:.1}s", g.healing)} else if g.uplink > 0. {
+            if is_key_down(KeyCode::M) {
+                self.chart(g, 1009., 100., 5.0);
+            }
+            let msg = if g.healing > 0. {
+                format!("Applying field dressing   {:.1}s", g.healing)
+            } else if g.uplink > 0. {
                 format!("UPLINK  •  {:.0} s", g.uplink.ceil())
             } else if g.p.distance(g.destination()) < 2.8 {
                 format!("Hold E   /   {}", g.objective())
@@ -240,9 +279,14 @@ impl Hud {
                 if btn(579., "Exit to desktop", "ESC", false) {
                     return Action::Quit;
                 }
-                self.small(854., 645., "OPERATIVE   /   MIDNIGHT");
+                self.rect(610., 638., 651., 65., PANEL, 0.96);
+                self.rect(610., 638., 4., 65., GOLD, 1.);
+                self.small(629., 662., "SIGNAL SECTION   /   FIELD OPERATIVE");
+                self.txt(627., 691., 29., "Midnight", WHITE_INK, false);
+                self.txt(1111., 680., 17., "ACTIVE DUTY", GOLD, true);
             }
             Mode::Brief => {
+                self.chart(g, 1063., 196., 4.4);
                 self.small(
                     50.,
                     145.,
@@ -270,6 +314,7 @@ impl Hud {
             }
             Mode::Pause | Mode::Down => {
                 let dead = g.mode == Mode::Down;
+                self.chart(g, 973., 161., 6.1);
                 self.small(50., 153., "SECURE CHANNEL   /   FIELD STATUS");
                 self.txt(
                     47.,
@@ -387,7 +432,7 @@ impl Hud {
                     "WASD  Move      Shift  Sprint      Space  Jump",
                     "Ctrl / C  Crouch     Sprint + crouch  Slide",
                     "LMB  Fire        RMB  Aim          R  Reload",
-                    "1–3  Weapon      Hold E  Interact   Esc  Pause",
+                    "1-3 Weapon   E Use   H Heal   M Map   Esc Pause",
                 ]
                 .iter()
                 .enumerate()
