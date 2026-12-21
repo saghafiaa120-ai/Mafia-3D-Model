@@ -76,6 +76,17 @@ impl Batch {
                 }
             }
         }
+        for j in 1..sides - 1 {
+            let end = ((rings.len() - 1) * sides) as u16;
+            mesh.indices.extend_from_slice(&[
+                0,
+                (j + 1) as u16,
+                j as u16,
+                end,
+                end + j as u16,
+                end + j as u16 + 1,
+            ]);
+        }
         let count = mesh.vertices.len();
         if self.chunks.last().is_none_or(|m| {
             m.vertices.len() + count > 6000 || m.indices.len() + mesh.indices.len() > 15000

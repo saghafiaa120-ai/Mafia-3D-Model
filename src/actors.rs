@@ -156,6 +156,33 @@ fn torso() -> Batch {
         12,
         plate,
     );
+    b.shell(
+        vec3(0., 0.88, 0.),
+        vec3(0., 0.95, 0.),
+        vec2(0.235, 0.163),
+        &[(0., 0.96), (0.14, 1.), (0.85, 1.), (1., 0.94)],
+        14,
+        0x303b37,
+    );
+    b.brick(vec3(0., 0.921, -0.157), vec3(0.057, 0.043, 0.018), 0xadb29c);
+    b.brick(
+        vec3(-0.094, 1.33, -0.184),
+        vec3(0.092, 0.041, 0.014),
+        0xb9a88a,
+    );
+    b.soft(
+        vec3(0.153, 1.21, -0.16),
+        vec3(0.153, 1.34, -0.16),
+        vec2(0.039, 0.032),
+        0x273b3c,
+    );
+    b.beam(
+        vec3(0.16, 1.30, -0.15),
+        vec3(0.16, 1.44, -0.13),
+        0.01,
+        0.01,
+        0x414f46,
+    );
     for side in [-1., 1.] {
         b.beam(
             vec3(side * 0.145, 1.45, 0.),
@@ -250,6 +277,16 @@ fn torso() -> Batch {
     b
 }
 pub fn guard(e: &Guard, time: f32) {
+    let mut shadow = Batch::new();
+    shadow.drum(
+        e.p + vec3(0.18, 0.015, 0.09),
+        vec2(0.51 + e.fallen * 0.2, 0.28 + e.fallen * 0.42),
+        0.002,
+        1.,
+        14,
+        0x535e5a,
+    );
+    shadow.draw();
     let pose = e.fallen;
     let root = Mat4::from_translation(e.p + Vec3::Y * (0.012 + pose * 0.13))
         * Mat4::from_rotation_y(-e.yaw)
@@ -278,8 +315,8 @@ pub fn guard(e: &Guard, time: f32) {
         );
         b.soft(
             foot + Vec3::Z * 0.087,
-            foot - vec3(0., 0.033, 0.19),
-            vec2(0.094, 0.088),
+            foot - vec3(0., 0.057, 0.19),
+            vec2(0.094, 0.116),
             0x373c39,
         );
     }

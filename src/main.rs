@@ -78,7 +78,7 @@ fn render(g: &Game, scene: &scenery::Environment, hero: &[(Mesh, bool)], detail:
         camera.target = camera.position + g.dir();
         camera.fovy = (70. - g.aim * 20.).to_radians();
     } else {
-        camera.position = vec3(-0.88, 1.35, 5.25);
+        camera.position = vec3(-0.88, 1.35, 5.48);
         camera.target = vec3(-0.88, 1.01, 2.0);
         camera.fovy = 39f32.to_radians();
     }
@@ -167,7 +167,12 @@ fn render(g: &Game, scene: &scenery::Environment, hero: &[(Mesh, bool)], detail:
             };
             draw_line_3d(corner(j), corner(j + 1), ink(0xffe6a1));
         }
-        actors::viewmodel(g);
+        transformed(
+            Mat4::from_translation(g.eye())
+                * Mat4::from_scale(Vec3::splat(0.45))
+                * Mat4::from_translation(-g.eye()),
+            || actors::viewmodel(g),
+        );
     } else {
         let mut plinth = Batch::new();
         plinth.drum(
@@ -215,12 +220,19 @@ async fn main() {
         .filter(|s| s == "--render-check")
         .and_then(|_| std::env::args_os().nth(2))
         .map(std::path::PathBuf::from);
-    let path = Profile::path();
+    let path = bench
+        .as_ref()
+        .map(|dir| dir.join("check-profile.txt"))
+        .unwrap_or_else(Profile::path);
     let mut p = if bench.is_some() {
         Profile::default()
     } else {
         Profile::read(&path)
     };
+    if bench.is_some() && std::env::args_os().any(|a| a == "--reduced") {
+        p.small = true;
+        p.detail = false;
+    }
     if p.small {
         request_new_screen_size(960., 540.);
     }
@@ -238,6 +250,7 @@ async fn main() {
     let mut hud = Hud::new();
     let mut back = Mode::Desk;
     let mut grabbed = false;
+    let mut suppress_look = true;
     let mut save_error = false;
     let mut frame = 0;
     let mut times = Vec::new();
@@ -246,7 +259,8 @@ async fn main() {
         if was_live && bench.is_none() && !focused() {
             app.world_mut().resource_mut::<Game>().mode = Mode::Pause;
         }
-        let input = controls(&p, !grabbed);
+        let input = controls(&p, !grabbed || suppress_look);
+        suppress_look = false;
         *app.world_mut().resource_mut::<Controls>() = if bench.is_some() {
             Controls {
                 dt: get_frame_time(),
@@ -361,6 +375,12 @@ async fn main() {
             if frame == 12 {
                 get_screen_data().export_png(dir.join("desk.png").to_str().unwrap());
             }
+            if frame == 13 {
+                g.mode = Mode::Settings;
+            }
+            if frame == 14 {
+                get_screen_data().export_png(dir.join("settings.png").to_str().unwrap());
+            }
             if frame == 15 {
                 *g = Game::new(0, 0);
                 g.mode = Mode::Live;
@@ -370,16 +390,30 @@ async fn main() {
             if frame == 45 {
                 get_screen_data().export_png(dir.join("field.png").to_str().unwrap());
             }
-            if frame > 60 {
+            if frame == 116 || frame == 176 {
+                let op = if frame == 116 { 1 } else { 2 };
+                *g = Game::new(op, 0);
+                g.mode = Mode::Live;
+                g.p = vec3(2., 0., -13.);
+                g.yaw = 0.2;
+            }
+            if frame == 140 || frame == 200 {
+                get_screen_data()
+                    .export_png(dir.join(format!("site-{}.png", g.op + 1)).to_str().unwrap());
+            }
+            if (61..=110).contains(&frame)
+                || (121..=170).contains(&frame)
+                || (181..=230).contains(&frame)
+            {
                 times.push(get_frame_time() * 1000.);
             }
-            if frame == 210 {
+            if frame == 230 {
                 times.sort_by(f32::total_cmp);
                 std::fs::write(
                     dir.join("frames.txt"),
                     format!(
-                        "1280x720 full detail, 150 frames\nmedian {:.2} ms\np95 {:.2} ms\n",
-                        times[75], times[142]
+                        "{}x{}, {} detail, 150 frames across three sites\nmedian {:.2} ms\np95 {:.2} ms\n",
+                        screen_width(),screen_height(),if p.detail{"full"}else{"reduced"}, times[75], times[142]
                     ),
                 )
                 .unwrap();
@@ -391,6 +425,7 @@ async fn main() {
             set_cursor_grab(live);
             show_mouse(!live);
             grabbed = live;
+            suppress_look = true;
         }
         next_frame().await;
     }
