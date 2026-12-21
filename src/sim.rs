@@ -14,6 +14,7 @@ pub struct Controls {
     pub aim: bool,
     pub fire: bool,
     pub reload: bool,
+    pub heal: bool,
     pub switch: Option<usize>,
     pub use_key: bool,
 }
@@ -76,6 +77,8 @@ pub struct Game {
     pub mags: [i32; 3],
     pub cool: f32,
     pub loading: f32,
+    pub kits: u8,
+    pub healing: f32,
     pub recoil: f32,
     pub impact: f32,
     pub hurt: f32,
@@ -117,6 +120,8 @@ impl Game {
             mags: GUNS.map(|g| g.1),
             cool: 0.,
             loading: 0.,
+            kits: 2,
+            healing: 0.,
             recoil: 0.,
             impact: 0.,
             hurt: 0.,
@@ -288,7 +293,15 @@ pub fn tick(g: &mut Game, c: &Controls) {
         }
     }
     let (_, cap, rate, power, reload) = GUNS[g.gun];
-    if g.loading > 0. {
+    if c.heal && g.hp < 99.9 && g.kits > 0 && g.loading == 0. && g.healing == 0. {
+        g.kits -= 1;
+        g.healing = 1.2;
+        g.cues.push(Cue::Load);
+    }
+    if g.healing > 0. {
+        g.healing = (g.healing - dt).max(0.);
+        if g.healing == 0. { g.hp = (g.hp + 55.).min(100.); g.cues.push(Cue::Key); }
+    } else if g.loading > 0. {
         g.loading -= dt;
         if g.loading <= 0. {
             g.mags[g.gun] = cap;
@@ -434,6 +447,7 @@ pub fn tick(g: &mut Game, c: &Controls) {
 }
 fn checkpoint(g: &mut Game) {
     g.stage = 1;
+    g.kits = 2;
     g.save = true;
     g.note = 5.;
     g.hp = 100.;

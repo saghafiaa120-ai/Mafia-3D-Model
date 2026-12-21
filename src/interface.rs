@@ -152,7 +152,7 @@ impl Hud {
                 self.txt(631., 369., 29., "×", GOLD, false);
             }
             self.rect(32., 629., 246., 60., PANEL, 0.85);
-            self.small(48., 652., "MIDNIGHT   /   VITALS");
+            self.small(48., 652., &format!("HP {:03}    H  MEDKIT �{}", g.hp.ceil() as i32, g.kits));
             self.rect(48., 666., 205., 6., 0x4b5c60, 1.);
             self.rect(
                 48.,
@@ -177,10 +177,11 @@ impl Hud {
                 false,
             );
             if g.loading > 0. {
-                self.txt(1118., 673., 17., "RELOADING", GOLD, true);
+                self.txt(1118., 668., 17., "RELOADING", GOLD, true);
+                self.rect(1118., 678., 103.*(1.-g.loading/GUNS[g.gun].4), 3., GOLD, 1.);
             }
             self.txt(1173., 31., 16., &format!("{} FPS", fps), WHITE_INK, true);
-            let msg = if g.uplink > 0. {
+            let msg = if g.healing > 0. {format!("Applying field dressing   {:.1}s", g.healing)} else if g.uplink > 0. {
                 format!("UPLINK  •  {:.0} s", g.uplink.ceil())
             } else if g.p.distance(g.destination()) < 2.8 {
                 format!("Hold E   /   {}", g.objective())

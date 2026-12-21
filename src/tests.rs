@@ -237,3 +237,13 @@ fn pause_blocks_simulation_and_lethal_damage_stops_play() {
     tick(&mut g, &input());
     assert_eq!(g.mode, Mode::Down);
 }
+
+#[test]
+fn medkits_take_time_block_fire_and_restock_at_checkpoint() {
+    let mut g=live(0);g.guards.clear();
+    tick(&mut g,&Controls{heal:true,..input()});assert_eq!(g.kits,2);
+    g.hp=30.;tick(&mut g,&Controls{heal:true,fire:true,..input()});
+    assert_eq!(g.kits,1);assert_eq!(g.hp,30.);assert_eq!(g.mags[0],24);
+    frames(&mut g,&input(),75);assert_eq!(g.hp,85.);
+    g.p=g.site.console;frames(&mut g,&Controls{use_key:true,..input()},41);assert_eq!(g.kits,2);
+}

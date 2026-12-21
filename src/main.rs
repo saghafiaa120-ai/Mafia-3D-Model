@@ -53,6 +53,7 @@ fn controls(p: &Profile, skip_look: bool) -> Controls {
         aim: is_mouse_button_down(MouseButton::Right),
         fire: is_mouse_button_down(MouseButton::Left) && !skip_look,
         reload: is_key_pressed(KeyCode::R),
+        heal: is_key_pressed(KeyCode::H),
         switch: [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3]
             .iter()
             .position(|k| is_key_pressed(*k)),
