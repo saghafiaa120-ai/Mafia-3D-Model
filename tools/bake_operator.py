@@ -20,7 +20,7 @@ def view(i):
     return data[start:start+v["byteLength"]]
 def values(i):
     a = doc["accessors"][i]
-    return np.frombuffer(view(a["bufferView"]), {5126:"<f4",5125:"<u4",5123:"<u2",5121:"u1"}[a["componentType"]], offset=a.get("byteOffset",0)).reshape(a["count"], -1)
+    return np.frombuffer(view(a["bufferView"]), {5126:"<f4",5125:"<u4",5123:"<u2",5121:"u1"}[a["componentType"]], count=a["count"]*{"SCALAR":1,"VEC3":3,"VEC2":2}[a["type"]], offset=a.get("byteOffset",0)).reshape(a["count"], -1)
 images = sorted({m["pbrMetallicRoughness"]["baseColorTexture"]["index"] for m in doc["materials"] if "baseColorTexture" in m["pbrMetallicRoughness"]})
 u32(len(images))
 for i in images:
@@ -68,3 +68,4 @@ for pos,uv,rgb,tex,idx in parts:
 (root/"assets/midnight.mesh").write_bytes(out.getvalue())
 (root/"assets/CREDITS.txt").write_text("Midnight, supplied noir.glb. Static geometry transformed and lighting baked for Night Frequency.\n"+doc["asset"]["copyright"]+"\n"+"\n".join(doc["asset"]["extras"]["sources"])+"\nhttps://creativecommons.org/licenses/by/3.0/\n")
 print(len(parts),len(out.getvalue()),lo,hi)
+
