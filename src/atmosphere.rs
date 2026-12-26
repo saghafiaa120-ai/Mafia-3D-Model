@@ -276,7 +276,7 @@ fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
     t * t * (3. - 2. * t)
 }
 
-pub fn sky_texture(id: usize) -> Texture2D {
+pub fn bake_sky(id: usize) -> Image {
     let t = theme(id);
     let (w, h) = (1024usize, 512usize);
     let top = ink(t.sky_top);
@@ -372,13 +372,23 @@ pub fn sky_texture(id: usize) -> Texture2D {
             px[i + 3] = 255;
         }
     }
-    let tex = Texture2D::from_rgba8(w as u16, h as u16, &px);
-    tex.set_filter(FilterMode::Linear);
-    tex
+    Image {
+        width: w as u16,
+        height: h as u16,
+        bytes: px,
+    }
 }
 
 pub fn sky(id: usize) -> Mesh {
-    let tex = sky_texture(id);
+    let textures = [
+        include_bytes!("../assets/sites/sky-0.png").as_slice(),
+        include_bytes!("../assets/sites/sky-1.png").as_slice(),
+        include_bytes!("../assets/sites/sky-2.png").as_slice(),
+        include_bytes!("../assets/sites/sky-3.png").as_slice(),
+        include_bytes!("../assets/sites/sky-4.png").as_slice(),
+    ];
+    let tex = Texture2D::from_file_with_format(textures[id], Some(ImageFormat::Png));
+    tex.set_filter(FilterMode::Linear);
     let seg = 64usize;
     let rings = 20usize;
     let mut vertices = Vec::with_capacity((seg + 1) * (rings + 1));

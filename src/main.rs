@@ -25,6 +25,8 @@ use macroquad::prelude::*;
 use post::{Post, PostParams};
 use profile::{Profile, MISSIONS};
 use sim::*;
+const STREAM_VERTICES: usize = 16384;
+const STREAM_INDICES: usize = 49152;
 fn window() -> macroquad::conf::Conf {
     macroquad::conf::Conf {
         miniquad_conf: Conf {
@@ -44,8 +46,8 @@ fn window() -> macroquad::conf::Conf {
             },
             ..Default::default()
         },
-        draw_call_vertex_capacity: 65536,
-        draw_call_index_capacity: 196608,
+        draw_call_vertex_capacity: STREAM_VERTICES,
+        draw_call_index_capacity: STREAM_INDICES,
         ..Default::default()
     }
 }
@@ -397,7 +399,9 @@ fn render(
             };
             draw_line_3d(corner(j), corner(j + 1), ink(0xffe6a1));
         }
-        actors::viewmodel(g, t, cam_pos, cam_dir, cam_up, &scene.lighting);
+        if g.debug_cam.is_none() {
+            actors::viewmodel(g, t, cam_pos, cam_dir, cam_up, &scene.lighting);
+        }
         set_default_camera();
         let flash = scene.theme.lightning * atmosphere::lightning(t);
         let hurt = (g.hurt / 0.34).clamp(0., 1.) * 0.85
@@ -490,6 +494,16 @@ fn focused() -> bool {
 }
 #[macroquad::main(window)]
 async fn main() {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--bake-surfaces")
+    {
+        let path = std::env::args_os()
+            .nth(2)
+            .expect("Baked texture output directory");
+        scenery::bake_surfaces(std::path::Path::new(&path)).expect("Bake scenery textures");
+        return;
+    }
     let bench = std::env::args_os()
         .nth(1)
         .filter(|s| s == "--render-check")
@@ -512,7 +526,7 @@ async fn main() {
         p.detail = false;
     }
     if p.small {
-        request_new_screen_size(960., 540.);
+        request_new_screen_size(960. / screen_dpi_scale(), 540. / screen_dpi_scale());
     }
     let mut g = Game::new_with(p.op.min(MISSIONS - 1), p.stage, p.difficulty);
     g.mode = Mode::Desk;
@@ -671,7 +685,7 @@ async fn main() {
                     Action::Size => {
                         p.small = !p.small;
                         let (w, h) = if p.small { (960., 540.) } else { (1280., 720.) };
-                        request_new_screen_size(w, h);
+                        request_new_screen_size(w / screen_dpi_scale(), h / screen_dpi_scale());
                     }
                     _ => {}
                 }
@@ -759,6 +773,12 @@ async fn main() {
                     38.,
                 ));
             }
+            if frame == 255 {
+                let head = actors::guard_pose(&g.guards[1], g.timer).bones[1];
+                let target = head.transform_point3(vec3(0., 0.105, 0.));
+                let front = head.transform_vector3(vec3(0.35, 0.04, -1.)).normalize();
+                g.debug_cam = Some((target + front * 1.35, target, 38.));
+            }
             if frame == 256 {
                 get_screen_data().export_png(dir.join("guard-aim.png").to_str().unwrap());
                 g.guards[1].hp = 0.;
@@ -839,7 +859,7 @@ async fn main() {
                 let mean = times.iter().sum::<f32>() / times.len() as f32;
                 let percentile = |pct: usize| times[(times.len() - 1) * pct / 100];
                 let slow = times.iter().filter(|&&ms| ms > 1000. / 30.).count();
-                std::fs::write(dir.join("frames.txt"),format!("{}x{}, {} detail, {} frames across five sites\nmean {:.1} FPS\nmedian {:.2} ms\np95 {:.2} ms\np99 {:.2} ms\nframes below 30 FPS {}\n",screen_width(),screen_height(),if p.detail{"full"}else{"reduced"},times.len(),1000./mean,percentile(50),percentile(95),percentile(99),slow)).unwrap();
+                std::fs::write(dir.join("frames.txt"),format!("{}x{}, {} detail, {} frames across five sites\nmean {:.1} FPS\nmedian {:.2} ms\np95 {:.2} ms\np99 {:.2} ms\nframes below 30 FPS {}\n",macroquad::miniquad::window::screen_size().0,macroquad::miniquad::window::screen_size().1,if p.detail{"full"}else{"reduced"},times.len(),1000./mean,percentile(50),percentile(95),percentile(99),slow)).unwrap();
                 break;
             }
         }

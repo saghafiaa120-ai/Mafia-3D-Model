@@ -59,7 +59,7 @@ fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
     t * t * (3. - 2. * t)
 }
 
-pub fn paving(site: &Site, id: usize, theme: &Theme, lights: &[PointLight]) -> Mesh {
+pub fn bake_paving(site: &Site, id: usize, theme: &Theme, lights: &[PointLight]) -> Image {
     let (w, h) = (760usize, 1240usize);
     let mut pixels = vec![0u8; w * h * 4];
     let wet = [0.42f32, 0.14, 0.78, 0.52, 0.2][id.min(4)];
@@ -189,13 +189,28 @@ pub fn paving(site: &Site, id: usize, theme: &Theme, lights: &[PointLight]) -> M
             pixels[idx + 3] = 255;
         }
     }
+    Image {
+        width: w as u16,
+        height: h as u16,
+        bytes: pixels,
+    }
+}
+
+pub fn paving(id: usize) -> Mesh {
+    let textures = [
+        include_bytes!("../assets/sites/yard-0.png").as_slice(),
+        include_bytes!("../assets/sites/yard-1.png").as_slice(),
+        include_bytes!("../assets/sites/yard-2.png").as_slice(),
+        include_bytes!("../assets/sites/yard-3.png").as_slice(),
+        include_bytes!("../assets/sites/yard-4.png").as_slice(),
+    ];
     let points = [
         vec3(-19., 0.001, -54.),
         vec3(19., 0.001, -54.),
         vec3(19., 0.001, 8.),
         vec3(-19., 0.001, 8.),
     ];
-    let tex = Texture2D::from_rgba8(w as u16, h as u16, &pixels);
+    let tex = Texture2D::from_file_with_format(textures[id], Some(ImageFormat::Png));
     tex.set_filter(FilterMode::Linear);
     quad(tex, points, [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y])
 }

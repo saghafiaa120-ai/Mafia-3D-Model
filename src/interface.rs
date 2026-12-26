@@ -276,7 +276,7 @@ impl Hud {
         self.txt(49., 82., 25., g.objective(), WHITE_INK, false);
         let dst = g.destination() - g.p;
         let ang = dst.x.atan2(-dst.z) - g.yaw;
-        let x = 640. + ang.sin() * 440.;
+        let x = 784. + ang.sin() * 332.;
         self.rect(x - 28., 45., 56., 24., PANEL, 0.82);
         self.txt(
             x - 22.,

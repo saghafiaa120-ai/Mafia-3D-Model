@@ -553,17 +553,7 @@ pub fn build(id: usize, map: &Site) -> Environment {
     crate::landmarks::structures(id, &mut base, &mut trim, &mut glow, &mut halo, &t);
 
     // ---- Paving texture with baked shadows, puddles and lamp pools ---------
-    let ground_lights: Vec<PointLight> = lamps
-        .iter()
-        .filter(|l| l.lit)
-        .map(|l| PointLight {
-            p: vec3(l.p.x, 0., l.p.z),
-            color: ink(l.color),
-            radius: 9.5,
-            power: l.power,
-        })
-        .collect();
-    let paving = yard::paving(map, id, &t, &ground_lights);
+    let paving = yard::paving(id);
     let grain = atmosphere::patina();
     for mesh in &mut base.chunks {
         mesh.texture = Some(grain.clone());
@@ -678,4 +668,39 @@ fn skyline(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, t: &Theme, id: 
         base.drum(vec3(x, 0., z), vec2(2.0, 2.0), h, 0.55, 10, u);
         glow.ellipsoid(vec3(x, h + 0.4, z), Vec3::splat(0.3), 8, 4, 0xff5a45);
     }
+}
+
+pub fn bake_surfaces(dir: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    for id in 0..crate::profile::MISSIONS {
+        let lamps = lamps(id);
+        let ground_lights: Vec<PointLight> = lamps
+            .iter()
+            .filter(|l| l.lit)
+            .map(|l| PointLight {
+                p: vec3(l.p.x, 0., l.p.z),
+                color: ink(l.color),
+                radius: 9.5,
+                power: l.power,
+            })
+            .collect();
+
+        let yard = yard::bake_paving(
+            &crate::campaign::site(id),
+            id,
+            &atmosphere::theme(id),
+            &ground_lights,
+        );
+        for (name, img) in [("sky", atmosphere::bake_sky(id)), ("yard", yard)] {
+            image::save_buffer(
+                dir.join(format!("{name}-{id}.png")),
+                &img.bytes,
+                img.width.into(),
+                img.height.into(),
+                image::ColorType::Rgba8,
+            )
+            .map_err(std::io::Error::other)?;
+        }
+    }
+    Ok(())
 }

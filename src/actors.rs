@@ -203,22 +203,31 @@ fn guard_model() -> Model {
         0x2b3433,
     );
     // Helmet
-    m.ellipsoid(
+    m.shell(
         HEAD,
-        vec3(0., 0.228, 0.005),
-        vec3(0.139, 0.115, 0.148),
-        18,
-        8,
+        vec3(0., 0.199, 0.008),
+        vec3(0., 0.347, 0.016),
+        vec2(0.142, 0.151),
+        &[
+            (0., 0.98),
+            (0.14, 1.),
+            (0.40, 0.96),
+            (0.65, 0.80),
+            (0.84, 0.58),
+            (0.96, 0.31),
+            (1., 0.08),
+        ],
+        24,
         CLOTH,
     );
     m.shell(
         HEAD,
-        vec3(0., 0.175, 0.),
-        vec3(0., 0.196, 0.),
-        vec2(0.139, 0.144),
-        &[(0., 1.), (1., 1.)],
-        14,
-        0x323f3d,
+        vec3(0., 0.19, 0.008),
+        vec3(0., 0.205, 0.008),
+        vec2(0.143, 0.153),
+        &[(0., 0.98), (0.35, 1.), (1., 1.)],
+        24,
+        0x35403c,
     );
     m.boxc(
         HEAD,
@@ -1281,24 +1290,48 @@ fn gun_into(m: &mut Model, id: usize) {
             10,
             body,
         );
-        // Angular stock and cheek rest
-        m.boxc(
+        // A padded, tapered silhouette and an inset cheek panel catch grazing light.
+        m.shell(
             V_WEAPON,
-            vec3(0., 0.012, 0.2),
-            vec3(0.044, 0.078, 0.2),
-            0x2c373c,
+            vec3(0., 0.021, 0.09),
+            vec3(0., -0.007, 0.32),
+            vec2(0.034, 0.051),
+            &[
+                (0., 0.56),
+                (0.16, 0.74),
+                (0.43, 0.91),
+                (0.82, 1.),
+                (1., 0.98),
+            ],
+            12,
+            0x485453,
         );
-        m.boxc(
+        m.shell(
             V_WEAPON,
-            vec3(0., 0.05, 0.14),
-            vec3(0.038, 0.03, 0.12),
-            0x232c30,
+            vec3(0., -0.008, 0.31),
+            vec3(0., -0.009, 0.331),
+            vec2(0.036, 0.058),
+            &[(0., 0.91), (0.25, 1.), (0.76, 1.), (1., 0.89)],
+            14,
+            0x303b3c,
         );
-        m.boxc(
+        for j in -2..=2 {
+            let width = 0.052 - 0.005 * (j as f32).abs();
+            m.boxc(
+                V_WEAPON,
+                vec3(0., -0.009 + j as f32 * 0.015, 0.331),
+                vec3(width, 0.003, 0.0016),
+                0x52605f,
+            );
+        }
+        m.shell(
             V_WEAPON,
-            vec3(0., -0.018, 0.325),
-            vec3(0.05, 0.12, 0.035),
-            0x1f2629,
+            vec3(0., 0.039, 0.085),
+            vec3(0., 0.033, 0.233),
+            vec2(0.026, 0.021),
+            &[(0., 0.77), (0.16, 1.), (0.85, 1.), (1., 0.76)],
+            12,
+            0x515e5c,
         );
         m.boxc(
             V_WEAPON,
@@ -1350,24 +1383,6 @@ fn gun_into(m: &mut Model, id: usize) {
             &[(0., 1.), (0.2, 1.06), (0.8, 1.06), (1., 0.9)],
             8,
             0x3a4447,
-        );
-        m.boxc(
-            V_WEAPON,
-            vec3(0., 0.0, 0.2),
-            vec3(0.046, 0.082, 0.2),
-            0x2a3236,
-        );
-        m.boxc(
-            V_WEAPON,
-            vec3(0., 0.046, 0.15),
-            vec3(0.04, 0.028, 0.12),
-            0x20282b,
-        );
-        m.boxc(
-            V_WEAPON,
-            vec3(0., -0.022, 0.325),
-            vec3(0.052, 0.125, 0.035),
-            0x1b2225,
         );
         m.shell(
             V_WEAPON,
@@ -1810,7 +1825,7 @@ pub fn viewmodel(
     let hip = if knife {
         vec3(0.225, -0.24, -0.4)
     } else {
-        vec3(0.235, -0.23, -0.5)
+        vec3(0.20, -0.19, -0.49)
     };
     let ads = if knife {
         vec3(0.12, -0.2, -0.38)
@@ -1822,7 +1837,7 @@ pub fn viewmodel(
         Quat::from_rotation_y(0.3) * Quat::from_rotation_x(0.5) * Quat::from_rotation_z(-0.4)
     } else {
         // Remove the hip carry cant completely at full ADS so the sight line is true.
-        Quat::from_rotation_y(0.035 * (1. - aim))
+        Quat::from_rotation_y(0.14 * (1. - aim)) * Quat::from_rotation_z(-0.055 * (1. - aim))
     };
     // Breathing
     pos += vec3((time * 0.8).sin() * 0.004, (time * 1.5).sin() * 0.005, 0.) * (1. - aim * 0.6);
@@ -1996,8 +2011,10 @@ pub fn viewmodel(
         let shoulder = vec3(side * 0.27, -0.32, 0.02);
         let wrist = hand.w_axis.truncate();
         let pole = vec3(side * 0.8, -0.9, 0.3);
-        let max = 0.3 + 0.285 - 0.005;
-        let target = clamp_reach(shoulder, wrist, max);
+        // Move the virtual shoulder forward as the support hand reaches along the fore-end.
+        let reach = (wrist - shoulder).length();
+        let shoulder = shoulder + (wrist - shoulder).normalize_or_zero() * (reach - 0.58).max(0.);
+        let target = wrist;
         let elbow = two_bone_ik(shoulder, target, 0.3, 0.285, pole);
         let udir = (elbow - shoulder).normalize_or_zero();
         let fdir = (target - elbow).normalize_or_zero();
@@ -2044,7 +2061,7 @@ pub fn vm_muzzle(g: &Game, cam_pos: Vec3, cam_dir: Vec3, cam_up: Vec3) -> Vec3 {
     let hip = if knife {
         vec3(0.225, -0.24, -0.4)
     } else {
-        vec3(0.235, -0.23, -0.5)
+        vec3(0.20, -0.19, -0.49)
     };
     let ads = if knife {
         vec3(0.12, -0.2, -0.38)
@@ -2054,4 +2071,21 @@ pub fn vm_muzzle(g: &Game, cam_pos: Vec3, cam_dir: Vec3, cam_up: Vec3) -> Vec3 {
     let pos = hip.lerp(ads, if knife { aim * 0.5 } else { aim });
     let len = [0.82, 0.275, 0.97, 0.3][g.gun];
     cam_pos + right * (pos.x + 0.03 * (1. - aim)) + up * (pos.y + 0.03) + cam_dir * (0.5 + len)
+}
+
+#[cfg(test)]
+#[test]
+fn character_geometry_fits_streaming_buffers() {
+    let guard = guard_model();
+    let data = include_bytes!("../assets/watch-face.bin");
+    let vertices = u32::from_le_bytes(data[..4].try_into().unwrap()) as usize;
+    let indices = u32::from_le_bytes(data[4..8].try_into().unwrap()) as usize;
+    let mut sizes = vec![(guard.pos.len() + vertices, guard.idx.len() + indices)];
+    sizes.extend((0..4).map(|id| {
+        let m = vm_model(id);
+        (m.pos.len(), m.idx.len())
+    }));
+    for (v, i) in sizes {
+        assert!(v < crate::STREAM_VERTICES && i < crate::STREAM_INDICES);
+    }
 }

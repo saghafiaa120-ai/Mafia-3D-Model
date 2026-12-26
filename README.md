@@ -38,3 +38,5 @@ The simulation runs in Bevy App and ECS. Macroquad handles OpenGL rendering, inp
 To rebuild the Windows GNU release, use stable Rust for x86_64-pc-windows-gnu with MinGW-w64 GCC and windres on PATH. Run `cargo +stable-gnu test --release --locked` and `cargo +stable-gnu build --release --locked`. Run `python tools/package_windows.py` with Python 3.11 or newer for the tested portable ZIP.
 
 For the graphics check, pass `--render-check EXISTING_OUTPUT_DIRECTORY` to the executable. Add `--reduced` to check the smaller window and reduced scenery. The check captures the dossier, settings, all five mission sites and animation review frames (guard walk/aim/death, aim-down-sights, firing, knife, reload, healing and sprint), then writes frame-time percentiles and exits.
+
+The shipping game embeds the five baked sky and ground textures. After changing terrain or lighting, run the rebuilt executable with `--bake-surfaces assets/sites` from the repository root, then rebuild the package.
