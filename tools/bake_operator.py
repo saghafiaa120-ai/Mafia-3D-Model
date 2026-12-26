@@ -72,6 +72,6 @@ for pos,uv,rgb,tex,idx in parts:
     out.write(packed.tobytes())
     out.write(idx.astype("<u2").tobytes())
 (root/"assets/midnight.mesh").write_bytes(out.getvalue())
-(root/"assets/CREDITS.txt").write_text("Midnight, supplied noir.glb. Static geometry transformed and lighting baked for Night Frequency.\n"+doc["asset"]["copyright"]+"\n"+"\n".join(doc["asset"]["extras"]["sources"])+"\nhttps://creativecommons.org/licenses/by/3.0/\n")
+(root/"assets/CREDITS.txt").write_text("Midnight, supplied noir.glb. Static geometry transformed and lighting baked for Night Frequency.\n"+doc["asset"]["copyright"]+"\n"+"\n".join(doc["asset"]["extras"]["sources"])+"\nhttps://creativecommons.org/licenses/by/3.0/\n"+'Guard faces: MakeHuman CC0 base mesh, fitted and cropped to the head; young_lightskinned_male_diffuse and middleage_darkskinned_male_diffuse. Sources: https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj and https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html .\n')
 print(len(parts),len(out.getvalue()),lo,hi)
 

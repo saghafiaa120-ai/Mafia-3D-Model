@@ -207,7 +207,7 @@ pub fn site(id: usize) -> Site {
         blocks,
         console: vec3([-5., 5., -2., 4., -3.][id], 0., -49.),
         exit: vec3(13., 0., 3.),
-        guards: spots[..(6 + id * 2)]
+        guards: spots[..[6,7,8,8,9][id]]
             .iter()
             .map(|&(x, z)| vec3(x, 0., z))
             .collect(),

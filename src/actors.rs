@@ -601,6 +601,24 @@ pub fn guard_pose(e: &Guard, time: f32) -> GuardPose {
     }
 }
 
+/// Intersect the actual animated bone frames, so leaning, stepping and recoil
+/// affect bullet contacts exactly where the figure is rendered.
+pub fn hit_pose(e:&Guard,time:f32,eye:Vec3,dir:Vec3)->Option<(f32,f32)>{
+    let pose=guard_pose(e,time);
+    let shapes=[
+        (HEAD,vec3(0.,0.17,0.),vec3(0.134,0.17,0.143)),(TORSO,vec3(0.,0.21,0.),vec3(0.26,0.35,0.18)),
+        (THIGH_L,vec3(0.,-0.18,0.),vec3(0.112,0.26,0.12)),(THIGH_R,vec3(0.,-0.18,0.),vec3(0.112,0.26,0.12)),
+        (SHIN_L,vec3(0.,-0.18,0.),vec3(0.094,0.25,0.10)),(SHIN_R,vec3(0.,-0.18,0.),vec3(0.094,0.25,0.10)),
+        (UARM_L,vec3(0.,-0.12,0.),vec3(0.092,0.19,0.095)),(UARM_R,vec3(0.,-0.12,0.),vec3(0.092,0.19,0.095)),
+        (FARM_L,vec3(0.,-0.15,0.),vec3(0.074,0.21,0.08)),(FARM_R,vec3(0.,-0.15,0.),vec3(0.074,0.21,0.08)),
+        (FOOT_L,vec3(0.,-0.04,-0.063),vec3(0.08,0.068,0.18)),(FOOT_R,vec3(0.,-0.04,-0.063),vec3(0.08,0.068,0.18))];
+    shapes.into_iter().filter_map(|(id,center,r)|{
+        let inv=pose.bones[id as usize].inverse();let o=(inv.transform_point3(eye)-center)/r;let d=inv.transform_vector3(dir)/r;
+        let a=d.length_squared();let b=o.dot(d);let c=o.length_squared()-1.;let h=b*b-a*c;
+        if h<0.{return None;}let far=(-b+h.sqrt())/a;
+        (far>=0.).then(||(((-b-h.sqrt())/a).max(0.),if id==HEAD{2.}else{1.}))
+    }).min_by(|a,b|a.0.total_cmp(&b.0))
+}
 /// Draw one articulated guard.
 pub fn guard(e: &Guard, time: f32, view: Vec3, lighting: &Lighting) {
     let pose = guard_pose(e, time);

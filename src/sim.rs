@@ -263,6 +263,8 @@ impl Game {
         (self.rng >> 8) as f32 / 16777216.
     }
     fn deploy(&mut self, origin: Vec3) {
+        let cap=(self.site.guards.len() as i32+DIFFICULTY[self.difficulty as usize].3).clamp(3,10) as usize;
+        if self.guards.iter().filter(|e|e.hp>0.).count()>=cap{return;}
         let open=|p:Vec3|p.x.abs()<18. && p.z> -53. && p.z<7. &&
             self.site.blocks.iter().all(|b|!b.hit(p,0.48)) && self.guards.iter().all(|g|g.p.distance_squared(p)>1.);
         let Some(p)=(0..=8).flat_map(|ring|(-ring..=ring).flat_map(move |dx:i32|(-ring..=ring).filter(move |dz|dx.abs().max(dz.abs())==ring).map(move |dz|origin+vec3(dx as f32,0.,dz as f32)))).find(|&p|open(p)) else{return;};
@@ -427,6 +429,7 @@ fn pfx(
 
 pub fn tick(g: &mut Game, c: &Controls) {
     let dt = c.dt.clamp(0., 0.05);
+    let previous_swing=g.melee_t;
     g.timer += dt;
     g.quiet += dt;
     for t in [
@@ -641,9 +644,10 @@ pub fn tick(g: &mut Game, c: &Controls) {
             g.melee_side = -g.melee_side;
             g.recoil = 0.04;
             g.cues.push(Cue::Return);
-            let eye = g.eye();
-            let dir = g.dir();
-            let wall = ray_wall(&g.site.blocks, eye, dir);
+        }
+        if previous_swing>0.22 && g.melee_t<=0.22 && g.melee_t>0. {
+            let eye = g.cam_pos();
+            let dir = g.view_dir();
             let mut best: Option<(usize, f32)> = None;
             for (i, e) in g.guards.iter().enumerate() {
                 if e.hp <= 0. {
@@ -651,7 +655,7 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 }
                 let to = (e.p + Vec3::Y * 1.05) - eye;
                 let dist = to.length();
-                if dist > 2.5 || wall + 0.3 < dist {
+                if dist > 2.35 || ray_wall(&g.site.blocks,eye,to.normalize_or_zero()) < dist {
                     continue;
                 }
                 if to.normalize_or_zero().dot(dir) < 0.5 {
@@ -733,8 +737,8 @@ pub fn tick(g: &mut Game, c: &Controls) {
         g.kick_y.impulse(side_kick);
         g.shot_n = g.shot_n.wrapping_add(1);
         g.cues.push(if g.gun == 2 { Cue::Heavy } else { Cue::Shot });
-        let eye = g.eye();
-        let base_dir = g.dir();
+        let eye = g.cam_pos();
+        let base_dir = g.view_dir();
         // Bloom: hip-fire while moving and sustained fire open the cone.
         let planar = vec2(g.vel.x, g.vel.z).length();
         let spread = ((0.0012 + planar * 0.0009 + g.heat * 0.0022) * (1. - g.aim * 0.75)
@@ -755,12 +759,9 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 e.last = g.p;
                 e.bark = 0.8;
             }
-            for (h, r, m) in [(0.56, 0.36, 1.), (1.13, 0.46, 1.), (1.66, 0.31, 2.0)] {
-                if let Some(d) = sphere(eye, dir, e.p + Vec3::Y * h, r) {
-                    if d < nearest {
-                        nearest = d;
-                        target = Some((i, m));
-                    }
+            if sphere(eye,dir,e.p+Vec3::Y*0.9,1.15).is_some(){
+                if let Some((dist,mult))=crate::actors::hit_pose(e,g.timer,eye,dir){
+                    if dist<nearest{nearest=dist;target=Some((i,mult));}
                 }
             }
         }
@@ -1006,14 +1007,16 @@ pub fn tick(g: &mut Game, c: &Controls) {
             };
             e.look.x += (want_yaw - e.look.x) * (dt * 4.5).min(1.);
             e.look.y += (want_pitch - e.look.y) * (dt * 4.5).min(1.);
-            if visible && e.cd <= 0. {
+            if visible && e.cd <= 0. && e.aim > 0.45 && vec3(e.yaw.sin(),0.,-e.yaw.cos()).dot(face)>0.88 {
                 e.flash = 0.12;
                 e.kick = 1.;
                 let pace = if difficulty == 2 { 0.78 } else { 1. };
                 e.cd = ((1.5 + (i as f32 + t).sin().abs() * 0.9 - op * 0.16) * pace).max(0.55);
                 cues.push(Cue::Return);
                 let evasion = if fast_evade(c) { 0.58 } else { 1. };
-                g.hp -= ((9. + op * 1.3) - dist * 0.17).max(1.5) * evasion * dmg_mult;
+                let accuracy = (0.91 - dist * 0.014 + difficulty as f32 * 0.035).clamp(0.35,0.96);
+                if next_rand() < accuracy * e.aim * evasion {
+                g.hp -= ((9. + op * 1.3) - dist * 0.17).max(1.5) * dmg_mult;
                 g.quiet = 0.;
                 if g.hurt <= 0. {
                     cues.push(Cue::Hurt);
@@ -1021,6 +1024,7 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 g.hurt = 0.34;
                 g.flinch.impulse(-3.2);
                 g.kick_y.impulse((next_rand() - 0.5) * 6.);
+                }
                 // Muzzle flash spark at the guard rifle.
                 let fw = vec3(e.yaw.sin(), 0., -e.yaw.cos());
                 let mp = e.p + Vec3::Y * 1.28 + fw * 0.95 + fw.cross(Vec3::Y) * 0.12;
