@@ -1,5 +1,11 @@
-use crate::{campaign::*, geometry::ink, profile::Profile, sim::*};
+use crate::{
+    campaign::*,
+    geometry::ink,
+    profile::{Profile, MISSIONS, XP_PER_LEVEL},
+    sim::*,
+};
 use macroquad::prelude::*;
+
 pub struct Hud {
     f: Option<Font>,
     mono: Option<Font>,
@@ -11,6 +17,9 @@ const WHITE_INK: u32 = 0xf0f0df;
 const GOLD: u32 = 0xf5bd6d;
 const MUTED: u32 = 0xaac0be;
 const PANEL: u32 = 0x14252c;
+const DEEP: u32 = 0x0b171e;
+const TEAL: u32 = 0x6fd8c0;
+const RED: u32 = 0xf07a62;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Action {
     None,
@@ -25,6 +34,22 @@ pub enum Action {
     Volume,
     Sens,
     Size,
+    OpenSelect,
+    Mission(usize),
+    Difficulty(u8),
+}
+pub fn grade_of(score: u32) -> char {
+    if score >= 1500 {
+        'S'
+    } else if score >= 1150 {
+        'A'
+    } else if score >= 850 {
+        'B'
+    } else if score > 0 {
+        'C'
+    } else {
+        '-'
+    }
 }
 impl Hud {
     pub fn new() -> Self {
@@ -59,6 +84,12 @@ impl Hud {
             color,
         );
     }
+    fn frame(&self, x: f32, y: f32, w: f32, h: f32, c: u32, a: f32, t: f32) {
+        self.rect(x, y, w, t, c, a);
+        self.rect(x, y + h - t, w, t, c, a);
+        self.rect(x, y, t, h, c, a);
+        self.rect(x + w - t, y, t, h, c, a);
+    }
     fn txt(&self, x: f32, y: f32, size: f32, t: &str, c: u32, mono: bool) {
         draw_text_ex(
             t,
@@ -77,7 +108,7 @@ impl Hud {
         );
     }
     fn small(&self, x: f32, y: f32, t: &str) {
-        self.txt(x, y, 17., t, MUTED, true);
+        self.txt(x, y, 16., t, MUTED, true);
     }
     fn para(&self, x: f32, mut y: f32, t: &str) {
         let mut line = String::new();
@@ -94,358 +125,716 @@ impl Hud {
         }
         self.txt(x, y, 23., &line, WHITE_INK, false);
     }
-    fn button(&self, x: f32, y: f32, w: f32, label: &str, shortcut: &str, primary: bool) -> bool {
+    fn hover(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
         let (mx, my) = mouse_position();
-        let hover = Rect::new(
+        Rect::new(
             self.x + x * self.s,
             self.y + y * self.s,
             w * self.s,
-            42. * self.s,
+            h * self.s,
         )
-        .contains(vec2(mx, my));
+        .contains(vec2(mx, my))
+    }
+    fn clicked(&self) -> bool {
+        is_mouse_button_pressed(MouseButton::Left)
+    }
+    fn button(&self, x: f32, y: f32, w: f32, label: &str, shortcut: &str, primary: bool) -> bool {
+        let hover = self.hover(x, y, w, 42.);
         self.rect(
             x,
             y,
             w,
             42.,
-            if hover || primary { GOLD } else { 0x2b4147 },
-            if hover { 1. } else { 0.95 },
+            if hover || primary { GOLD } else { 0x243a42 },
+            if hover { 1. } else { 0.96 },
         );
         let c = if hover || primary { PANEL } else { WHITE_INK };
         self.txt(x + 15., y + 29., 23., label, c, false);
-        self.txt(x + w - 58., y + 27., 15., shortcut, c, true);
-        hover && is_mouse_button_pressed(MouseButton::Left)
+        self.txt(x + w - 62., y + 27., 15., shortcut, c, true);
+        hover && self.clicked()
+    }
+    fn pill(&self, x: f32, y: f32, w: f32, label: &str, active: bool) -> bool {
+        let hover = self.hover(x, y, w, 38.);
+        let (bg, fg) = if active {
+            (GOLD, PANEL)
+        } else if hover {
+            (0x2f4a52, WHITE_INK)
+        } else {
+            (0x1a2f37, MUTED)
+        };
+        self.rect(x, y, w, 38., bg, 0.96);
+        self.txt(x + 16., y + 26., 19., label, fg, false);
+        hover && self.clicked()
     }
     fn chart(&self, g: &Game, x: f32, y: f32, scale: f32) {
         let w = 42. * scale;
         let h = 66. * scale;
         self.rect(x - 8., y - 28., w + 16., h + 63., PANEL, 0.96);
+        self.frame(x - 8., y - 28., w + 16., h + 63., 0x2c444c, 1., 1.);
         self.small(x, y - 7., OPS[g.op].site);
-        self.rect(x, y, w, h, 0x263e46, 1.);
+        self.rect(x, y, w, h, 0x1c313a, 1.);
         for i in 0..9 {
-            self.rect(x + i as f32 * 5. * scale, y, 1., h, 0x395158, 1.);
+            self.rect(x + i as f32 * 5. * scale, y, 1., h, 0x2c464e, 1.);
         }
         for i in 0..14 {
-            self.rect(x, y + i as f32 * 5. * scale, w, 1., 0x395158, 1.);
+            self.rect(x, y + i as f32 * 5. * scale, w, 1., 0x2c464e, 1.);
         }
         let map = |v: Vec3| (x + (v.x + 21.) * scale, y + (v.z + 55.) * scale);
         for b in &g.site.blocks {
             let (bx, by) = map(b.p - b.size * 0.5);
-            self.rect(bx, by, b.size.x * scale, b.size.z * scale, 0x829392, 1.);
+            self.rect(bx, by, b.size.x * scale, b.size.z * scale, 0x7c9092, 1.);
         }
         let (ox, oy) = map(g.destination());
-        self.rect(ox - 4., oy - 4., 8., 8., GOLD, 1.);
+        let pulse = 0.7 + 0.3 * (get_time() as f32 * 4.).sin();
+        self.rect(ox - 4., oy - 4., 8., 8., GOLD, pulse);
         let (px, py) = map(g.p);
         self.rect(px - 3., py - 3., 6., 6., 0xc3ffe8, 1.);
         self.txt(x, y + h + 23., 15., "GOLD  OBJECTIVE", GOLD, true);
     }
+    fn level_bar(&self, p: &Profile, x: f32, y: f32, w: f32) {
+        self.txt(x, y, 18., &format!("LV {:02}", p.level()), GOLD, true);
+        self.txt(
+            x + 74.,
+            y,
+            18.,
+            p.rank().to_uppercase().as_str(),
+            WHITE_INK,
+            true,
+        );
+        self.rect(x, y + 10., w, 5., 0x2b4149, 1.);
+        self.rect(x, y + 10., w * p.level_progress(), 5., GOLD, 1.);
+        self.small(
+            x,
+            y + 33.,
+            &format!("{} / {} XP", p.xp % XP_PER_LEVEL, XP_PER_LEVEL),
+        );
+    }
+
     pub fn overlay(&self, g: &Game, p: &Profile, fps: i32) -> Action {
-        let op = &OPS[g.op];
+        let op = &OPS[g.op.min(OPS.len() - 1)];
         if g.mode == Mode::Live {
-            self.rect(32., 26., 360., 76., PANEL, 0.87);
-            self.rect(32., 26., 4., 76., GOLD, 1.);
-            self.small(
-                49.,
-                52.,
-                &format!("FIELD ORDER  0{} / {}", g.op + 1, op.site),
-            );
-            self.txt(49., 82., 25., g.objective(), WHITE_INK, false);
-            let dst = g.destination() - g.p;
-            let ang = dst.x.atan2(-dst.z) - g.yaw;
-            let x = 640. + ang.sin() * 440.;
-            self.rect(x - 28., 45., 56., 24., PANEL, 0.8);
-            self.txt(
-                x - 22.,
-                63.,
-                16.,
-                &format!("{:.0}m", dst.length()),
-                GOLD,
-                true,
-            );
+            return self.live(g, op, fps);
+        }
+        match g.mode {
+            Mode::Desk => self.desk(p),
+            Mode::Select => self.select(p),
+            Mode::Brief => self.brief(g, p, op),
+            Mode::Pause | Mode::Down => self.pause(g, op),
+            Mode::Settings => self.settings(p),
+            Mode::Report | Mode::End => self.report(g, p, op),
+            _ => Action::None,
+        }
+    }
+
+    fn live(&self, g: &Game, op: &Brief, fps: i32) -> Action {
+        self.rect(32., 26., 380., 76., PANEL, 0.88);
+        self.rect(32., 26., 4., 76., GOLD, 1.);
+        self.small(
+            49.,
+            52.,
+            &format!("FIELD ORDER  0{} / 0{}  /  {}", g.op + 1, OPS.len(), op.site),
+        );
+        self.txt(49., 82., 25., g.objective(), WHITE_INK, false);
+        let dst = g.destination() - g.p;
+        let ang = dst.x.atan2(-dst.z) - g.yaw;
+        let x = 640. + ang.sin() * 440.;
+        self.rect(x - 28., 45., 56., 24., PANEL, 0.82);
+        self.txt(
+            x - 22.,
+            63.,
+            16.,
+            &format!("{:.0}m", dst.length()),
+            GOLD,
+            true,
+        );
+        // Dynamic crosshair with spread feedback; fades away down the sights.
+        let ch_alpha = (1. - g.aim * 1.15).clamp(0., 1.);
+        if ch_alpha > 0.01 {
             let gap = 5. + (1. - g.aim) * 3. + g.recoil * 52.;
+            let ch = if g.impact > 0. { GOLD } else { WHITE_INK };
             for (x, y, w, h) in [
                 (-gap - 6., 0., 6., 1.5),
                 (gap, 0., 6., 1.5),
                 (0., -gap - 6., 1.5, 6.),
                 (0., gap, 1.5, 6.),
             ] {
-                self.rect(640. + x, 360. + y, w, h, WHITE_INK, 0.9);
+                self.rect(640. + x, 360. + y, w, h, ch, 0.9 * ch_alpha);
             }
-            if g.impact > 0. {
-                self.txt(631., 369., 29., "×", GOLD, false);
-            }
-            self.rect(32., 629., 246., 60., PANEL, 0.85);
-            self.small(
-                48.,
-                652.,
-                &format!("HP {:03}    H  MEDKIT x{}", g.hp.ceil() as i32, g.kits),
-            );
-            self.rect(48., 666., 205., 6., 0x4b5c60, 1.);
-            self.rect(
-                48.,
-                666.,
-                205. * g.hp.max(0.) / 100.,
-                6.,
-                if g.hp < 30. { 0xf78369 } else { 0x98d1b4 },
-                1.,
-            );
-            self.rect(945., 616., 303., 73., PANEL, 0.9);
-            self.small(
-                960.,
-                640.,
-                &format!("0{}  {}", g.gun + 1, GUNS[g.gun].0.to_uppercase()),
-            );
+        }
+        // Tiny centre pip for the braced sight picture.
+        if g.aim > 0.5 {
+            self.rect(639.25, 359.25, 1.5, 1.5, GOLD, (g.aim - 0.5) * 1.4);
+        }
+        if g.impact > 0. {
+            self.txt(630., 370., 30., "×", GOLD, false);
+        }
+        self.rect(32., 629., 246., 60., PANEL, 0.86);
+        self.rect(
+            32.,
+            629.,
+            4.,
+            60.,
+            if g.hp < 30. { RED } else { TEAL },
+            1.,
+        );
+        self.small(
+            48.,
+            652.,
+            &format!("HP {:03}    H  MEDKIT x{}", g.hp.ceil() as i32, g.kits),
+        );
+        self.rect(48., 666., 205., 6., 0x3b4c52, 1.);
+        self.rect(
+            48.,
+            666.,
+            205. * g.hp.max(0.) / 100.,
+            6.,
+            if g.hp < 30. { RED } else { 0x98d1b4 },
+            1.,
+        );
+        self.rect(945., 610., 303., 100., PANEL, 0.9);
+        self.rect(945., 610., 4., 100., GOLD, 1.);
+        self.small(
+            960.,
+            634.,
+            &format!("0{}  {}", g.gun + 1, GUNS[g.gun].0.to_uppercase()),
+        );
+        if g.gun == 3 {
+            self.txt(960., 672., 30., "MELEE", WHITE_INK, false);
+            self.txt(1090., 670., 14., "LMB  SLASH", GOLD, true);
+        } else {
+            let low = g.mags[g.gun] <= GUNS[g.gun].1 / 4;
             self.txt(
                 960.,
-                677.,
+                672.,
                 34.,
                 &format!("{:02}  /  {:02}", g.mags[g.gun], GUNS[g.gun].1),
+                if low { GOLD } else { WHITE_INK },
+                false,
+            );
+        }
+        if g.loading > 0. {
+            self.txt(1120., 662., 17., "RELOADING", GOLD, true);
+            self.rect(
+                1120.,
+                672.,
+                101. * (1. - g.loading / GUNS[g.gun].4),
+                3.,
+                GOLD,
+                1.,
+            );
+        }
+        for i in 0..GUNS.len() {
+            let active = i == g.gun;
+            let x = 960. + i as f32 * 68.;
+            self.rect(x, 684., 60., 3., if active { GOLD } else { 0x3a5058 }, 1.);
+            self.txt(
+                x + 2.,
+                700.,
+                13.,
+                &format!("0{}", i + 1),
+                if active { GOLD } else { MUTED },
+                true,
+            );
+        }
+        self.txt(1158., 31., 16., &format!("{} FPS", fps), WHITE_INK, true);
+        if is_key_down(KeyCode::M) {
+            self.chart(g, 1009., 100., 5.0);
+        }
+        let msg = if g.healing > 0. {
+            format!("Applying field dressing   {:.1}s", g.healing)
+        } else if g.uplink > 0. {
+            format!("UPLINK  •  {:.0} s", g.uplink.ceil())
+        } else if g.p.distance(g.destination()) < 2.8 {
+            format!("Hold E   /   {}", g.objective())
+        } else if g.note > 0. {
+            op.radio.to_string()
+        } else if g.timer < 4. {
+            "Kite: Channel open, Midnight. Follow the range marker.".into()
+        } else {
+            String::new()
+        };
+        if !msg.is_empty() {
+            let w = (msg.len() as f32 * 10.8 + 34.).min(940.);
+            self.rect(640. - w * 0.5, 536., w, 42., PANEL, 0.88);
+            self.rect(640. - w * 0.5, 536., 3., 42., GOLD, 0.9);
+            self.txt(652. - w * 0.5, 563., 19., &msg, WHITE_INK, false);
+        }
+        if g.hold > 0. {
+            self.rect(520., 586., 240., 5., 0x2b4149, 1.);
+            self.rect(520., 586., 240. * g.hold / 0.65, 5., GOLD, 1.);
+        }
+        if g.hurt > 0. {
+            let a = (g.hurt * 0.9).min(1.);
+            self.rect(0., 0., 1280., 8., 0xa14b40, a);
+            self.rect(0., 712., 1280., 8., 0xa14b40, a);
+        }
+        Action::None
+    }
+
+    fn desk(&self, p: &Profile) -> Action {
+        self.rect(-300., -300., 895., 1320., 0x0c1921, 0.95);
+        self.rect(595., -300., 3., 1320., 0x1f3a44, 1.);
+        self.rect(48., 40., 38., 5., GOLD, 1.);
+        self.small(100., 50., "SIGNAL SECTION    /    OPERATIONS");
+        self.small(50., 135., "CAMPAIGN DOSSIER    /    NF-07");
+        self.txt(46., 221., 86., "NIGHT", WHITE_INK, false);
+        self.txt(46., 301., 78., "FREQUENCY", WHITE_INK, false);
+        self.para(
+            50.,
+            363.,
+            "Someone is answering distress calls in a dead man's voice. Find the source before the last ferry sails.",
+        );
+        let enter = is_key_pressed(KeyCode::Enter);
+        let cleared = p.best.iter().filter(|&&b| b > 0).count();
+        if self.button(
+            50.,
+            462.,
+            476.,
+            if cleared >= MISSIONS {
+                "Replay campaign"
+            } else if p.started {
+                "Continue campaign"
+            } else {
+                "Open campaign"
+            },
+            "ENTER",
+            true,
+        ) || enter
+        {
+            return Action::OpenSelect;
+        }
+        if self.button(50., 516., 476., "Field settings", "F2", false)
+            || is_key_pressed(KeyCode::F2)
+        {
+            return Action::Settings;
+        }
+        if self.button(50., 570., 476., "Exit to desktop", "ESC", false) {
+            return Action::Quit;
+        }
+        // Operator service record card
+        self.rect(610., 610., 651., 93., PANEL, 0.96);
+        self.rect(610., 610., 4., 93., GOLD, 1.);
+        self.small(630., 632., "SIGNAL SECTION   /   FIELD OPERATIVE");
+        self.txt(628., 686., 32., "Midnight", WHITE_INK, false);
+        self.level_bar(p, 840., 642., 214.);
+        self.txt(1118., 658., 15., "ACTIVE DUTY", GOLD, true);
+        self.txt(1118., 684., 15., &format!("{:05} PTS", p.xp), MUTED, true);
+        self.small(
+            50.,
+            690.,
+            &format!(
+                "CLEARED {}/{}   /   THREAT {}",
+                cleared,
+                MISSIONS,
+                DIFFICULTY[p.difficulty.min(2) as usize].0.to_uppercase()
+            ),
+        );
+        Action::None
+    }
+
+    fn select(&self, p: &Profile) -> Action {
+        self.rect(-300., -300., 1900., 1400., DEEP, 0.9);
+        self.rect(48., 38., 38., 5., GOLD, 1.);
+        self.small(100., 48., "CAMPAIGN BOARD    /    05 OPERATIONS");
+        self.txt(46., 108., 46., "Choose your operation", WHITE_INK, false);
+        self.level_bar(p, 900., 66., 300.);
+        let mut result = Action::None;
+        for i in 0..MISSIONS {
+            let y = 160. + i as f32 * 92.;
+            let unlocked = p.unlocked(i);
+            let cleared = p.cleared(i);
+            let hover = unlocked && self.hover(48., y, 1184., 82.);
+            self.rect(
+                48.,
+                y,
+                1184.,
+                82.,
+                if hover { 0x1b323c } else { PANEL },
+                if unlocked { 0.95 } else { 0.72 },
+            );
+            self.rect(
+                48.,
+                y,
+                5.,
+                82.,
+                if cleared {
+                    GOLD
+                } else if unlocked {
+                    TEAL
+                } else {
+                    0x33474e
+                },
+                1.,
+            );
+            if hover {
+                self.frame(48., y, 1184., 82., GOLD, 0.9, 2.);
+            }
+            let o = &OPS[i];
+            self.txt(
+                72.,
+                y + 54.,
+                36.,
+                &format!("0{}", i + 1),
+                if unlocked { GOLD } else { 0x54666c },
+                true,
+            );
+            self.txt(
+                138.,
+                y + 42.,
+                29.,
+                o.title,
+                if unlocked { WHITE_INK } else { 0x7c8f94 },
+                false,
+            );
+            self.small(
+                139.,
+                y + 66.,
+                &format!(
+                    "{}   /   {} LOCAL   /   {}",
+                    o.site,
+                    o.time,
+                    o.action.to_uppercase()
+                ),
+            );
+            if !unlocked {
+                self.txt(1000., y + 48., 18., "LOCKED", 0x7c8f94, true);
+            } else if cleared {
+                let b = p.best[i];
+                self.txt(980., y + 36., 16., "CLEARED", GOLD, true);
+                self.txt(980., y + 62., 24., &format!("{:05} PTS", b), WHITE_INK, true);
+                let gr = grade_of(b);
+                self.rect(1130., y + 16., 52., 50., GOLD, 0.95);
+                self.txt(1145., y + 54., 36., &gr.to_string(), PANEL, false);
+            } else {
+                self.txt(1000., y + 48., 18., "READY", TEAL, true);
+            }
+            if hover && self.clicked() {
+                result = Action::Mission(i);
+            }
+        }
+        // Threat level selector
+        let dy = 636.;
+        self.small(50., dy - 10., "THREAT LEVEL");
+        for (i, d) in DIFFICULTY.iter().enumerate() {
+            let x = 50. + i as f32 * 190.;
+            if self.pill(x, dy, 176., d.0, p.difficulty as usize == i) {
+                result = Action::Difficulty(i as u8);
+            }
+        }
+        let d = &DIFFICULTY[p.difficulty.min(2) as usize];
+        self.small(
+            640.,
+            dy + 12.,
+            &format!(
+                "ENEMY DAMAGE x{:.2}   /   ENEMY HEALTH x{:.2}   /   {}",
+                d.1,
+                d.2,
+                if d.3 > 0 {
+                    "REINFORCED PATROLS"
+                } else if d.3 < 0 {
+                    "THIN PATROLS"
+                } else {
+                    "STANDARD PATROLS"
+                }
+            ),
+        );
+        self.small(640., dy + 34., "SELECT A MISSION CARD TO OPEN ITS BRIEFING.");
+        if self.button(1000., 660., 232., "Return", "ESC", false)
+            || is_key_pressed(KeyCode::Escape)
+        {
+            return Action::Desk;
+        }
+        self.small(50., 698., "NIGHT FREQUENCY    /    SIGNAL SECTION");
+        result
+    }
+
+    fn brief(&self, g: &Game, p: &Profile, op: &Brief) -> Action {
+        self.rect(-300., -300., 895., 1320., 0x0c1921, 0.95);
+        self.rect(595., -300., 3., 1320., 0x1f3a44, 1.);
+        self.chart(g, 1052., 176., 4.4);
+        self.rect(48., 40., 38., 5., GOLD, 1.);
+        self.small(100., 50., "SIGNAL SECTION    /    MISSION BRIEFING");
+        self.small(
+            50.,
+            145.,
+            &format!("MISSION  0{} / 0{}     {} LOCAL", g.op + 1, OPS.len(), op.time),
+        );
+        self.txt(48., 220., 60., op.title, WHITE_INK, false);
+        self.txt(51., 262., 23., op.site, GOLD, true);
+        self.para(50., 328., op.story);
+        // Mission facts strip
+        self.rect(50., 392., 470., 78., PANEL, 0.92);
+        let d = &DIFFICULTY[p.difficulty.min(2) as usize];
+        self.small(66., 418., "THREAT LEVEL");
+        self.txt(66., 450., 24., d.0, GOLD, false);
+        self.small(250., 418., "PERSONAL BEST");
+        self.txt(
+            250.,
+            450.,
+            24.,
+            &if p.best[g.op] > 0 {
+                format!("{:05} PTS  ({})", p.best[g.op], grade_of(p.best[g.op]))
+            } else {
+                "NO RECORD".into()
+            },
+            WHITE_INK,
+            false,
+        );
+        let enter = is_key_pressed(KeyCode::Enter);
+        if self.button(
+            50.,
+            499.,
+            476.,
+            if g.stage == 1 {
+                "Deploy at checkpoint"
+            } else {
+                "Deploy Midnight"
+            },
+            "ENTER",
+            true,
+        ) || enter
+        {
+            return Action::Play;
+        }
+        if self.button(50., 555., 476., "Back to board", "ESC", false) {
+            return Action::Desk;
+        }
+        self.small(
+            50.,
+            690.,
+            &format!(
+                "OPERATION 0{} OF 0{}   /   {} OBJECTIVE",
+                g.op + 1,
+                OPS.len(),
+                op.action.to_uppercase()
+            ),
+        );
+        Action::None
+    }
+
+    fn pause(&self, g: &Game, op: &Brief) -> Action {
+        let dead = g.mode == Mode::Down;
+        self.rect(-300., -300., 895., 1320., 0x0c1921, 0.94);
+        self.chart(g, 973., 161., 6.1);
+        self.rect(48., 40., 38., 5., GOLD, 1.);
+        self.small(100., 50., "SECURE CHANNEL    /    FIELD STATUS");
+        self.small(50., 153., &format!("MISSION 0{}  /  {}", g.op + 1, op.site));
+        self.txt(
+            47.,
+            240.,
+            61.,
+            if dead {
+                "Signal lost"
+            } else {
+                "Channel paused"
+            },
+            WHITE_INK,
+            false,
+        );
+        self.para(
+            50.,
+            312.,
+            if dead {
+                "Kite: No response. Re-establishing the link at your last checkpoint."
+            } else {
+                op.story
+            },
+        );
+        let enter = is_key_pressed(KeyCode::Enter);
+        if self.button(
+            50.,
+            460.,
+            476.,
+            if dead {
+                "Retry checkpoint"
+            } else {
+                "Resume mission"
+            },
+            "ENTER",
+            true,
+        ) || enter
+        {
+            return Action::Play;
+        }
+        if self.button(50., 514., 476., "Field settings", "F2", false)
+            || is_key_pressed(KeyCode::F2)
+        {
+            return Action::Settings;
+        }
+        if self.button(50., 568., 476., "Return to dossier", "", false) {
+            return Action::Desk;
+        }
+        self.small(50., 690., "NIGHT FREQUENCY    /    SIGNAL SECTION");
+        Action::None
+    }
+
+    fn settings(&self, p: &Profile) -> Action {
+        self.rect(-300., -300., 1900., 1400., DEEP, 0.92);
+        self.rect(48., 40., 38., 5., GOLD, 1.);
+        self.small(100., 50., "SIGNAL SECTION    /    FIELD SETTINGS");
+        self.txt(48., 142., 57., "Field settings", WHITE_INK, false);
+        for (i, (label, a)) in [
+            (
+                format!(
+                    "Scenery detail     {}",
+                    if p.detail { "Full" } else { "Reduced" }
+                ),
+                Action::Detail,
+            ),
+            (
+                format!(
+                    "Window size       {}",
+                    if p.small { "960 × 540" } else { "1280 × 720" }
+                ),
+                Action::Size,
+            ),
+            (
+                format!("Audio mix          {}%", p.volume * 25),
+                Action::Volume,
+            ),
+            (format!("Look sensitivity     {}", p.sens + 1), Action::Sens),
+            (
+                format!(
+                    "Threat level       {}",
+                    DIFFICULTY[p.difficulty.min(2) as usize].0
+                ),
+                Action::Difficulty((p.difficulty + 1) % 3),
+            ),
+        ]
+        .iter()
+        .enumerate()
+        {
+            if self.button(50., 172. + i as f32 * 48., 476., label, " + ", false) {
+                return *a;
+            }
+        }
+        self.small(50., 436., "FIELD CONTROLS");
+        for (i, line) in [
+            "WASD  Move      Shift  Sprint      Space  Jump",
+            "Ctrl / C  Crouch     Sprint + crouch  Slide",
+            "LMB  Fire / Slash    RMB  Aim     R  Reload",
+            "1-4 / Wheel  Weapons   E Use   H Heal   M Map",
+            "Esc  Pause / Back",
+        ]
+        .iter()
+        .enumerate()
+        {
+            self.txt(50., 468. + i as f32 * 26., 19., line, WHITE_INK, false);
+        }
+        if self.button(50., 636., 476., "Return", "ESC", true) || is_key_pressed(KeyCode::Enter) {
+            return Action::Back;
+        }
+        self.small(50., 698., "NIGHT FREQUENCY    /    SIGNAL SECTION");
+        Action::None
+    }
+
+    fn report(&self, g: &Game, p: &Profile, op: &Brief) -> Action {
+        let end = g.mode == Mode::End;
+        self.rect(-300., -300., 1900., 1400., DEEP, 0.9);
+        self.rect(48., 40., 38., 5., GOLD, 1.);
+        self.small(100., 50., "SIGNAL SECTION    /    AFTER ACTION REPORT");
+        self.small(
+            50.,
+            140.,
+            if end {
+                "TRANSMISSION AUTHENTICATED"
+            } else {
+                "MISSION COMPLETE"
+            },
+        );
+        if end {
+            self.txt(48., 212., 58., "Safe passage", WHITE_INK, false);
+            self.para(
+                50.,
+                292.,
+                "At 21.19 the ferry clears Vey Gate. One by one, the crew read out their names. Midnight closes the channel only after the last voice comes through.",
+            );
+            self.rect(50., 396., 1150., 92., PANEL, 0.95);
+            self.rect(50., 396., 4., 92., GOLD, 1.);
+            self.small(70., 422., "CAMPAIGN RECORD");
+            self.txt(
+                70.,
+                458.,
+                26.,
+                &format!(
+                    "{} / {} CLEARED    {:05} PTS    LEVEL {:02} {}",
+                    p.best.iter().filter(|&&b| b > 0).count(),
+                    MISSIONS,
+                    p.xp,
+                    p.level(),
+                    p.rank().to_uppercase()
+                ),
                 WHITE_INK,
                 false,
             );
-            if g.loading > 0. {
-                self.txt(1118., 668., 17., "RELOADING", GOLD, true);
-                self.rect(
-                    1118.,
-                    678.,
-                    103. * (1. - g.loading / GUNS[g.gun].4),
-                    3.,
-                    GOLD,
-                    1.,
-                );
-            }
-            self.txt(1173., 31., 16., &format!("{} FPS", fps), WHITE_INK, true);
-            if is_key_down(KeyCode::M) {
-                self.chart(g, 1009., 100., 5.0);
-            }
-            let msg = if g.healing > 0. {
-                format!("Applying field dressing   {:.1}s", g.healing)
-            } else if g.uplink > 0. {
-                format!("UPLINK  •  {:.0} s", g.uplink.ceil())
-            } else if g.p.distance(g.destination()) < 2.8 {
-                format!("Hold E   /   {}", g.objective())
-            } else if g.note > 0. {
-                op.radio.to_string()
-            } else if g.timer < 4. {
-                "Kite: Channel open, Midnight. Follow the range marker.".into()
+            self.level_bar(p, 900., 420., 260.);
+        } else {
+            self.txt(48., 212., 58., "Order complete", WHITE_INK, false);
+            self.para(50., 282., op.radio);
+            // Score card
+            let acc = if g.shots > 0 {
+                (g.hits as f32 / g.shots as f32 * 100.).min(100.)
             } else {
-                String::new()
+                100.
             };
-            if !msg.is_empty() {
-                let w = (msg.len() as f32 * 10.8 + 30.).min(940.);
-                self.rect(640. - w * 0.5, 536., w, 44., PANEL, 0.87);
-                self.txt(652. - w * 0.5, 564., 19., &msg, WHITE_INK, false);
+            self.rect(50., 366., 620., 132., PANEL, 0.95);
+            self.rect(50., 366., 4., 132., GOLD, 1.);
+            self.small(70., 392., &format!("OPERATION 0{}  /  {}", g.op + 1, op.site));
+            for (i, (k, v)) in [
+                ("ENGAGEMENTS", format!("{:02}", g.kills)),
+                ("FIELD TIME", format!("{:.0}s", g.timer)),
+                ("ACCURACY", format!("{:.0}%", acc)),
+                (
+                    "THREAT",
+                    DIFFICULTY[p.difficulty.min(2) as usize]
+                        .0
+                        .to_uppercase(),
+                ),
+            ]
+            .iter()
+            .enumerate()
+            {
+                let x = 70. + i as f32 * 148.;
+                self.small(x, 420., k);
+                self.txt(x, 450., 24., v, WHITE_INK, false);
             }
-            if g.hold > 0. {
-                self.rect(520., 586., 240. * g.hold / 0.65, 4., GOLD, 1.);
+            self.txt(
+                70.,
+                486.,
+                18.,
+                &format!(
+                    "SCORE {:05}    BEST {:05}    GRADE {}",
+                    g.score,
+                    p.best[g.op],
+                    grade_of(p.best[g.op].max(g.score))
+                ),
+                GOLD,
+                true,
+            );
+            // Grade badge
+            let gr = grade_of(g.score.max(p.best[g.op]));
+            self.rect(720., 366., 190., 132., GOLD, 0.96);
+            self.small(738., 392., "GRADE");
+            self.txt(758., 478., 92., &gr.to_string(), PANEL, false);
+            self.rect(934., 366., 266., 132., PANEL, 0.95);
+            self.small(952., 392., "OPERATOR PROGRESS");
+            self.level_bar(p, 952., 418., 228.);
+            if g.score >= p.best[g.op] && g.score > 0 {
+                self.txt(952., 484., 16., "NEW PERSONAL BEST", TEAL, true);
             }
-            if g.hurt > 0. {
-                let a = g.hurt * 0.9;
-                self.rect(0., 0., 1280., 8., 0xa14b40, a);
-                self.rect(0., 712., 1280., 8., 0xa14b40, a);
-            }
-            return Action::None;
         }
-        self.rect(-300., -300., 895., 1320., 0x0d1b23, 0.96);
-        self.rect(48., 40., 38., 5., GOLD, 1.);
-        self.small(100., 50., "SIGNAL SECTION    /    OPERATIONS");
-        let btn =
-            |y, label: &str, short: &str, primary| self.button(50., y, 476., label, short, primary);
         let enter = is_key_pressed(KeyCode::Enter);
-        match g.mode {
-            Mode::Desk => {
-                self.small(50., 135., "CAMPAIGN DOSSIER    /    NF-07");
-                self.txt(46., 221., 86., "NIGHT", WHITE_INK, false);
-                self.txt(46., 301., 78., "FREQUENCY", WHITE_INK, false);
-                self.para(50.,363.,"Someone is answering distress calls in a dead man's voice. Find the source before the last ferry sails.");
-                if btn(
-                    471.,
-                    if p.op == 3 {
-                        "Replay campaign"
-                    } else if p.started {
-                        "Continue campaign"
-                    } else {
-                        "Open campaign"
-                    },
-                    "ENTER",
-                    true,
-                ) || enter
-                {
-                    return Action::Deploy;
-                }
-                if btn(525., "Field settings", "F2", false) || is_key_pressed(KeyCode::F2) {
-                    return Action::Settings;
-                }
-                if btn(579., "Exit to desktop", "ESC", false) {
-                    return Action::Quit;
-                }
-                self.rect(610., 638., 651., 65., PANEL, 0.96);
-                self.rect(610., 638., 4., 65., GOLD, 1.);
-                self.small(629., 662., "SIGNAL SECTION   /   FIELD OPERATIVE");
-                self.txt(627., 691., 29., "Midnight", WHITE_INK, false);
-                self.txt(1111., 680., 17., "ACTIVE DUTY", GOLD, true);
-            }
-            Mode::Brief => {
-                self.chart(g, 1063., 196., 4.4);
-                self.small(
-                    50.,
-                    145.,
-                    &format!("MISSION  0{} / 03     {} LOCAL", g.op + 1, op.time),
-                );
-                self.txt(48., 226., 64., op.title, WHITE_INK, false);
-                self.txt(51., 269., 24., op.site, GOLD, true);
-                self.para(50., 337., op.story);
-                if btn(
-                    499.,
-                    if g.stage == 1 {
-                        "Deploy at checkpoint"
-                    } else {
-                        "Deploy Midnight"
-                    },
-                    "ENTER",
-                    true,
-                ) || enter
-                {
-                    return Action::Play;
-                }
-                if btn(555., "Back to dossier", "ESC", false) {
-                    return Action::Desk;
-                }
-            }
-            Mode::Pause | Mode::Down => {
-                let dead = g.mode == Mode::Down;
-                self.chart(g, 973., 161., 6.1);
-                self.small(50., 153., "SECURE CHANNEL   /   FIELD STATUS");
-                self.txt(
-                    47.,
-                    240.,
-                    61.,
-                    if dead {
-                        "Signal lost"
-                    } else {
-                        "Channel paused"
-                    },
-                    WHITE_INK,
-                    false,
-                );
-                self.para(
-                    50.,
-                    312.,
-                    if dead {
-                        "Kite: No response. Re-establishing the link at your last checkpoint."
-                    } else {
-                        op.story
-                    },
-                );
-                if btn(
-                    460.,
-                    if dead {
-                        "Retry checkpoint"
-                    } else {
-                        "Resume mission"
-                    },
-                    "ENTER",
-                    true,
-                ) || enter
-                {
-                    return Action::Play;
-                }
-                if btn(514., "Field settings", "F2", false) || is_key_pressed(KeyCode::F2) {
-                    return Action::Settings;
-                }
-                if btn(568., "Return to dossier", "", false) {
-                    return Action::Desk;
-                }
-            }
-            Mode::Report | Mode::End => {
-                let end = g.mode == Mode::End;
-                self.small(50., 151., "TRANSMISSION AUTHENTICATED");
-                self.txt(
-                    48.,
-                    230.,
-                    58.,
-                    if end {
-                        "Safe passage"
-                    } else {
-                        "Order complete"
-                    },
-                    WHITE_INK,
-                    false,
-                );
-                self.para(50.,312.,if end{"At 21.19 the ferry clears Vey Gate. One by one, the crew read out their names. Midnight closes the channel only after the last voice comes through."}else{op.radio});
-                if !end {
-                    self.small(
-                        50.,
-                        454.,
-                        &format!(
-                            "ENGAGEMENTS WON   {:02}     FIELD TIME   {:.0}s",
-                            g.kills, g.timer
-                        ),
-                    );
-                }
-                if btn(
-                    530.,
-                    if end {
-                        "Return to dossier"
-                    } else {
-                        "Read dispatch"
-                    },
-                    "ENTER",
-                    true,
-                ) || enter
-                {
-                    return if end { Action::Desk } else { Action::Advance };
-                }
-            }
-            Mode::Settings => {
-                self.txt(48., 147., 57., "Field settings", WHITE_INK, false);
-                for (i, (label, a)) in [
-                    (
-                        format!(
-                            "Scenery detail     {}",
-                            if p.detail { "Full" } else { "Reduced" }
-                        ),
-                        Action::Detail,
-                    ),
-                    (
-                        format!(
-                            "Window size       {}",
-                            if p.small { "960 × 540" } else { "1280 × 720" }
-                        ),
-                        Action::Size,
-                    ),
-                    (
-                        format!("Audio mix          {}%", p.volume * 25),
-                        Action::Volume,
-                    ),
-                    (format!("Look sensitivity     {}", p.sens + 1), Action::Sens),
-                ]
-                .iter()
-                .enumerate()
-                {
-                    if btn(180. + i as f32 * 50., label, " + ", false) {
-                        return *a;
-                    }
-                }
-                self.small(50., 425., "FIELD CONTROLS");
-                for (i, line) in [
-                    "WASD  Move      Shift  Sprint      Space  Jump",
-                    "Ctrl / C  Crouch     Sprint + crouch  Slide",
-                    "LMB  Fire        RMB  Aim          R  Reload",
-                    "1-3 Weapon   E Use   H Heal   M Map   Esc Pause",
-                ]
-                .iter()
-                .enumerate()
-                {
-                    self.txt(50., 460. + i as f32 * 27., 19., line, WHITE_INK, false);
-                }
-                if btn(603., "Return", "ESC", true) || enter {
-                    return Action::Back;
-                }
-            }
-            _ => {}
+        let label = if end {
+            "Return to dossier"
+        } else if g.op + 1 >= MISSIONS {
+            "Read dispatch"
+        } else {
+            "Next operation"
+        };
+        if self.button(50., 556., 476., label, "ENTER", true) || enter {
+            return if end { Action::Desk } else { Action::Advance };
         }
-        self.small(50., 685., "NIGHT FREQUENCY    /    SIGNAL SECTION");
+        self.small(50., 698., "NIGHT FREQUENCY    /    SIGNAL SECTION");
         Action::None
     }
 }

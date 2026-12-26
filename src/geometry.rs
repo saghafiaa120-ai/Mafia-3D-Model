@@ -1,41 +1,204 @@
 use macroquad::prelude::*;
+
 pub fn ink(hex: u32) -> Color {
     Color::from_hex(hex)
 }
 pub fn shade(c: Color, f: f32) -> Color {
     Color::new((c.r * f).min(1.), (c.g * f).min(1.), (c.b * f).min(1.), c.a)
 }
+pub fn mixc(a: Color, b: Color, t: f32) -> Color {
+    let t = t.clamp(0., 1.);
+    Color::new(
+        a.r + (b.r - a.r) * t,
+        a.g + (b.g - a.g) * t,
+        a.b + (b.b - a.b) * t,
+        a.a + (b.a - a.a) * t,
+    )
+}
+pub fn with_alpha(c: Color, a: f32) -> Color {
+    Color::new(c.r, c.g, c.b, a)
+}
+
+/// A baked local light (lamp, beacon, window spill).
+#[derive(Clone, Copy, Debug)]
+pub struct PointLight {
+    pub p: Vec3,
+    pub color: Color,
+    pub radius: f32,
+    pub power: f32,
+}
+
+/// Scene-wide lighting model: hemisphere ambient, one key light, optional
+/// point lights and distance fog. Static geometry bakes it into vertex colours;
+/// skinned characters evaluate it every frame.
+#[derive(Clone, Debug)]
+pub struct Lighting {
+    pub key_dir: Vec3,
+    pub key_color: Color,
+    pub sky: Color,
+    pub ground: Color,
+    pub rim: Color,
+    pub lights: Vec<PointLight>,
+    pub fog: Color,
+    pub fog_density: f32,
+}
+
+impl Default for Lighting {
+    fn default() -> Self {
+        Self {
+            key_dir: vec3(-0.43, 0.84, 0.32).normalize(),
+            key_color: Color::new(0.92, 0.88, 0.8, 1.),
+            sky: Color::new(0.4, 0.46, 0.52, 1.),
+            ground: Color::new(0.22, 0.23, 0.25, 1.),
+            rim: Color::new(0.35, 0.42, 0.5, 1.),
+            lights: Vec::new(),
+            fog: Color::new(0.6, 0.66, 0.72, 1.),
+            fog_density: 0.0,
+        }
+    }
+}
+
+impl Lighting {
+    fn light_at(&self, base: Color, pos: Vec3, n: Vec3) -> Color {
+        let hemi = 0.5 + 0.5 * n.y;
+        let mut r = self.ground.r + (self.sky.r - self.ground.r) * hemi;
+        let mut g = self.ground.g + (self.sky.g - self.ground.g) * hemi;
+        let mut b = self.ground.b + (self.sky.b - self.ground.b) * hemi;
+        let ndl = n.dot(self.key_dir).max(0.);
+        r += self.key_color.r * ndl;
+        g += self.key_color.g * ndl;
+        b += self.key_color.b * ndl;
+        for l in &self.lights {
+            let d = l.p - pos;
+            let dist2 = d.length_squared();
+            let rad = l.radius;
+            if dist2 >= rad * rad {
+                continue;
+            }
+            let dist = dist2.sqrt();
+            let att = 1. - dist / rad;
+            let att = att * att * l.power;
+            let ndl = (0.25 + 0.75 * (d.dot(n) / dist.max(0.001)).max(0.)).max(0.);
+            let k = att * ndl;
+            r += l.color.r * k;
+            g += l.color.g * k;
+            b += l.color.b * k;
+        }
+        Color::new(
+            (base.r * r).min(1.),
+            (base.g * g).min(1.),
+            (base.b * b).min(1.),
+            base.a,
+        )
+    }
+
+    pub fn shade(&self, base: Color, pos: Vec3, n: Vec3) -> Color {
+        let n = if n.length_squared() > 0.0001 {
+            n.normalize()
+        } else {
+            Vec3::Y
+        };
+        let mut c = self.light_at(base, pos, n);
+        // Soft rim term lifts silhouettes off the background.
+        let view = (vec3(0., 1.55, 0.) - pos).normalize_or_zero();
+        let fres = (1. - n.dot(view).abs()).powf(3.);
+        let rim = fres * 0.16;
+        c.r = (c.r + self.rim.r * rim).min(1.);
+        c.g = (c.g + self.rim.g * rim).min(1.);
+        c.b = (c.b + self.rim.b * rim).min(1.);
+        c
+    }
+
+    pub fn shade_view(&self, base: Color, pos: Vec3, n: Vec3, view: Vec3, spec: f32) -> Color {
+        let n = if n.length_squared() > 0.0001 {
+            n.normalize()
+        } else {
+            Vec3::Y
+        };
+        let mut c = self.light_at(base, pos, n);
+        let v = (view - pos).normalize_or_zero();
+        let fres = (1. - n.dot(v).abs()).powf(3.);
+        let rim = fres * 0.28;
+        c.r = (c.r + self.rim.r * rim).min(1.);
+        c.g = (c.g + self.rim.g * rim).min(1.);
+        c.b = (c.b + self.rim.b * rim).min(1.);
+        if spec > 0. {
+            let h = (self.key_dir + v).normalize_or_zero();
+            let s = n.dot(h).max(0.).powf(28.) * spec;
+            c.r = (c.r + self.key_color.r * s).min(1.);
+            c.g = (c.g + self.key_color.g * s).min(1.);
+            c.b = (c.b + self.key_color.b * s).min(1.);
+        }
+        if self.fog_density > 0. {
+            let dist = pos.distance(view);
+            let f = 1. - (-dist * self.fog_density).exp();
+            c = mixc(c, self.fog, f.clamp(0., 0.82));
+        }
+        c
+    }
+}
+
+const CHUNK_VERTS: usize = 12000;
+const CHUNK_INDICES: usize = 36000;
+
 pub struct Batch {
     pub chunks: Vec<Mesh>,
+    pub lighting: Lighting,
+    pub unlit: bool,
 }
+
 impl Batch {
     pub fn new() -> Self {
-        Self { chunks: Vec::new() }
+        Self {
+            chunks: Vec::new(),
+            lighting: Lighting::default(),
+            unlit: false,
+        }
     }
-    fn face(&mut self, pts: &[Vec3], color: Color) {
-        if self
-            .chunks
-            .last()
-            .is_none_or(|m| m.vertices.len() > 6000 || m.indices.len() > 15000)
-        {
+    pub fn with_lighting(lighting: Lighting) -> Self {
+        Self {
+            chunks: Vec::new(),
+            lighting,
+            unlit: false,
+        }
+    }
+    fn ensure(&mut self, verts: usize, indices: usize) {
+        if self.chunks.last().is_none_or(|m| {
+            m.vertices.len() + verts > CHUNK_VERTS || m.indices.len() + indices > CHUNK_INDICES
+        }) {
             self.chunks.push(Mesh {
-                vertices: vec![],
-                indices: vec![],
+                vertices: Vec::with_capacity(verts.max(64)),
+                indices: Vec::with_capacity(indices.max(64)),
                 texture: None,
             });
         }
+    }
+    fn push(&mut self, pts: &[Vec3], normals: &[Vec3], colors: &[Color]) {
+        self.ensure(pts.len(), (pts.len() - 2) * 3);
         let m = self.chunks.last_mut().unwrap();
         let start = m.vertices.len() as u16;
-        let n = (pts[1] - pts[0]).cross(pts[2] - pts[0]).normalize_or_zero();
-        let lit = shade(color, 0.69 + 0.38 * n.dot(vec3(-0.43, 0.84, 0.32)).max(0.));
-        for (i, &p) in pts.iter().enumerate() {
-            let uv = [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y][i];
-            m.vertices.push(Vertex::new2(p, uv, lit));
+        for i in 0..pts.len() {
+            m.vertices.push(Vertex::new2(pts[i], Vec2::ZERO, colors[i]));
         }
         for i in 1..pts.len() - 1 {
             m.indices
                 .extend_from_slice(&[start, start + i as u16, start + i as u16 + 1]);
         }
+        let _ = normals;
+    }
+    fn face(&mut self, pts: &[Vec3], color: Color) {
+        let n = (pts[1] - pts[0]).cross(pts[2] - pts[0]).normalize_or_zero();
+        let center = pts.iter().fold(Vec3::ZERO, |a, &b| a + b) / pts.len() as f32;
+        let c = if self.unlit {
+            color
+        } else {
+            self.lighting.shade(color, center, n)
+        };
+        self.push(pts, &[n; 4], &[c; 4]);
+    }
+    /// A flat quad with per-corner colours (already lit or emissive).
+    pub fn quad(&mut self, pts: [Vec3; 4], colors: [Color; 4]) {
+        self.push(&pts, &[Vec3::Y; 4], &colors);
     }
     /// Smooth elliptical cross-sections around a segment, from the first end to the second.
     pub fn shell(
@@ -47,29 +210,45 @@ impl Batch {
         sides: usize,
         color: u32,
     ) {
+        self.shell_c(a, b, radius, rings, sides, ink(color));
+    }
+    pub fn shell_c(
+        &mut self,
+        a: Vec3,
+        b: Vec3,
+        radius: Vec2,
+        rings: &[(f32, f32)],
+        sides: usize,
+        color: Color,
+    ) {
         let axis = (b - a).normalize_or_zero();
         let tangent = if axis.x.abs() < 0.8 { Vec3::X } else { Vec3::Z };
         let u = (tangent - axis * axis.dot(tangent)).normalize();
         let v = axis.cross(u);
+        let len = a.distance(b).max(0.001);
         let mut mesh = Mesh {
             vertices: Vec::with_capacity(rings.len() * sides),
             indices: Vec::with_capacity((rings.len() - 1) * sides * 6),
             texture: None,
         };
-        let lamp = vec3(-0.45, 0.77, -0.45);
         for (row, &(t, r)) in rings.iter().enumerate() {
             let (lt, lr) = rings[row.saturating_sub(1)];
             let (ht, hr) = rings[(row + 1).min(rings.len() - 1)];
-            let slope = (hr - lr) * radius.max_element() / ((ht - lt) * a.distance(b)).max(0.001);
+            let slope = (hr - lr) * radius.max_element() / ((ht - lt) * len).max(0.001);
             for j in 0..sides {
                 let angle = std::f32::consts::TAU * j as f32 / sides as f32;
                 let (sn, cs) = angle.sin_cos();
                 let n = (u * cs + v * sn - axis * slope).normalize();
                 let pos = a.lerp(b, t) + (u * (radius.x * cs) + v * (radius.y * sn)) * r;
+                let lit = if self.unlit {
+                    color
+                } else {
+                    self.lighting.shade(color, pos, n)
+                };
                 mesh.vertices.push(Vertex::new2(
                     pos,
                     vec2(j as f32 / sides as f32, t),
-                    shade(ink(color), 0.66 + 0.46 * n.dot(lamp).max(0.) + 0.06 * t),
+                    lit,
                 ));
                 if row > 0 {
                     let k = (row * sides + j) as u16;
@@ -92,15 +271,8 @@ impl Batch {
             ]);
         }
         let count = mesh.vertices.len();
-        if self.chunks.last().is_none_or(|m| {
-            m.vertices.len() + count > 6000 || m.indices.len() + mesh.indices.len() > 15000
-        }) {
-            self.chunks.push(Mesh {
-                vertices: vec![],
-                indices: vec![],
-                texture: None,
-            });
-        }
+        let icount = mesh.indices.len();
+        self.ensure(count, icount);
         let dest = self.chunks.last_mut().unwrap();
         let offset = dest.vertices.len() as u16;
         dest.indices
@@ -108,7 +280,10 @@ impl Batch {
         dest.vertices.extend(mesh.vertices);
     }
     pub fn soft(&mut self, a: Vec3, b: Vec3, r: Vec2, c: u32) {
-        self.shell(
+        self.soft_c(a, b, r, ink(c));
+    }
+    pub fn soft_c(&mut self, a: Vec3, b: Vec3, r: Vec2, c: Color) {
+        self.shell_c(
             a,
             b,
             r,
@@ -127,7 +302,13 @@ impl Batch {
     pub fn brick(&mut self, p: Vec3, s: Vec3, c: u32) {
         self.obox(p, s, Quat::IDENTITY, c);
     }
+    pub fn brick_c(&mut self, p: Vec3, s: Vec3, c: Color) {
+        self.obox_c(p, s, Quat::IDENTITY, c);
+    }
     pub fn obox(&mut self, p: Vec3, s: Vec3, q: Quat, c: u32) {
+        self.obox_c(p, s, q, ink(c));
+    }
+    pub fn obox_c(&mut self, p: Vec3, s: Vec3, q: Quat, c: Color) {
         let corners = [
             (-1., -1., -1.),
             (1., -1., -1.),
@@ -147,13 +328,16 @@ impl Batch {
             [3, 7, 6, 2],
             [0, 1, 5, 4],
         ] {
-            self.face(&f.map(|i| corners[i]), ink(c));
+            self.face(&f.map(|i| corners[i]), c);
         }
     }
     pub fn beam(&mut self, a: Vec3, b: Vec3, w: f32, d: f32, c: u32) {
+        self.beam_c(a, b, w, d, ink(c));
+    }
+    pub fn beam_c(&mut self, a: Vec3, b: Vec3, w: f32, d: f32, c: Color) {
         let delta = b - a;
         if delta.length_squared() > 0.00001 {
-            self.obox(
+            self.obox_c(
                 (a + b) * 0.5,
                 vec3(w, delta.length(), d),
                 Quat::from_rotation_arc(Vec3::Y, delta.normalize()),
@@ -162,6 +346,9 @@ impl Batch {
         }
     }
     pub fn drum(&mut self, p: Vec3, r: Vec2, h: f32, top: f32, n: usize, c: u32) {
+        self.drum_c(p, r, h, top, n, ink(c));
+    }
+    pub fn drum_c(&mut self, p: Vec3, r: Vec2, h: f32, top: f32, n: usize, c: Color) {
         for i in 0..n {
             let ring = |i: usize| {
                 let a = i as f32 * std::f32::consts::TAU / n as f32;
@@ -170,8 +357,79 @@ impl Batch {
             let a = ring(i);
             let b = ring(i + 1);
             let up = Vec3::Y * h;
-            self.face(&[p + a, p + a * top + up, p + b * top + up, p + b], ink(c));
-            self.face(&[p + up, p + b * top + up, p + a * top + up], ink(c));
+            self.face(&[p + a, p + a * top + up, p + b * top + up, p + b], c);
+            self.face(&[p + up, p + b * top + up, p + a * top + up], c);
+        }
+    }
+    /// Cone from a base circle to a tip point.
+    pub fn cone(&mut self, base: Vec3, tip: Vec3, radius: f32, sides: usize, c: u32) {
+        self.cone_c(base, tip, radius, sides, ink(c));
+    }
+    pub fn cone_c(&mut self, base: Vec3, tip: Vec3, radius: f32, sides: usize, c: Color) {
+        let axis = (tip - base).normalize_or_zero();
+        let tangent = if axis.x.abs() < 0.8 { Vec3::X } else { Vec3::Z };
+        let u = (tangent - axis * axis.dot(tangent)).normalize();
+        let v = axis.cross(u);
+        let ring: Vec<Vec3> = (0..sides)
+            .map(|j| {
+                let a = std::f32::consts::TAU * j as f32 / sides as f32;
+                base + (u * a.cos() + v * a.sin()) * radius
+            })
+            .collect();
+        let tip_c = if self.unlit { c } else { c };
+        for j in 0..sides {
+            let p0 = ring[j];
+            let p1 = ring[(j + 1) % sides];
+            if self.unlit {
+                self.push(&[p0, tip, p1], &[Vec3::Y; 3], &[c, tip_c, c]);
+            } else {
+                let n = ((p0 - base).normalize_or_zero() * 0.4 + Vec3::Y * 0.6).normalize();
+                let col = self.lighting.shade(c, (p0 + tip) * 0.5, n);
+                self.push(&[p0, tip, p1], &[n; 3], &[col; 3]);
+            }
+        }
+    }
+    /// Smooth ellipsoid (rings around the Y axis).
+    pub fn ellipsoid(&mut self, center: Vec3, radii: Vec3, sides: usize, stacks: usize, c: u32) {
+        self.ellipsoid_c(center, radii, sides, stacks, ink(c));
+    }
+    pub fn ellipsoid_c(&mut self, center: Vec3, radii: Vec3, sides: usize, stacks: usize, c: Color) {
+        let col = c;
+        for i in 0..stacks {
+            let t0 = i as f32 / stacks as f32;
+            let t1 = (i + 1) as f32 / stacks as f32;
+            let a0 = (t0 - 0.5) * std::f32::consts::PI;
+            let a1 = (t1 - 0.5) * std::f32::consts::PI;
+            for j in 0..sides {
+                let b0 = std::f32::consts::TAU * j as f32 / sides as f32;
+                let b1 = std::f32::consts::TAU * (j + 1) as f32 / sides as f32;
+                let p = |a: f32, b: f32| {
+                    let n = vec3(a.cos() * b.cos(), a.sin(), a.cos() * b.sin());
+                    (center + n * radii, (n / radii).normalize())
+                };
+                let (p00, n00) = p(a0, b0);
+                let (p01, n01) = p(a0, b1);
+                let (p11, n11) = p(a1, b1);
+                let (p10, n10) = p(a1, b0);
+                let pts = [p00, p01, p11, p10];
+                let ns = [n00, n01, n11, n10];
+                let cols = if self.unlit {
+                    [col; 4]
+                } else {
+                    std::array::from_fn(|k| self.lighting.shade(col, pts[k], ns[k]))
+                };
+                self.push(&pts, &ns, &cols);
+            }
+        }
+    }
+    /// A sagging cable between two points.
+    pub fn cable(&mut self, a: Vec3, b: Vec3, sag: f32, radius: f32, c: u32, segs: usize) {
+        let mut prev = a;
+        for i in 1..=segs {
+            let t = i as f32 / segs as f32;
+            let p = a.lerp(b, t) - Vec3::Y * (sag * 4. * t * (1. - t));
+            self.soft(prev, p, vec2(radius, radius), c);
+            prev = p;
         }
     }
     pub fn draw(&self) {
@@ -180,6 +438,7 @@ impl Batch {
         }
     }
 }
+
 pub fn transformed(m: Mat4, draw: impl FnOnce()) {
     // The public model stack applies one rigid transform to all meshes in the closure.
     unsafe {
@@ -190,6 +449,215 @@ pub fn transformed(m: Mat4, draw: impl FnOnce()) {
         get_internal_gl().quad_gl.pop_model_matrix();
     }
 }
+
+/// A CPU-skinned model: geometry is authored once in bone-local space and
+/// re-posed every frame through a small skeleton.
+#[derive(Clone, Default)]
+pub struct Model {
+    pub pos: Vec<Vec3>,
+    pub nrm: Vec<Vec3>,
+    pub col: Vec<Color>,
+    pub bone: Vec<u8>,
+    pub idx: Vec<u16>,
+}
+
+impl Model {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    fn push(&mut self, bone: u8, pts: &[Vec3], normals: &[Vec3], colors: &[Color]) {
+        let base = self.pos.len() as u16;
+        for i in 0..pts.len() {
+            self.pos.push(pts[i]);
+            self.nrm.push(normals[i]);
+            self.col.push(colors[i]);
+            self.bone.push(bone);
+        }
+        for i in 1..pts.len() - 1 {
+            self.idx
+                .extend_from_slice(&[base, base + i as u16, base + i as u16 + 1]);
+        }
+    }
+    pub fn shell(
+        &mut self,
+        bone: u8,
+        a: Vec3,
+        b: Vec3,
+        radius: Vec2,
+        rings: &[(f32, f32)],
+        sides: usize,
+        color: u32,
+    ) {
+        let axis = (b - a).normalize_or_zero();
+        let tangent = if axis.x.abs() < 0.8 { Vec3::X } else { Vec3::Z };
+        let u = (tangent - axis * axis.dot(tangent)).normalize();
+        let v = axis.cross(u);
+        let len = a.distance(b).max(0.001);
+        let base = self.pos.len() as u16;
+        let c = ink(color);
+        for (row, &(t, r)) in rings.iter().enumerate() {
+            let (lt, lr) = rings[row.saturating_sub(1)];
+            let (ht, hr) = rings[(row + 1).min(rings.len() - 1)];
+            let slope = (hr - lr) * radius.max_element() / ((ht - lt) * len).max(0.001);
+            for j in 0..sides {
+                let angle = std::f32::consts::TAU * j as f32 / sides as f32;
+                let (sn, cs) = angle.sin_cos();
+                let n = (u * cs + v * sn - axis * slope).normalize();
+                let pos = a.lerp(b, t) + (u * (radius.x * cs) + v * (radius.y * sn)) * r;
+                self.pos.push(pos);
+                self.nrm.push(n);
+                self.col.push(c);
+                self.bone.push(bone);
+                if row > 0 {
+                    let k = (base + (row * sides + j) as u16) as u16;
+                    let next = base + (row * sides + (j + 1) % sides) as u16;
+                    let gap = sides as u16;
+                    self.idx
+                        .extend_from_slice(&[k - gap, next - gap, next, k - gap, next, k]);
+                }
+            }
+        }
+        for j in 1..sides - 1 {
+            let end = base + ((rings.len() - 1) * sides) as u16;
+            self.idx.extend_from_slice(&[
+                base,
+                base + (j + 1) as u16,
+                base + j as u16,
+                end,
+                end + j as u16,
+                end + j as u16 + 1,
+            ]);
+        }
+    }
+    pub fn soft(&mut self, bone: u8, a: Vec3, b: Vec3, r: Vec2, c: u32) {
+        self.shell(
+            bone,
+            a,
+            b,
+            r,
+            &[
+                (0., 0.04),
+                (0.09, 0.75),
+                (0.28, 1.),
+                (0.66, 0.96),
+                (0.91, 0.67),
+                (1., 0.03),
+            ],
+            10,
+            c,
+        );
+    }
+    pub fn obox(&mut self, bone: u8, p: Vec3, s: Vec3, q: Quat, c: u32) {
+        let corners = [
+            (-1., -1., -1.),
+            (1., -1., -1.),
+            (1., 1., -1.),
+            (-1., 1., -1.),
+            (-1., -1., 1.),
+            (1., -1., 1.),
+            (1., 1., 1.),
+            (-1., 1., 1.),
+        ]
+        .map(|(x, y, z)| p + q * (vec3(x, y, z) * s * 0.5));
+        for f in [
+            [0, 3, 2, 1],
+            [4, 5, 6, 7],
+            [0, 4, 7, 3],
+            [1, 2, 6, 5],
+            [3, 7, 6, 2],
+            [0, 1, 5, 4],
+        ] {
+            let pts = f.map(|i| corners[i]);
+            let n = (pts[1] - pts[0]).cross(pts[2] - pts[0]).normalize_or_zero();
+            self.push(bone, &pts, &[n; 4], &[ink(c); 4]);
+        }
+    }
+    pub fn boxc(&mut self, bone: u8, p: Vec3, s: Vec3, c: u32) {
+        self.obox(bone, p, s, Quat::IDENTITY, c);
+    }
+    pub fn ellipsoid(&mut self, bone: u8, center: Vec3, radii: Vec3, sides: usize, stacks: usize, c: u32) {
+        let col = ink(c);
+        for i in 0..stacks {
+            let t0 = i as f32 / stacks as f32;
+            let t1 = (i + 1) as f32 / stacks as f32;
+            let a0 = (t0 - 0.5) * std::f32::consts::PI;
+            let a1 = (t1 - 0.5) * std::f32::consts::PI;
+            for j in 0..sides {
+                let b0 = std::f32::consts::TAU * j as f32 / sides as f32;
+                let b1 = std::f32::consts::TAU * (j + 1) as f32 / sides as f32;
+                let p = |a: f32, b: f32| {
+                    let n = vec3(a.cos() * b.cos(), a.sin(), a.cos() * b.sin());
+                    (center + n * radii, (n / radii).normalize())
+                };
+                let (p00, n00) = p(a0, b0);
+                let (p01, n01) = p(a0, b1);
+                let (p11, n11) = p(a1, b1);
+                let (p10, n10) = p(a1, b0);
+                self.push(bone, &[p00, p01, p11, p10], &[n00, n01, n11, n10], &[col; 4]);
+            }
+        }
+    }
+    pub fn cone(&mut self, bone: u8, base: Vec3, tip: Vec3, radius: f32, sides: usize, c: u32) {
+        let axis = (tip - base).normalize_or_zero();
+        let tangent = if axis.x.abs() < 0.8 { Vec3::X } else { Vec3::Z };
+        let u = (tangent - axis * axis.dot(tangent)).normalize();
+        let v = axis.cross(u);
+        let ring: Vec<Vec3> = (0..sides)
+            .map(|j| {
+                let a = std::f32::consts::TAU * j as f32 / sides as f32;
+                base + (u * a.cos() + v * a.sin()) * radius
+            })
+            .collect();
+        let col = ink(c);
+        for j in 0..sides {
+            let p0 = ring[j];
+            let p1 = ring[(j + 1) % sides];
+            let n = (p0 - base).normalize_or_zero() * 0.35 + Vec3::Y * 0.65;
+            let n = n.normalize();
+            self.push(bone, &[p0, tip, p1], &[n, n, n], &[col; 3]);
+        }
+    }
+}
+
+/// Reusable dynamic vertex buffer for one skinned figure.
+pub struct Skin {
+    pub mesh: Mesh,
+    pub spec: f32,
+}
+
+impl Skin {
+    pub fn new(model: &Model) -> Self {
+        let verts = model
+            .pos
+            .iter()
+            .map(|_| Vertex::new2(Vec3::ZERO, Vec2::ZERO, WHITE))
+            .collect();
+        Self {
+            mesh: Mesh {
+                vertices: verts,
+                indices: model.idx.clone(),
+                texture: None,
+            },
+            spec: 0.12,
+        }
+    }
+    pub fn pose(&mut self, model: &Model, bones: &[Mat4], lighting: &Lighting, view: Vec3) {
+        for i in 0..model.pos.len() {
+            let m = bones
+                .get(model.bone[i] as usize)
+                .copied()
+                .unwrap_or(Mat4::IDENTITY);
+            let p = m.transform_point3(model.pos[i]);
+            let n = m.transform_vector3(model.nrm[i]).normalize_or_zero();
+            let c = lighting.shade_view(model.col[i], p, n, view, self.spec);
+            self.mesh.vertices[i] = Vertex::new2(p, Vec2::ZERO, c);
+        }
+    }
+    pub fn draw(&self) {
+        draw_mesh(&self.mesh);
+    }
+}
+
 pub fn operator() -> Vec<(Mesh, bool)> {
     use std::io::{Cursor, Read};
     let mut b = Cursor::new(include_bytes!("../assets/midnight.mesh").as_slice());

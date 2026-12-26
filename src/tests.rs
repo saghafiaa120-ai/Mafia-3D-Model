@@ -193,8 +193,8 @@ fn agent_frame(g: &mut Game, d: Vec3, interact: bool) {
     assert_ne!(g.mode, Mode::Down);
 }
 #[test]
-fn walk_and_fight_through_all_three_missions() {
-    for id in 0..3 {
+fn walk_and_fight_through_all_missions() {
+    for id in 0..crate::campaign::OPS.len() {
         let mut g = live(id);
         for stage in 0..2 {
             let goal = g.destination();
@@ -274,4 +274,219 @@ fn medkits_take_time_block_fire_and_restock_at_checkpoint() {
         41,
     );
     assert_eq!(g.kits, 2);
+}
+
+#[test]
+fn guard_poses_are_finite_and_grounded() {
+    let mut g = live(0);
+    g.guards.truncate(1);
+    let e = &mut g.guards[0];
+    e.p = vec3(0., 0., -6.);
+    e.yaw = 1.2;
+    e.stride.reset(e.p, e.yaw);
+    let idle = actors::guard_pose(e, 0.4);
+    for b in idle.bones {
+        let t = b.w_axis.truncate();
+        assert!(t.is_finite(), "non-finite bone {t:?}");
+    }
+    let head = idle.bones[1].w_axis.truncate();
+    assert!(head.y > 1.3 && head.y < 1.7, "head at {head:?}");
+    e.aim = 1.;
+    e.speed = 2.2;
+    e.vel = vec3(0., 0., -2.2);
+    for _ in 0..40 {
+        e.stride.update(e.p, e.yaw, e.vel, 1. / 60.);
+        e.phase += 0.1;
+    }
+    let walk = actors::guard_pose(e, 1.1);
+    for b in walk.bones {
+        assert!(b.w_axis.truncate().is_finite());
+    }
+    for death in 0..3 {
+        e.hp = 0.;
+        e.dead_t = 0.8;
+        e.fallen = 1.;
+        e.death = death;
+        let p = actors::guard_pose(e, 2.0);
+        for (i, b) in p.bones.iter().enumerate() {
+            let t = b.w_axis.truncate();
+            assert!(t.is_finite(), "death {death} bone {i} non-finite");
+            if i != 12 {
+                assert!(t.y > -0.4 && t.y < 2.2, "death {death} bone {i} at {t:?}");
+            }
+        }
+        let torso = p.bones[0].w_axis.truncate();
+        assert!(torso.y < 0.75, "death {death} torso should lie low, got {torso:?}");
+    }
+}
+
+#[test]
+fn knife_melee_kills_and_bodies_despawn() {
+    let mut g = live(0);
+    g.guards.truncate(1);
+    g.guards[0].p = vec3(0., 0., 2.4);
+    g.guards[0].home = g.guards[0].p;
+    g.p = vec3(0., 0., 4.);
+    g.yaw = 0.;
+    tick(
+        &mut g,
+        &Controls {
+            switch: Some(3),
+            ..input()
+        },
+    );
+    assert_eq!(g.gun, 3);
+    frames(&mut g, &input(), 20);
+    let hp = g.guards[0].hp;
+    tick(
+        &mut g,
+        &Controls {
+            fire: true,
+            ..input()
+        },
+    );
+    assert!(g.guards[0].hp < hp, "knife should wound a guard in reach");
+    assert!(g.melee_t > 0.);
+    assert_eq!(g.shots, 0, "melee does not consume ammunition");
+    // Finish the guard, then confirm the body is removed after three seconds.
+    frames(&mut g, &input(), 40);
+    g.guards[0].p = vec3(0., 0., 2.5);
+    g.guards[0].hp = 1.;
+    g.guards[0].vel = Vec3::ZERO;
+    g.guards[0].alert = 0.;
+    g.p = vec3(0., 0., 4.);
+    g.yaw = 0.;
+    tick(
+        &mut g,
+        &Controls {
+            fire: true,
+            ..input()
+        },
+    );
+    assert!(g.guards[0].hp <= 0., "second slash finishes the guard");
+    assert_eq!(g.guards.len(), 1);
+    frames(&mut g, &input(), 60);
+    assert_eq!(g.guards.len(), 1, "body remains during the first seconds");
+    frames(&mut g, &input(), 140);
+    assert!(g.guards.is_empty(), "body is removed three seconds after death");
+}
+
+#[test]
+fn profile_progression_and_legacy_save() {
+    let mut p = Profile::default();
+    assert!(!p.unlocked(1));
+    assert!(p.unlocked(0));
+    p.record(0, 900);
+    assert_eq!(p.xp, 900);
+    assert_eq!(p.level(), 2);
+    assert!(p.unlocked(1));
+    assert_eq!(p.best[0], 900);
+    p.record(0, 500);
+    assert_eq!(p.best[0], 900, "best score is kept");
+    let legacy = Profile::parse("NF1 2 1 1 1 3 2 0").unwrap();
+    assert_eq!(legacy.op, 2);
+    assert_eq!(legacy.difficulty, 1);
+    assert_eq!(legacy.best, [0; 5]);
+    // Out-of-range mission indices must be rejected and never panic.
+    assert!(Profile::parse("NF2 5 0 0 1 3 2 0 1 0 0 0 0 0 0").is_none());
+    assert!(!p.unlocked(5) && !p.cleared(5) && !p.cleared(usize::MAX));
+    assert!(Profile::parse("NF2 4 0 0 1 3 2 0 1 0 0 0 0 0 0").is_some());
+    let path = std::env::temp_dir().join(format!("nf-prof-{}.txt", std::process::id()));
+    let mut q = p.clone();
+    q.difficulty = 2;
+    q.write(&path).unwrap();
+    assert_eq!(Profile::read(&path), q);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn difficulty_scales_guards() {
+    let easy = Game::new_with(0, 0, 0);
+    let normal = Game::new(0, 0);
+    let hard = Game::new_with(0, 0, 2);
+    assert!(easy.guards.len() < normal.guards.len());
+    assert!(hard.guards.len() > normal.guards.len());
+    assert!(hard.guards[0].hp > normal.guards[0].hp);
+    assert!(easy.guards[0].hp < normal.guards[0].hp);
+    // Changing difficulty mid-mission rescales living guards in place.
+    let mut g = Game::new_with(0, 0, 0);
+    let before = g.guards[0].hp;
+    g.set_difficulty(2);
+    assert_eq!(g.difficulty, 2);
+    let ratio = campaign::DIFFICULTY[2].2 / campaign::DIFFICULTY[0].2;
+    assert!((g.guards[0].hp / before - ratio).abs() < 1e-4);
+}
+
+#[test]
+fn ads_narrows_camera_and_stays_on_the_sight_line() {
+    let mut g = live(0);
+    g.debug_cam = None;
+    let (_, _, _, _, hip_fov) = g.camera();
+    g.aim = 1.;
+    let (_, _, _, _, ads_fov) = g.camera();
+    assert!(ads_fov < hip_fov - 15., "ADS should zoom: {hip_fov} -> {ads_fov}");
+    let eye = g.eye();
+    let center = actors::vm_muzzle(&g, eye, g.dir(), Vec3::Y);
+    assert!(center.is_finite());
+}
+
+#[test]
+fn stride_stays_finite_across_completed_steps() {
+    // Regression: a full stride lands exactly on progress == 1, where
+    // f32 sin(PI) is negative and powf(0.8) used to produce NaN.
+    use crate::motion::Stride;
+    let mut s = Stride::new(vec3(0., 0., 0.), 0.);
+    let mut p = vec3(0., 0., 0.);
+    let vel = vec3(0., 0., -2.4);
+    for tick in 0..600 {
+        p += vel * (1. / 60.);
+        s.update(p, 0., vel, 1. / 60.);
+        assert!(s.feet[0].is_finite(), "tick {tick} feet[0] {:?}", s.feet);
+        assert!(s.feet[1].is_finite(), "tick {tick} feet[1] {:?}", s.feet);
+        assert!(s.lift.is_finite(), "tick {tick} lift {}", s.lift);
+        assert!(s.progress.is_finite() && (0. ..=1.).contains(&s.progress));
+        assert!(s.stride_phase.is_finite() && s.stride_phase.abs() < std::f32::consts::TAU);
+    }
+    // Driving the swing exactly onto the end of its duration must also stay finite.
+    let mut exact = Stride::new(vec3(0., 0., 0.), 0.);
+    exact.update(vec3(0., 0., -0.3), 0., vec3(0., 0., -2.4), 1. / 60.);
+    let steps = (exact.duration * 60.).ceil() as usize + 2;
+    for tick in 0..steps {
+        let p = vec3(0., 0., -0.3 * (tick + 1) as f32);
+        exact.update(p, 0., vec3(0., 0., -2.4), 1. / 60.);
+        assert!(exact.lift.is_finite(), "exact tick {tick} lift");
+        assert!(exact.feet[0].is_finite() && exact.feet[1].is_finite());
+    }
+    // A poisoned stride recovers instead of rendering an invisible guard.
+    exact.feet[0] = Vec3::splat(f32::NAN);
+    exact.update(vec3(0., 0., -2.), 0., vec3(0., 0., -2.4), 1. / 60.);
+    assert!(exact.feet[0].is_finite() && exact.feet[1].is_finite());
+    assert!(exact.progress.is_finite());
+}
+
+#[test]
+fn walking_guards_keep_finite_pose_through_full_steps() {
+    let mut g = live(0);
+    g.guards.truncate(1);
+    let e = &mut g.guards[0];
+    e.p = vec3(0., 0., -10.);
+    e.home = e.p;
+    e.yaw = 0.6;
+    e.speed = 2.4;
+    e.aim = 0.8;
+    e.stride.reset(e.p, e.yaw);
+    let mut p = e.p;
+    for tick in 0..480 {
+        p += vec3(0., 0., -2.4 / 60.);
+        e.p = p;
+        e.stride.update(e.p, e.yaw, vec3(0., 0., -2.4), 1. / 60.);
+        let pose = actors::guard_pose(e, tick as f32 / 60.);
+        for (i, b) in pose.bones.iter().enumerate() {
+            assert!(
+                b.w_axis.truncate().is_finite(),
+                "tick {tick} bone {i} non-finite: {:?}",
+                b.w_axis
+            );
+        }
+    }
 }

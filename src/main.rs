@@ -2,10 +2,14 @@
 mod actors;
 mod atmosphere;
 mod campaign;
+mod fx;
 mod geometry;
 mod interface;
 mod landmarks;
+mod motion;
+mod post;
 mod profile;
+mod props;
 mod scenery;
 mod sim;
 mod sound;
@@ -17,7 +21,8 @@ use campaign::OPS;
 use geometry::*;
 use interface::{Action, Hud};
 use macroquad::prelude::*;
-use profile::Profile;
+use post::{Post, PostParams};
+use profile::{Profile, MISSIONS};
 use sim::*;
 fn window() -> macroquad::conf::Conf {
     macroquad::conf::Conf {
@@ -34,8 +39,8 @@ fn window() -> macroquad::conf::Conf {
             high_dpi: false,
             ..Default::default()
         },
-        draw_call_vertex_capacity: 8192,
-        draw_call_index_capacity: 16384,
+        draw_call_vertex_capacity: 65536,
+        draw_call_index_capacity: 196608,
         ..Default::default()
     }
 }
@@ -61,109 +66,241 @@ fn controls(p: &Profile, skip_look: bool) -> Controls {
         fire: is_mouse_button_down(MouseButton::Left) && !skip_look,
         reload: is_key_pressed(KeyCode::R),
         heal: is_key_pressed(KeyCode::H),
-        switch: [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3]
+        switch: [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3, KeyCode::Key4]
             .iter()
             .position(|k| is_key_pressed(*k)),
+        cycle: {
+            let wheel = mouse_wheel().1;
+            if wheel > 0. {
+                -1
+            } else if wheel < 0. {
+                1
+            } else {
+                0
+            }
+        },
         use_key: is_key_down(KeyCode::E),
     }
 }
+
+fn studio_mesh() -> Batch {
+    let mut b = Batch::new();
+    b.unlit = true;
+    // Back wall with a soft studio gradient and a faint technical grid.
+    let cols = 16usize;
+    let rows = 16usize;
+    for j in 0..rows {
+        let y0 = -0.4 + 4.2 * j as f32 / rows as f32;
+        let y1 = -0.4 + 4.2 * (j + 1) as f32 / rows as f32;
+        let t0 = j as f32 / rows as f32;
+        let t1 = (j + 1) as f32 / rows as f32;
+        for i in 0..cols {
+            let x0 = -3.6 + 7.2 * i as f32 / cols as f32;
+            let x1 = -3.6 + 7.2 * (i + 1) as f32 / cols as f32;
+            let col = |t: f32, x: f32| {
+                let glow = (1. - (x + 0.55).abs() * 0.55).max(0.);
+                let mid = (1. - (t - 0.45).abs() * 2.1).max(0.);
+                let k = (0.1 + mid * 0.18 + glow * mid * 0.2).clamp(0., 1.);
+                Color::new(k * 0.5, k * 0.86, k * 0.95, 1.)
+            };
+            let z = 0.55;
+            b.quad(
+                [
+                    vec3(x0, y0, z),
+                    vec3(x1, y0, z),
+                    vec3(x1, y1, z),
+                    vec3(x0, y1, z),
+                ],
+                [col(t0, x0), col(t0, x1), col(t1, x1), col(t1, x0)],
+            );
+        }
+    }
+    let grid = Color::new(0.65, 0.85, 0.86, 0.07);
+    for i in 0..31 {
+        let x = -3.6 + i as f32 * 0.24;
+        b.quad(
+            [
+                vec3(x, -0.4, 0.5),
+                vec3(x + 0.012, -0.4, 0.5),
+                vec3(x + 0.012, 3.8, 0.5),
+                vec3(x, 3.8, 0.5),
+            ],
+            [grid; 4],
+        );
+    }
+    for j in 0..18 {
+        let y = -0.4 + j as f32 * 0.24;
+        b.quad(
+            [
+                vec3(-3.6, y, 0.5),
+                vec3(3.6, y, 0.5),
+                vec3(3.6, y + 0.012, 0.5),
+                vec3(-3.6, y + 0.012, 0.5),
+            ],
+            [grid; 4],
+        );
+    }
+    // Floor
+    let floor_far = Color::new(0.05, 0.1, 0.13, 1.);
+    let floor_near = Color::new(0.03, 0.06, 0.08, 1.);
+    b.quad(
+        [
+            vec3(-4., 0., 0.4),
+            vec3(4., 0., 0.4),
+            vec3(4., 0., 5.4),
+            vec3(-4., 0., 5.4),
+        ],
+        [floor_near, floor_near, floor_far, floor_far],
+    );
+    // Light pool under the hero
+    for k in 0..5 {
+        let r = 1.6 - k as f32 * 0.26;
+        let a = 0.035 + k as f32 * 0.02;
+        b.quad(
+            [
+                vec3(-r, 0.012, 2.05 - r * 0.8),
+                vec3(r, 0.012, 2.05 - r * 0.8),
+                vec3(r, 0.012, 2.05 + r * 0.8),
+                vec3(-r, 0.012, 2.05 + r * 0.8),
+            ],
+            [Color::new(0.5, 0.75, 0.78, a); 4],
+        );
+    }
+    b
+}
+
+fn studio_fx() -> Batch {
+    let mut b = Batch::new();
+    b.unlit = true;
+    // Rim light bars behind the figure
+    for (x, c) in [(-1.45f32, 0.85f32), (1.55, 0.6)] {
+        let col = Color::new(0.95 * c, 0.7 * c, 0.45 * c, 0.55);
+        b.quad(
+            [
+                vec3(x - 0.03, 0.3, 0.75),
+                vec3(x + 0.03, 0.3, 0.75),
+                vec3(x + 0.03, 2.7, 0.75),
+                vec3(x - 0.03, 2.7, 0.75),
+            ],
+            [Color::new(col.r, col.g, col.b, 0.08); 4],
+        );
+    }
+    // Soft key spotlight cone
+    let cone = Color::new(0.7, 0.86, 0.9, 0.05);
+    let top = vec3(0.4, 4.1, 1.4);
+    let n = 12usize;
+    for i in 0..n {
+        let a0 = i as f32 / n as f32 * std::f32::consts::TAU;
+        let a1 = (i + 1) as f32 / n as f32 * std::f32::consts::TAU;
+        let r = 1.35;
+        b.quad(
+            [
+                top,
+                vec3(a0.cos() * r, 0.15, 2.05 + a0.sin() * r),
+                vec3(a1.cos() * r, 0.15, 2.05 + a1.sin() * r),
+                top,
+            ],
+            [cone, cone, cone, cone],
+        );
+    }
+    b
+}
+
+fn plinth_mesh() -> Batch {
+    let mut b = Batch::new();
+    b.lighting = Lighting {
+        key_dir: vec3(-0.4, 0.8, 0.5).normalize(),
+        key_color: Color::new(0.8, 0.85, 0.85, 1.),
+        sky: Color::new(0.3, 0.42, 0.45, 1.),
+        ground: Color::new(0.12, 0.17, 0.19, 1.),
+        rim: Color::new(0.4, 0.6, 0.62, 1.),
+        lights: vec![],
+        fog: Color::new(0.1, 0.15, 0.18, 1.),
+        fog_density: 0.,
+    };
+    b.drum(vec3(0., 0., 2.05), vec2(0.73, 0.73), 0.065, 1., 36, 0x3a4c52);
+    b.drum(vec3(0., 0.065, 2.05), vec2(0.68, 0.68), 0.012, 1., 36, 0x2b3a40);
+    b
+}
+
+fn studio(hero: &[(Mesh, bool)], t: f32) {
+    thread_local! {
+        static STUDIO: Batch = studio_mesh();
+        static STUDIO_FX: Batch = studio_fx();
+        static PLINTH: Batch = plinth_mesh();
+    }
+    STUDIO.with(Batch::draw);
+    PLINTH.with(Batch::draw);
+    let breath = (t * 1.4).sin();
+    let sway = (t * 0.55).sin();
+    let m = Mat4::from_translation(vec3(0., 0.077 + breath * 0.004, 2.05))
+        * Mat4::from_rotation_y(-0.18 + (t * 0.22).sin() * 0.16)
+        * Mat4::from_rotation_z(sway * 0.007)
+        * Mat4::from_scale(vec3(1., 1. + breath * 0.003, 1.));
+    transformed(m, || {
+        for (mesh, _) in hero {
+            draw_mesh(mesh);
+        }
+    });
+    STUDIO_FX.with(Batch::draw);
+}
+
 fn render(
     g: &Game,
-    scene: &scenery::Environment,
+    scene: &mut scenery::Environment,
     hero: &[(Mesh, bool)],
+    post: &Post,
     detail: bool,
-    reduced: &RenderTarget,
 ) {
     let live = matches!(g.mode, Mode::Live | Mode::Pause | Mode::Down);
     let t = get_time() as f32;
     let op = &OPS[g.op];
-    clear_background(ink(op.sky));
+    let (rw, rh) = post.size();
     let mut camera = Camera3D {
         up: Vec3::Y,
         z_near: 0.035,
         z_far: 152.,
+        aspect: Some(rw / rh),
+        render_target: Some(post.rt.clone()),
         ..Default::default()
     };
     if live {
-        if !detail {
-            camera.render_target = Some(reduced.clone());
-            camera.aspect = Some(screen_width() / screen_height());
-        }
-        camera.position = g.eye() + Vec3::Y * (0.015 * g.walk.sin() * (1. - g.aim));
-        camera.target = camera.position + g.dir();
-        camera.fovy = (70. - g.aim * 20.).to_radians();
-    } else {
-        camera.position = vec3(-0.88, 1.35, 5.48);
-        camera.target = vec3(-0.88, 1.01, 2.0);
-        camera.fovy = 39f32.to_radians();
-    }
-    if !live {
-        // A studio backdrop isolates the dark coat and hat from the level geometry.
-        let w = screen_width();
-        let h = screen_height();
-        for row in 0..96 {
-            let y = row as f32 / 96.;
-            let glow = (1. - (y - 0.42).abs() * 1.7).max(0.);
-            draw_rectangle(
-                0.,
-                y * h,
-                w,
-                h / 96. + 1.,
-                Color::new(
-                    0.08 + glow * 0.15,
-                    0.14 + glow * 0.17,
-                    0.17 + glow * 0.18,
-                    1.,
-                ),
-            );
-        }
-        for i in 0..30 {
-            draw_line(
-                i as f32 * w / 30.,
-                0.,
-                i as f32 * w / 30.,
-                h,
-                1.,
-                Color::new(0.75, 0.86, 0.85, 0.045),
-            );
-        }
-        for i in 0..18 {
-            draw_line(
-                0.,
-                i as f32 * h / 18.,
-                w,
-                i as f32 * h / 18.,
-                1.,
-                Color::new(0.75, 0.86, 0.85, 0.045),
-            );
-        }
-    }
-    set_camera(&camera);
-    if camera.render_target.is_some() {
+        scene.update(t);
+        let (cam_pos, cam_dir, cam_up, _, fov_deg) = g.camera();
+        let fov = fov_deg.to_radians();
+        camera.position = cam_pos;
+        camera.target = cam_pos + cam_dir;
+        camera.up = cam_up;
+        camera.fovy = fov;
         clear_background(ink(op.sky));
-    }
-    if live {
-        transformed(Mat4::from_translation(camera.position), || {
+        set_camera(&camera);
+        clear_background(ink(op.sky));
+        transformed(Mat4::from_translation(cam_pos), || {
             draw_mesh(&scene.sky)
         });
         scene.base.draw();
+        if let Some(w) = &scene.water {
+            w.draw();
+        }
         draw_mesh(&scene.paving);
-        landmarks::traffic(g);
         for sign in &scene.signs {
             draw_mesh(sign);
         }
         if detail {
             scene.trim.draw();
+            scene.glow.draw();
         }
-    }
-    if live {
-        for e in &g.guards {
-            if (e.p - g.p).dot(g.dir()) > -2. {
-                actors::guard(e, g.timer);
+        landmarks::animate(g.op, t, detail, &scene.theme);
+        if detail {
+            scene.halo.draw();
+        }
+        for (i, e) in g.guards.iter().enumerate() {
+            if (e.p - g.p).dot(g.dir()) > -2. || e.hp <= 0. {
+                actors::guard(e, i, g.timer, cam_pos, &scene.lighting);
             }
         }
         if let Some((a, b, _)) = g.trace {
-            draw_line_3d(a, b, ink(0xffcf78));
+            draw_line_3d(a, b, ink(0xffd98a));
         }
         let body = Mat4::from_translation(g.p - g.dir() * 0.22)
             * Mat4::from_rotation_y(std::f32::consts::PI - g.yaw)
@@ -177,56 +314,90 @@ fn render(
                 }
             });
         }
+        // Objective marker: pulsing golden diamond.
         let target = g.destination() + Vec3::Y * (2.45 + (g.timer * 2.).sin() * 0.12);
+        let spin = g.timer * 0.8;
         for j in 0..4 {
             let corner = |k: usize| {
-                let a = k as f32 * std::f32::consts::FRAC_PI_2;
+                let a = k as f32 * std::f32::consts::FRAC_PI_2 + spin;
                 target + vec3(a.cos() * 0.24, a.sin() * 0.24, 0.)
             };
             draw_line_3d(corner(j), corner(j + 1), ink(0xffe6a1));
         }
-        transformed(
-            Mat4::from_translation(g.eye())
-                * Mat4::from_scale(Vec3::splat(0.45))
-                * Mat4::from_translation(-g.eye()),
-            || actors::viewmodel(g),
-        );
+        actors::viewmodel(g, t, cam_pos, cam_dir, cam_up, &scene.lighting);
+        set_default_camera();
+        let flash = if g.op == 2 { atmosphere::lightning(t) } else { 0. };
+        let hurt = (g.hurt / 0.34).clamp(0., 1.) * 0.85
+            + if g.hp < 30. {
+                (1. - g.hp / 30.).clamp(0., 1.) * 0.35
+            } else {
+                0.
+            };
+        let params = PostParams {
+            time: t,
+            flash,
+            rain: scene.theme.rain,
+            dust: scene.theme.dust,
+            vignette: scene.theme.grade[3],
+            sat: scene.theme.grade[2],
+            lift: scene.theme.grade[0],
+            gain: scene.theme.grade[1],
+            hurt,
+        };
+        post.present(&params, detail);
+        // Screen-space light bloom and particles.
+        let mut glows = scene.glows.clone();
+        for e in &g.guards {
+            if e.flash > 0. && e.hp > 0. {
+                let fw = vec3(e.yaw.sin(), 0., -e.yaw.cos());
+                let right = fw.cross(Vec3::Y);
+                let mp = e.p + Vec3::Y * 1.26 + fw * 1.02 + right * 0.1;
+                let k = (e.flash / 0.12).clamp(0., 1.);
+                glows.push((mp, 0.55 + k * 0.3, Color::new(1., 0.82, 0.5, k)));
+            }
+        }
+        if g.flash > 0. {
+            let mp = actors::vm_muzzle(g, cam_pos, cam_dir, cam_up);
+            let k = (g.flash / 0.065).clamp(0., 1.);
+            glows.push((mp, 0.4, Color::new(1., 0.85, 0.55, k * 0.95)));
+        }
+        fx::draw_glows(&glows, &camera);
+        fx::draw_overlay(&g.particles, &camera);
     } else {
-        let mut plinth = Batch::new();
-        plinth.drum(
-            vec3(0., 0., 2.05),
-            vec2(0.73, 0.73),
-            0.065,
-            1.,
-            36,
-            0x35464b,
-        );
-        plinth.draw();
-        transformed(
-            Mat4::from_translation(vec3(0., 0.07, 2.05))
-                * Mat4::from_rotation_y(-0.20 + (t * 0.22).sin() * 0.14),
-            || {
-                for (m, _) in hero {
-                    draw_mesh(m);
-                }
-            },
-        );
-    }
-    set_default_camera();
-    if camera.render_target.is_some() {
-        draw_texture_ex(
-            &reduced.texture,
-            0.,
-            0.,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(vec2(screen_width(), screen_height())),
-                flip_y: true,
-                ..Default::default()
-            },
-        );
+        camera.position = vec3(-0.88, 1.35, 5.48);
+        camera.target = vec3(-0.88, 1.01, 2.0);
+        camera.fovy = 39f32.to_radians();
+        clear_background(ink(0x2a4a66));
+        set_camera(&camera);
+        clear_background(ink(0x2a4a66));
+        studio(hero, t);
+        set_default_camera();
+        let params = PostParams {
+            time: t,
+            flash: 0.,
+            rain: 0.,
+            dust: 0.12,
+            vignette: 0.44,
+            sat: 1.05,
+            lift: 0.012,
+            gain: 1.03,
+            hurt: 0.,
+        };
+        post.present(&params, true);
     }
 }
+#[cfg(windows)]
+fn keep_awake() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn SetThreadExecutionState(flags: u32) -> u32;
+    }
+    unsafe {
+        SetThreadExecutionState(0x8000_0001);
+    }
+}
+#[cfg(not(windows))]
+fn keep_awake() {}
 #[cfg(windows)]
 fn focused() -> bool {
     #[link(name = "user32")]
@@ -260,6 +431,9 @@ async fn main() {
     } else {
         Profile::read(&path)
     };
+    if bench.is_some() {
+        keep_awake();
+    }
     if bench.is_some() && std::env::args_os().any(|a| a == "--reduced") {
         p.small = true;
         p.detail = false;
@@ -267,22 +441,16 @@ async fn main() {
     if p.small {
         request_new_screen_size(960., 540.);
     }
-    let mut g = Game::new(p.op.min(2), p.stage);
+    let mut g = Game::new_with(p.op.min(MISSIONS - 1), p.stage, p.difficulty);
     g.mode = Mode::Desk;
     let mut app = App::new();
     app.insert_resource(g)
         .insert_resource(Controls::default())
         .add_systems(Update, sim::update);
     let hero = operator();
-    let reduced = render_target_ex(
-        768,
-        432,
-        RenderTargetParams {
-            sample_count: 1,
-            depth: true,
-        },
-    );
-    let mut scene_id = p.op.min(2);
+    let post_full = Post::new(1280, 720);
+    let post_red = Post::new(768, 432);
+    let mut scene_id = p.op.min(MISSIONS - 1);
     let mut scene = scenery::build(scene_id, &campaign::site(scene_id));
     let audio = sound::Audio::new().await;
     audio.ambience(p.volume);
@@ -293,6 +461,7 @@ async fn main() {
     let mut save_error = false;
     let mut frame = 0;
     let mut times = Vec::new();
+    let mut bench_ctrl = Controls::default();
     loop {
         let was_live = app.world().resource::<Game>().mode == Mode::Live;
         if was_live && bench.is_none() && !focused() {
@@ -301,10 +470,8 @@ async fn main() {
         let input = controls(&p, !grabbed || suppress_look);
         suppress_look = false;
         *app.world_mut().resource_mut::<Controls>() = if bench.is_some() {
-            Controls {
-                dt: get_frame_time(),
-                ..Default::default()
-            }
+            bench_ctrl.dt = get_frame_time();
+            bench_ctrl.clone()
         } else {
             input
         };
@@ -315,11 +482,12 @@ async fn main() {
         }
         if g.save {
             p.started = true;
-            p.stage = g.stage;
             p.op = g.op;
             if g.mode == Mode::Report {
-                p.op += 1;
+                p.record(g.op, g.score);
                 p.stage = 0;
+            } else {
+                p.stage = g.stage;
             }
             save_error = p.write(&path).is_err();
             g.save = false;
@@ -328,7 +496,8 @@ async fn main() {
             scene_id = g.op;
             scene = scenery::build(g.op, &g.site);
         }
-        render(&g, &scene, &hero, p.detail, &reduced);
+        let post = if p.detail { &post_full } else { &post_red };
+        render(&g, &mut scene, &hero, post, p.detail);
         hud.resize();
         let mut a = hud.overlay(&g, &p, get_fps());
         if g.mode == Mode::Live && is_key_pressed(KeyCode::F2) {
@@ -347,7 +516,7 @@ async fn main() {
             a = match g.mode {
                 Mode::Desk => Action::Quit,
                 Mode::Settings => Action::Back,
-                Mode::Brief | Mode::Down | Mode::End => Action::Desk,
+                Mode::Select | Mode::Brief | Mode::Down | Mode::End => Action::Desk,
                 Mode::Pause => Action::Play,
                 Mode::Live => {
                     g.mode = Mode::Pause;
@@ -367,20 +536,43 @@ async fn main() {
             }
             Action::Back => g.mode = back,
             Action::Desk => g.mode = Mode::Desk,
+            Action::OpenSelect => g.mode = Mode::Select,
+            Action::Mission(i) => {
+                let i = i.min(MISSIONS - 1);
+                p.op = i;
+                p.stage = 0;
+                p.started = true;
+                *g = Game::new_with(i, 0, p.difficulty);
+                save_error = p.write(&path).is_err();
+            }
+            Action::Difficulty(d) => {
+                p.difficulty = d.min(2);
+                if g.mode == Mode::Brief {
+                    let (op, stage) = (g.op, g.stage);
+                    *g = Game::new_with(op, stage, p.difficulty);
+                } else if g.difficulty != p.difficulty {
+                    g.set_difficulty(p.difficulty);
+                }
+                save_error = p.write(&path).is_err();
+            }
             Action::Deploy => {
-                let (op, s) = if p.op >= 3 { (0, 0) } else { (p.op, p.stage) };
-                *g = Game::new(op, s);
+                let op = if p.op >= MISSIONS { 0 } else { p.op };
+                *g = Game::new_with(op, p.stage, p.difficulty);
+                g.mode = Mode::Brief;
             }
             Action::Advance => {
-                if p.op >= 3 {
+                if g.op + 1 >= MISSIONS {
                     g.mode = Mode::End;
                 } else {
-                    *g = Game::new(p.op, p.stage);
+                    p.op = g.op + 1;
+                    p.stage = 0;
+                    *g = Game::new_with(p.op, 0, p.difficulty);
+                    save_error = p.write(&path).is_err();
                 }
             }
             Action::Play => {
                 if g.mode == Mode::Down {
-                    *g = Game::new(g.op, g.stage);
+                    *g = Game::new_with(g.op, g.stage, p.difficulty);
                 }
                 if g.mode == Mode::Brief {
                     p.started = true;
@@ -460,6 +652,113 @@ async fn main() {
                     ),
                 )
                 .unwrap();
+                // Animation review captures (outside the timed window).
+                bench_ctrl = Controls::default();
+                *g = Game::new(0, 0);
+                g.mode = Mode::Live;
+                g.p = vec3(0., 0., 4.);
+                g.guards[1].p = vec3(0., 0., -30.);
+                g.guards[1].home = vec3(0., 0., -30.);
+                g.guards[1].yaw = 0.;
+                g.guards[1].alert = 0.;
+                g.guards[1].vel = Vec3::ZERO;
+                let hp = g.guards[1].p;
+                g.guards[1].stride.reset(hp, 0.);
+                g.debug_cam = Some((vec3(4.0, 1.15, -29.6), vec3(0., 1.0, -30.), 46.));
+            }
+            if frame == 236 {
+                get_screen_data().export_png(dir.join("guard-walk-a.png").to_str().unwrap());
+            }
+            if frame == 240 {
+                get_screen_data().export_png(dir.join("guard-walk-b.png").to_str().unwrap());
+            }
+            if frame == 244 {
+                get_screen_data().export_png(dir.join("guard-walk-c.png").to_str().unwrap());
+            }
+            if frame == 248 {
+                get_screen_data().export_png(dir.join("guard-walk-d.png").to_str().unwrap());
+                g.p = vec3(-5.5, 0., -30.5);
+                g.yaw = 1.66;
+                g.guards[1].alert = 5.;
+                g.guards[1].look = vec2(0., 0.);
+                g.debug_cam = Some((vec3(1.2, 1.2, -26.6), vec3(0., 1.05, -30.), 40.));
+            }
+            if frame == 256 {
+                get_screen_data().export_png(dir.join("guard-aim.png").to_str().unwrap());
+                g.guards[1].hp = 0.;
+                g.guards[1].dead_t = 0.4;
+                g.guards[1].fallen = 0.85;
+                g.guards[1].death = 0;
+            }
+            if frame == 262 {
+                get_screen_data().export_png(dir.join("guard-dead.png").to_str().unwrap());
+                g.debug_cam = None;
+                *g = Game::new(0, 0);
+                g.mode = Mode::Live;
+                g.p = vec3(-2., 0., -13.);
+                g.yaw = -0.48;
+                bench_ctrl.aim = true;
+            }
+            if frame == 272 {
+                get_screen_data().export_png(dir.join("ads.png").to_str().unwrap());
+                bench_ctrl.aim = false;
+                bench_ctrl.fire = true;
+            }
+            if frame == 273 {
+                bench_ctrl.fire = false;
+            }
+            if frame == 274 {
+                get_screen_data().export_png(dir.join("fire.png").to_str().unwrap());
+                bench_ctrl.switch = Some(3);
+            }
+            if frame == 275 {
+                bench_ctrl.switch = None;
+            }
+            if frame == 286 {
+                get_screen_data().export_png(dir.join("knife.png").to_str().unwrap());
+                bench_ctrl.fire = true;
+            }
+            if frame == 287 {
+                bench_ctrl.fire = false;
+            }
+            if frame == 288 {
+                get_screen_data().export_png(dir.join("knife-slash.png").to_str().unwrap());
+                bench_ctrl = Controls::default();
+                *g = Game::new(0, 0);
+                g.mode = Mode::Live;
+                g.p = vec3(-2., 0., -13.);
+                g.yaw = -0.48;
+                g.loading = 0.85;
+            }
+            if frame == 294 {
+                get_screen_data().export_png(dir.join("reload.png").to_str().unwrap());
+                g.loading = 0.;
+                g.hp = 40.;
+                g.healing = 0.6;
+            }
+            if frame == 300 {
+                get_screen_data().export_png(dir.join("heal.png").to_str().unwrap());
+                g.healing = 0.;
+                g.sprint_f = 1.;
+                g.walk = 1.2;
+                g.vel = vec3(0., 0., -6.);
+            }
+            if frame == 305 {
+                get_screen_data().export_png(dir.join("sprint.png").to_str().unwrap());
+                *g = Game::new_with(3, 0, 1);
+                g.mode = Mode::Live;
+                g.p = vec3(2., 0., -13.);
+                g.yaw = 0.2;
+            }
+            if frame == 324 {
+                get_screen_data().export_png(dir.join("site-4.png").to_str().unwrap());
+                *g = Game::new_with(4, 0, 1);
+                g.mode = Mode::Live;
+                g.p = vec3(14., 0., -23.);
+                g.yaw = 1.38;
+            }
+            if frame == 344 {
+                get_screen_data().export_png(dir.join("site-5.png").to_str().unwrap());
                 break;
             }
         }

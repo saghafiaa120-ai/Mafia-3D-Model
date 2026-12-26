@@ -1,5 +1,12 @@
 use macroquad::prelude::*;
 
+/// Difficulty tiers: name, enemy damage multiplier, enemy health multiplier, extra guards.
+pub const DIFFICULTY: [(&str, f32, f32, i32); 3] = [
+    ("Recruit", 0.7, 0.85, -1),
+    ("Operative", 1.0, 1.0, 0),
+    ("Nightmare", 1.35, 1.2, 2),
+];
+
 pub struct Brief {
     pub title: &'static str,
     pub site: &'static str,
@@ -12,10 +19,67 @@ pub struct Brief {
     pub structure: u32,
     pub accent: u32,
 }
-pub const OPS:[Brief;3]=[
-    Brief{title:"Dead Letter",site:"SABLE QUAY",time:"04.18",story:"A tugboat arrives with an empty crew manifest and a radio still transmitting. Midnight must recover the dock recorder before the Grey Guard scuttles the evidence.",action:"Recover dock recorder",radio:"Kite: The missing crew signed on at Meridian. Take the recording to the launch.",sky:0x7897a4,ground:0x526266,structure:0x576a73,accent:0xe9a65a},
-    Brief{title:"Second Voice",site:"MERIDIAN ARRAY",time:"16.42",story:"The recorder holds two voices on the same rescue channel. At a desert relay, Midnight must isolate the false transmission and hold the uplink long enough to trace it.",action:"Align relay uplink",radio:"Kite: Keep the array online. We need the origin of that second voice.",sky:0xd9ad86,ground:0xb89c77,structure:0x997e66,accent:0x7ddbc9},
-    Brief{title:"The Last Ferry",site:"VEY FLOODGATE",time:"21.06",story:"The false beacon is steering the evacuation ferry into a closed spillway. Reach the control deck, override the gate and return to the signal lamp before the ferry passes.",action:"Release floodgate override",radio:"Kite: Gate is moving. Get to the lamp and bring them home.",sky:0x435a75,ground:0x455462,structure:0x566774,accent:0xff9d60}
+pub const OPS: [Brief; 5] = [
+    Brief {
+        title: "Dead Letter",
+        site: "SABLE QUAY",
+        time: "04.18",
+        story: "A tugboat arrives with an empty crew manifest and a radio still transmitting. Midnight must recover the dock recorder before the Grey Guard scuttles the evidence.",
+        action: "Recover dock recorder",
+        radio: "Kite: The missing crew signed on at Meridian. Take the recording to the launch.",
+        sky: 0x7897a4,
+        ground: 0x526266,
+        structure: 0x576a73,
+        accent: 0xe9a65a,
+    },
+    Brief {
+        title: "Second Voice",
+        site: "MERIDIAN ARRAY",
+        time: "16.42",
+        story: "The recorder holds two voices on the same rescue channel. At a desert relay, Midnight must isolate the false transmission and hold the uplink long enough to trace it.",
+        action: "Align relay uplink",
+        radio: "Kite: Keep the array online. We need the origin of that second voice.",
+        sky: 0xd9ad86,
+        ground: 0xb89c77,
+        structure: 0x997e66,
+        accent: 0x7ddbc9,
+    },
+    Brief {
+        title: "The Last Ferry",
+        site: "VEY FLOODGATE",
+        time: "21.06",
+        story: "The false beacon is steering the evacuation ferry into a closed spillway. Reach the control deck, override the gate and return to the signal lamp before the ferry passes.",
+        action: "Release floodgate override",
+        radio: "Kite: Gate is moving. Get to the lamp and bring them home.",
+        sky: 0x435a75,
+        ground: 0x455462,
+        structure: 0x566774,
+        accent: 0xff9d60,
+    },
+    Brief {
+        title: "Cold Store",
+        site: "BLACKFROST DEPOT",
+        time: "06.05",
+        story: "The guard's payroll ledger sits inside a frozen freight depot, along with a second transmitter. Midnight goes in before the morning thaw to pull the ledger and burn the relay.",
+        action: "Secure depot ledger",
+        radio: "Kite: Ledger first, then the transmitter. Keep the depot quiet.",
+        sky: 0x93a6b4,
+        ground: 0x5a6a70,
+        structure: 0x647880,
+        accent: 0x6fd0e0,
+    },
+    Brief {
+        title: "Signal Hill",
+        site: "VESPER RELAY HILL",
+        time: "19.54",
+        story: "The second voice is broadcasting from a hilltop relay. Climb the ridge, cut the false carrier and hold the summit until Kite triangulates the source.",
+        action: "Cut false carrier",
+        radio: "Kite: Carrier is live. Cut it before the next sweep.",
+        sky: 0x6b5478,
+        ground: 0x7a5f58,
+        structure: 0x7d5e66,
+        accent: 0x7ddbc9,
+    },
 ];
 #[derive(Clone, Copy)]
 pub struct Block {
@@ -72,7 +136,7 @@ pub fn site(id: usize) -> Site {
     add(0., 8., 38., 3., 1., 3);
     add(0., -54., 38., 3., 1., 3);
     type Structure = (f32, f32, f32, f32, f32, u8);
-    let layouts: [&[Structure]; 3] = [
+    let layouts: [&[Structure]; 5] = [
         &[
             (-12., -7., 7., 3., 8., 0),
             (9., -13., 12., 3., 4., 0),
@@ -97,6 +161,24 @@ pub fn site(id: usize) -> Site {
             (12., -41., 4., 4., 10., 3),
             (-7., -44., 5., 2., 4., 2),
         ],
+        &[
+            (-10., -8., 9., 3., 6., 0),
+            (8., -12., 8., 3.2, 7., 0),
+            (-12., -24., 6., 3., 10., 0),
+            (10., -27., 9., 3.5, 5., 1),
+            (-4., -37., 10., 3., 4., 0),
+            (8., -45., 6., 3., 6., 0),
+            (-13., -46., 5., 1.4, 3., 2),
+        ],
+        &[
+            (-11., -9., 7., 3., 6., 1),
+            (9., -16., 8., 3., 5., 1),
+            (-9., -26., 5., 4., 9., 3),
+            (8., -31., 6., 3., 8., 1),
+            (-2., -42., 8., 2.8, 5., 1),
+            (12., -47., 5., 3., 5., 2),
+            (-14., -39., 4., 2., 6., 0),
+        ],
     ];
     for &(x, z, w, h, d, k) in layouts[id] {
         add(x, z, w, h, d, k);
@@ -112,10 +194,14 @@ pub fn site(id: usize) -> Site {
         (11., -49.),
         (-4., -25.),
         (15., -21.),
+        (-12., -40.),
+        (8., -38.),
+        (-2., -33.),
+        (13., -5.),
     ];
     Site {
         blocks,
-        console: vec3([-5., 5., -2.][id], 0., -49.),
+        console: vec3([-5., 5., -2., 4., -3.][id], 0., -49.),
         exit: vec3(13., 0., 3.),
         guards: spots[..(3 + id * 2)]
             .iter()
