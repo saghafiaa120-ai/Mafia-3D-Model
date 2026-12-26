@@ -513,6 +513,22 @@ fn pfx(
     pfx_to(&mut g.particles, p, v, life, size, color, kind, rot, spin);
 }
 
+fn eject_casing(g: &mut Game, eye: Vec3, dir: Vec3, side: Vec3) {
+    let eject = eye + dir * 0.3 + side * 0.12 - Vec3::Y * 0.09;
+    let cr: [f32; 4] = std::array::from_fn(|_| g.rand());
+    pfx(
+        g,
+        eject,
+        side * (1.2 + cr[0] * 0.6) + Vec3::Y * (1.4 + cr[1] * 0.5) - dir * 0.4,
+        1.1,
+        0.022,
+        ink(0xd9b25e),
+        2,
+        cr[2] * 3.,
+        14. + cr[3] * 10.,
+    );
+}
+
 pub fn tick(g: &mut Game, c: &Controls) {
     let dt = c.dt.clamp(0., 0.05);
     let previous_swing = g.melee_t;
@@ -565,8 +581,12 @@ pub fn tick(g: &mut Game, c: &Controls) {
     let sensitivity = (1. - 0.45 * g.aim) * (1. - 0.58 * g.scope());
     g.yaw += c.look.x * sensitivity;
     g.pitch = (g.pitch + c.look.y * sensitivity).clamp(-1.28, 1.28);
+    // Player movement physics.
     let forward = vec3(g.yaw.sin(), 0., -g.yaw.cos());
     let side = forward.cross(Vec3::Y);
+    if previous_bolt > 0.34 && g.bolt <= 0.34 {
+        eject_casing(g, g.cam_pos(), g.view_dir(), side);
+    }
     let wish = (side * c.walk.x + forward * c.walk.y).normalize_or_zero();
     if c.jump {
         g.jump_buf = 0.14;
@@ -949,19 +969,9 @@ pub fn tick(g: &mut Game, c: &Controls) {
             0.,
             0.,
         );
-        let eject = eye + dir * 0.3 + side * 0.12 - Vec3::Y * 0.09;
-        let cr: [f32; 4] = std::array::from_fn(|_| g.rand());
-        pfx(
-            g,
-            eject,
-            side * (1.2 + cr[0] * 0.6) + Vec3::Y * (1.4 + cr[1] * 0.5) - dir * 0.4,
-            1.1,
-            0.022,
-            ink(0xd9b25e),
-            2,
-            cr[2] * 3.,
-            14. + cr[3] * 10.,
-        );
+        if g.gun != 2 {
+            eject_casing(g, eye, dir, side);
+        }
         if let Some((i, m)) = target {
             let rr: [f32; 8] = std::array::from_fn(|_| g.rand());
             g.hits += 1;

@@ -815,7 +815,10 @@ fn meridian_magnifies_four_times_and_cycles_once_per_press() {
     frames(&mut g, &c, 20);
     assert_eq!(g.shots, 1);
     assert!(g.scope() < 0.01 && g.bolt > 0. && g.cues.contains(&Cue::Bolt));
-    frames(&mut g, &c, 60);
+    assert!(!g.particles.iter().any(|p| p.kind == 2));
+    frames(&mut g, &c, 4);
+    assert_eq!(g.particles.iter().filter(|p| p.kind == 2).count(), 1);
+    frames(&mut g, &c, 56);
     assert_eq!(g.shots, 1);
     assert!(g.scope() > 0.99);
     c.fire = false;

@@ -368,7 +368,15 @@ impl Hud {
                 (0., -gap - 6., 1.5, 6.),
                 (0., gap, 1.5, 6.),
             ] {
-                self.rect(640. + x, 360. + y, w, h, ch, 0.9 * ch_alpha);
+                self.rect(
+                    639. + x,
+                    359. + y,
+                    w + 2.,
+                    h + 2.,
+                    0x081116,
+                    0.65 * ch_alpha,
+                );
+                self.rect(640. + x, 360. + y, w, h, ch, 0.95 * ch_alpha);
             }
         }
         // Tiny centre pip for the braced sight picture.
@@ -458,10 +466,14 @@ impl Hud {
             String::new()
         };
         if !msg.is_empty() {
-            let w = (msg.len() as f32 * 10.8 + 34.).min(940.);
-            self.rect(640. - w * 0.5, 536., w, 42., PANEL, 0.88);
-            self.rect(640. - w * 0.5, 536., 3., 42., GOLD, 0.9);
-            self.txt(652. - w * 0.5, 563., 19., &msg, WHITE_INK, false);
+            // Keep radio captions clear of the optic and the player's hands.
+            let px = (18. * self.s).max(8.).round() as u16;
+            let width = measure_text(&msg, self.f.as_ref(), px, 1.).width / self.s;
+            let size = 18. * (590. / width.max(1.)).min(1.);
+            let w = width.min(590.) + 34.;
+            self.rect(615. - w * 0.5, 645., w, 42., PANEL, 0.88);
+            self.rect(615. - w * 0.5, 645., 3., 42., GOLD, 0.9);
+            self.txt(632. - w * 0.5, 672., size, &msg, WHITE_INK, false);
         }
         if g.hold > 0. {
             self.rect(520., 586., 240., 5., 0x2b4149, 1.);

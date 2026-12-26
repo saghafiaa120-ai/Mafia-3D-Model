@@ -1788,19 +1788,26 @@ fn knife_into(m: &mut Model) {
         10,
         0x262e30,
     );
-    for j in 0..4 {
-        m.boxc(
+    for j in 0..5 {
+        let p = vec3(0., 0.005, 0.06 - j as f32 * 0.021);
+        m.shell(
             V_WEAPON,
-            vec3(0., 0.008, 0.055 - j as f32 * 0.024),
-            vec3(0.044, 0.058, 0.012),
-            0x1b2224,
+            p,
+            p - Vec3::Z * 0.009,
+            vec2(0.021, 0.028),
+            &[(0., 0.92), (0.5, 1.), (1., 0.92)],
+            10,
+            0x151f23,
         );
     }
-    m.boxc(
+    m.shell(
         V_WEAPON,
-        vec3(0., 0.006, -0.058),
-        vec3(0.075, 0.03, 0.018),
-        0x4a565b,
+        vec3(0., 0.006, -0.05),
+        vec3(0., 0.006, -0.068),
+        vec2(0.042, 0.023),
+        &[(0., 0.79), (0.24, 1.), (0.72, 1.), (1., 0.77)],
+        12,
+        0x464d51,
     );
     m.shell(
         V_WEAPON,
@@ -1811,35 +1818,72 @@ fn knife_into(m: &mut Model) {
         12,
         0xc0935b,
     );
-    // Clip-point blade
+    // Tapered spine and polished bevels over a satin blade.
+    let heel = vec3(0., 0.006, -0.062);
+    let point = vec3(0., 0.014, -0.275);
     m.shell(
         V_WEAPON,
-        vec3(0., 0.006, -0.062),
-        vec3(0., 0.014, -0.275),
-        vec2(0.03, 0.011),
-        &[(0., 0.9), (0.1, 1.), (0.72, 0.92), (0.92, 0.55), (1., 0.08)],
+        heel,
+        point,
+        vec2(0.029, 0.008),
+        &[
+            (0., 0.9),
+            (0.1, 1.),
+            (0.68, 0.93),
+            (0.87, 0.63),
+            (1., 0.035),
+        ],
         8,
-        0x83969e,
+        0x566774,
     );
-    m.boxc(
-        V_WEAPON,
-        vec3(0., 0.014, -0.14),
-        vec3(0.006, 0.012, 0.14),
-        0xaebbc0,
-    );
-    for j in 0..5 {
-        m.boxc(
+    for side in [-1., 1.] {
+        let edge = Vec3::X * side * 0.022;
+        let joint = heel.lerp(point, 0.66) + edge;
+        m.shell(
             V_WEAPON,
-            vec3(0., -0.006, -0.075 - j as f32 * 0.018),
-            vec3(0.028, 0.01, 0.008),
-            0x6d787c,
+            heel + edge,
+            joint,
+            vec2(0.006, 0.003),
+            &[(0., 0.5), (0.11, 1.), (1., 0.94)],
+            6,
+            0xb7c4c6,
+        );
+        m.shell(
+            V_WEAPON,
+            joint,
+            point,
+            vec2(0.003, 0.006),
+            &[(0., 0.94), (1., 0.08)],
+            6,
+            0xb7c4c6,
+        );
+        m.shell(
+            V_WEAPON,
+            heel + Vec3::Y * side * 0.007,
+            heel.lerp(point, 0.69) + Vec3::Y * side * 0.007,
+            vec2(0.005, 0.002),
+            &[(0., 0.6), (0.1, 1.), (0.95, 0.75), (1., 0.05)],
+            6,
+            0x26373e,
         );
     }
-    m.boxc(
+    m.shell(
         V_WEAPON,
-        vec3(0., 0.008, 0.092),
-        vec3(0.03, 0.036, 0.02),
-        0x4a565b,
+        vec3(0., 0., 0.068),
+        vec3(0., 0., 0.091),
+        vec2(0.021, 0.026),
+        &[(0., 0.85), (0.22, 1.), (0.8, 1.), (1., 0.78)],
+        12,
+        0x343e43,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0., 0.09),
+        vec3(0., 0., 0.093),
+        vec2(0.008, 0.008),
+        &[(0., 1.), (1., 0.78)],
+        8,
+        0x9d8353,
     );
 }
 
@@ -2294,8 +2338,8 @@ fn knife_swing(rest: Vec3, grip: Quat, side: f32, elapsed: f32) -> (Vec3, Quat) 
         )
     };
     let ready = frame(0.24, -0.095, -0.345, 0.48, -0.22, -0.97);
-    let touch = frame(0., -0.058, -0.565, 0.16, 0., -1.22);
-    let follow = frame(-0.19, -0.185, -0.44, 0.19, 0.86, -1.62);
+    let touch = frame(0.096, -0.144, -0.565, 0.53, 0.47, -1.12);
+    let follow = frame(-0.165, -0.195, -0.445, 0.22, 0.94, -1.56);
     let idle = (rest, grip);
     let (a, b, t) = if elapsed < 0.066 {
         (idle, ready, smooth01(elapsed / 0.066))
@@ -2467,7 +2511,7 @@ pub fn viewmodel(
                 true,
             )
         } else if t < 0.62 {
-            (Vec3::ZERO, Quat::IDENTITY, false)
+            (vec3(0., -0.24, -0.03), Quat::IDENTITY, false)
         } else if t < 0.84 {
             let k = 1. - (t - 0.62) / 0.22;
             (
@@ -2528,11 +2572,15 @@ pub fn viewmodel(
         rh_pos.lerp(bolt_grip, work),
     );
     let mut lh_pos = if knife {
-        vec3(-0.235, -0.275 - g.melee_t * 0.22, -0.40)
+        vec3(
+            -0.235,
+            -0.275 - (g.melee_t / SWING_DURATION * std::f32::consts::PI).sin() * 0.06,
+            -0.40,
+        )
     } else if g.gun == 1 {
         wm.transform_point3(vec3(-0.035, -0.105, 0.1))
     } else {
-        wm.transform_point3(vec3(-0.035, -0.078, -0.285))
+        wm.transform_point3(vec3(-0.018, -0.061, -0.285))
     };
     let mut lh_rot = if knife {
         Quat::from_rotation_y(-0.4) * Quat::from_rotation_z(-0.52)
@@ -2541,13 +2589,16 @@ pub fn viewmodel(
     };
     if reload_t >= 0. {
         let t = reload_t;
-        let mag_pt = wm.transform_point3(mag_seat - Vec3::Y * 0.139 + mag_off);
+        let mag_pt = wm.transform_point3(
+            mag_seat + vec3(-0.016, if g.gun == 0 { -0.139 } else { -0.098 }, 0.04) + mag_off,
+        );
         let bolt_pt = wm.transform_point3(vec3(0.05, 0.03, -0.01 + bolt_pull * 0.07));
-        if (0.1..0.6).contains(&t) {
-            let k = smooth01(((t - 0.1) / 0.1).min(1.)) * smooth01(((0.6 - t) / 0.1).min(1.));
+        if (0.1..0.87).contains(&t) {
+            let k =
+                smooth01(((t - 0.1) / 0.1).min(1.)) * smooth01(((0.87 - t) / 0.08).clamp(0., 1.));
             lh_pos = lh_pos.lerp(mag_pt, k);
-        } else if t >= 0.8 {
-            let k = smooth01(((t - 0.8) / 0.06).min(1.)) * smooth01(((1. - t) / 0.075).min(1.));
+        } else if t >= 0.87 {
+            let k = smooth01(((t - 0.87) / 0.05).min(1.)) * smooth01(((1. - t) / 0.075).min(1.));
             lh_pos = lh_pos.lerp(bolt_pt, k);
         }
     }

@@ -21,8 +21,14 @@ void main(){
     vec3 base = color0.rgb / 255.0;
     vec3 light = mix(vec3(0.21,0.23,0.25),vec3(0.45,0.53,0.65),n.y*0.5+0.5);
     light += vec3(0.88,0.82,0.73)*max(0.0,dot(n,KeyDir));
-    float spec = pow(max(0.0,dot(n,normalize(v+KeyDir))),28.0);
-    float rim = pow(max(0.0,1.0-abs(dot(n,v))),3.0);
+    float spec = max(0.0,dot(n,normalize(v+KeyDir)));
+    spec *= spec;
+    spec *= spec;
+    spec *= spec;
+    spec *= spec;
+    spec *= spec;
+    float edge = max(0.0,1.0-abs(dot(n,v)));
+    float rim = edge*edge*edge;
     vec3 highlight = vec3(0.65,0.84,1.0)*rim*0.18 + vec3(1.0,0.91,0.77)*spec*0.36;
     tint = (base*light + highlight*(0.2+0.8*metal))*(1.0+0.32*textured);
     if (base.g>0.84 && base.r<0.7) tint = base;
