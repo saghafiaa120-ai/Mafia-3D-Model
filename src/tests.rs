@@ -751,3 +751,48 @@ fn guard_sees_over_cover_but_cannot_shoot_through_it() {
     assert_eq!(g.guards[0].flash, 0.);
     assert_eq!(g.hp, 100.);
 }
+
+#[test]
+fn feet_stay_under_the_hips_during_pursuit_and_strafing() {
+    for fps in [20, 30, 60, 144] {
+        let dt = 1. / fps as f32;
+        let mut g = live(0);
+        let e = &mut g.guards[0];
+        e.p = Vec3::ZERO;
+        e.yaw = 0.;
+        e.stride.reset(e.p, 0.);
+        for tick in 0..fps * 12 {
+            let time = tick as f32 * dt;
+            let velocity = match tick / (fps * 3) {
+                0 => Vec3::NEG_Z * 2.55,
+                1 => Vec3::X * 1.9,
+                2 => Vec3::NEG_X * 1.9,
+                _ => {
+                    e.yaw += dt * 3.;
+                    Vec3::Z * 2.3
+                }
+            };
+            e.p += velocity * dt;
+            e.speed = velocity.length();
+            e.stride.update(e.p, e.yaw, velocity, dt);
+            let pose = actors::guard_pose(e, time);
+            let hip = pose.bones[0].w_axis.truncate();
+            let lateral = vec3(e.yaw.cos(), 0., e.yaw.sin());
+            assert!(vec2(hip.x - e.p.x, hip.z - e.p.z).length() <= 0.031);
+            for (index, bone) in [8, 11].into_iter().enumerate() {
+                let foot = pose.bones[bone].w_axis.truncate();
+                let side = if index == 0 { -1. } else { 1. };
+                assert!(
+                    (foot - e.p).dot(lateral) * side > 0.07,
+                    "{fps} fps, {time}, {index}, {foot:?} at {:?}, yaw {}",
+                    e.p,
+                    e.yaw
+                );
+                assert!(foot.y >= 0.091 && foot.y < 0.24);
+                if index != e.stride.active {
+                    assert!(foot.y < 0.096, "floating at {fps} fps, {time} s: {foot:?}");
+                }
+            }
+        }
+    }
+}

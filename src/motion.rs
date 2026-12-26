@@ -123,7 +123,7 @@ impl Default for Stride {
 impl Stride {
     pub fn rest(p: Vec3, yaw: f32, leg: usize) -> Vec3 {
         let side = if leg == 0 { -1. } else { 1. };
-        p + Quat::from_rotation_y(-yaw) * vec3(side * 0.108, 0., side * 0.035)
+        p + Quat::from_rotation_y(-yaw) * vec3(side * 0.132, 0., side * 0.022)
     }
 
     pub fn new(p: Vec3, yaw: f32) -> Self {
@@ -158,7 +158,7 @@ impl Stride {
             // Toe pushes off early, heel strikes at the end.
             let push = (1. - t * 2.2).clamp(0., 1.);
             let strike = ((t - 0.72) / 0.28).clamp(0., 1.);
-            push * 0.42 - strike * 0.30
+            (push * 0.42 - strike * 0.30) * (self.lift / 0.05).min(1.)
         } else {
             0.
         }
@@ -189,33 +189,42 @@ impl Stride {
         let dt = dt.clamp(0., 0.1);
         let planar = vec3(vel.x, 0., vel.z);
         let speed = planar.length();
+        let right = vec3(yaw.cos(), 0., yaw.sin());
+        let forward = vec3(yaw.sin(), 0., -yaw.cos());
+        let side_speed = planar.dot(right);
+        // Keep the planted ankle inside the leg's reachable horizontal arc.
+        // A strafe needs quicker steps than forward travel to avoid crossing.
+        let cadence = (0.36 / (speed + 0.48 * side_speed.abs()).max(0.1)).clamp(0.115, 0.325);
         if self.progress >= 1. {
             let rest = [Self::rest(p, yaw, 0), Self::rest(p, yaw, 1)];
             let errors = [
                 self.feet[0].distance(rest[0]),
                 self.feet[1].distance(rest[1]),
             ];
-            let next = if errors[1] > errors[0] { 1 } else { 0 };
+            let next = if speed > 0.3 {
+                1 - self.active
+            } else {
+                usize::from(errors[1] > errors[0])
+            };
             let threshold = (0.04 + speed * 0.035).clamp(0.045, 0.15);
-            if errors[next] < threshold {
+            if speed < 0.12 && errors.iter().all(|&d| d < threshold) {
                 self.lift = 0.;
                 return;
             }
             self.active = next;
             self.progress = 0.;
             self.from = self.feet[next];
-            self.duration = (0.36 - speed * 0.052).clamp(0.19, 0.35);
-            let anticipation = if speed > 0.12 {
-                (planar * self.duration * 1.12).clamp_length_max(0.42)
-            } else {
-                Vec3::ZERO
-            };
-            self.to = rest[next] + anticipation;
-            if self.to.distance(self.from) > 0.86 {
-                self.to = self.from + (self.to - self.from).normalize() * 0.86;
-            }
+            self.duration = cadence;
         }
-        self.progress = (self.progress + dt / self.duration.max(0.05)).clamp(0., 1.);
+        let leg = self.active;
+        let side = if leg == 0 { -1. } else { 1. };
+        self.duration = self.duration.min(cadence);
+        self.progress = (self.progress + dt / self.duration).min(1.);
+        // Aim a little beyond touchdown, re-evaluating the landing during turns.
+        let lead = self.duration * (1.46 - self.progress);
+        let lateral = (0.132 + side * side_speed * lead).clamp(0.08, 0.285);
+        let ahead = (planar.dot(forward) * lead - side * 0.022).clamp(-0.49, 0.49);
+        self.to = p + right * (side * lateral) + forward * ahead;
         let t = self.progress;
         let span = self.from.distance(self.to);
         // f32 sin(PI) is slightly negative; clamp the arc before powf so the
@@ -223,8 +232,18 @@ impl Stride {
         let arc = (std::f32::consts::PI * t).sin().max(0.);
         self.lift = arc.powf(0.8) * (0.028 + span * 0.08).min(0.135);
         let swing = self.from.lerp(self.to, smooth(t));
-        if self.active <= 1 {
-            self.feet[self.active] = swing + Vec3::Y * self.lift;
+        self.feet[leg] = swing + Vec3::Y * self.lift;
+        // A sudden reversal, knockback or blocked step can invalidate an old
+        // foot plant. Bound drift in the current facing frame, on both legs.
+        for (index, foot) in self.feet.iter_mut().enumerate() {
+            let sign = if index == 0 { -1. } else { 1. };
+            let delta = *foot - p;
+            let x = (delta.dot(right) * sign).clamp(0.078, 0.29);
+            let z = delta.dot(forward).clamp(-0.27, 0.27);
+            *foot = p
+                + right * (x * sign)
+                + forward * z
+                + Vec3::Y * if leg == index { self.lift } else { 0. };
         }
         self.stride_phase =
             (self.stride_phase + speed * dt * 2.4).rem_euclid(std::f32::consts::TAU);

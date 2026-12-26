@@ -862,18 +862,18 @@ pub fn guard_pose(e: &Guard, time: f32) -> GuardPose {
     };
     let mid = (e.stride.feet[0] + e.stride.feet[1]) * 0.5;
     let shift =
-        vec3((mid.x - e.p.x) * 0.4, 0., (mid.z - e.p.z) * 0.4) * if dead { 1. - fall } else { 1. };
+        vec3(mid.x - e.p.x, 0., mid.z - e.p.z).clamp_length_max(0.12) * (0.25 * (1. - fall));
     let mut hip = e.p
-        + Vec3::Y * (0.89 + bob - collapse - 0.012 + breath * 0.004 * (1. - e.aim * 0.5))
+        + Vec3::Y * (0.878 + bob - collapse - speed_k * 0.03 + breath * 0.004 * (1. - e.aim * 0.5))
         + shift;
     if dead {
         hip = hip.lerp(e.p + Vec3::Y * 0.3, fall * 0.65);
     }
     let lean = 0.04 + speed_k * 0.11 + e.aim * 0.05 + e.kick * 0.02 + hit_local.z * hit_k * 0.38;
-    let twist = (e.stride.stride_phase * 0.5).sin() * 0.1 * speed_k * (1. - e.aim * 0.65)
+    let twist = e.stride.stride_phase.sin() * 0.1 * speed_k * (1. - e.aim * 0.65)
         + e.look.x * 0.12
         + e.aim * 0.1;
-    let sway = (e.stride.stride_phase).sin() * 0.04 * speed_k
+    let sway = e.stride.stride_phase.cos() * 0.04 * speed_k
         + (time * 0.7 + e.idle_seed).sin() * 0.012 * (1. - e.aim)
         - hit_local.x * hit_k * 0.32;
     let root_q = Quat::from_rotation_y(-e.yaw + twist)
@@ -891,7 +891,7 @@ pub fn guard_pose(e: &Guard, time: f32) -> GuardPose {
         (1, THIGH_R, SHIN_R, FOOT_R, 1.0),
     ] {
         let hip_joint = hip + Quat::from_rotation_y(-e.yaw) * vec3(side * 0.112, -0.02, 0.);
-        let ankle_target = e.stride.feet[leg] + Vec3::Y * 0.085;
+        let ankle_target = e.stride.feet[leg] + Vec3::Y * 0.092;
         let reach = 0.43 + 0.42 - 0.008;
         let ankle = clamp_reach(hip_joint, ankle_target, reach);
         let pole = fwd_yaw + right_yaw * (side * 0.16);
