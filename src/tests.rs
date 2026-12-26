@@ -797,3 +797,33 @@ fn feet_stay_under_the_hips_during_pursuit_and_strafing() {
         }
     }
 }
+
+#[test]
+fn meridian_magnifies_four_times_and_cycles_once_per_press() {
+    let mut g = live(0);
+    g.guards.clear();
+    g.gun = 2;
+    let base = g.camera().4;
+    let mut c = Controls {
+        aim: true,
+        ..input()
+    };
+    frames(&mut g, &c, 35);
+    let zoom = (base.to_radians() / 2.).tan() / (g.camera().4.to_radians() / 2.).tan();
+    assert!((zoom - 4.).abs() < 0.01);
+    c.fire = true;
+    frames(&mut g, &c, 20);
+    assert_eq!(g.shots, 1);
+    assert!(g.scope() < 0.01 && g.bolt > 0. && g.cues.contains(&Cue::Bolt));
+    frames(&mut g, &c, 60);
+    assert_eq!(g.shots, 1);
+    assert!(g.scope() > 0.99);
+    c.fire = false;
+    tick(&mut g, &c);
+    c.fire = true;
+    tick(&mut g, &c);
+    assert_eq!(g.shots, 2);
+    c.switch = Some(0);
+    tick(&mut g, &c);
+    assert_eq!((g.scope(), g.bolt), (0., 0.));
+}

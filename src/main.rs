@@ -399,7 +399,7 @@ fn render(
             };
             draw_line_3d(corner(j), corner(j + 1), ink(0xffe6a1));
         }
-        if g.debug_cam.is_none() {
+        if g.debug_cam.is_none() && g.scope() < 0.5 {
             actors::viewmodel(g, t, cam_pos, cam_dir, cam_up, &scene.lighting);
         }
         set_default_camera();
@@ -875,6 +875,17 @@ async fn main() {
             }
             if frame == 313 {
                 get_screen_data().export_png(dir.join("meridian.png").to_str().unwrap());
+                g.aim = 1.;
+                bench_ctrl.aim = true;
+            }
+            if frame == 315 {
+                get_screen_data().export_png(dir.join("scope.png").to_str().unwrap());
+                bench_ctrl = Controls::default();
+                g.aim = 0.;
+                g.bolt = 0.38;
+            }
+            if frame == 317 {
+                get_screen_data().export_png(dir.join("bolt.png").to_str().unwrap());
                 *g = Game::new_with(3, 0, 1);
                 g.mode = Mode::Live;
                 g.p = vec3(2., 0., -13.);

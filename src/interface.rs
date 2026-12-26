@@ -266,7 +266,72 @@ impl Hud {
         action
     }
 
+    // Mask a single magnified scene, keeping the reticle at display resolution.
+    fn scope(&self, fade: f32) {
+        let center = vec2(screen_width(), screen_height()) * 0.5;
+        let radius = center.min_element() * 0.88;
+        let outer = center.length() * 1.01;
+        let mut dir = Vec2::X;
+        let shade = Color::new(0.012, 0.02, 0.024, fade);
+        for i in 1..=128 {
+            let next = Vec2::from_angle(std::f32::consts::TAU * i as f32 / 128.);
+            let a = center + dir * radius;
+            let b = center + next * radius;
+            let c = center + next * outer;
+            let d = center + dir * outer;
+            draw_triangle(a, b, c, shade);
+            draw_triangle(a, c, d, shade);
+            dir = next;
+        }
+        let line = Color::new(0.008, 0.012, 0.013, fade);
+        let rim = Color::new(0.32, 0.44, 0.45, fade * 0.7);
+        let unit = radius / 316.;
+        for (off, width, c) in [
+            (7., 12., Color::new(0.02, 0.06, 0.07, fade * 0.34)),
+            (0., 3., line),
+            (-4., 1.5, rim),
+            (-12., 2., Color::new(0.09, 0.11, 0.12, fade)),
+        ] {
+            draw_poly_lines(
+                center.x,
+                center.y,
+                128,
+                radius - off * unit,
+                0.,
+                width * unit,
+                c,
+            );
+        }
+        for axis in [Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y] {
+            let perp = axis.perp();
+            let stroke = |p: Vec2, q: Vec2, w: f32| {
+                let a = center + p * unit;
+                let b = center + q * unit;
+                draw_line(a.x, a.y, b.x, b.y, (w * unit).max(1.), line);
+            };
+            stroke(axis * 6., axis * 315., 1.6);
+            stroke(axis * 182., axis * 315., 5.);
+            for n in 1..=8 {
+                let p = axis * n as f32 * 20.;
+                let w = if n % 2 == 0 { 7. } else { 3. };
+                stroke(p - perp * w, p + perp * w, 1.5);
+            }
+        }
+        draw_circle(
+            center.x,
+            center.y,
+            2.1 * unit,
+            Color::new(1., 0.32, 0.12, fade),
+        );
+        if fade > 0.95 {
+            self.txt(959., 593., 16., "MERIDIAN   /   4×", TEAL, true);
+        }
+    }
+
     fn live(&self, g: &Game, op: &Brief) -> Action {
+        if g.scope() > 0. {
+            self.scope(g.scope());
+        }
         self.rect(32., 26., 380., 76., PANEL, 0.88);
         self.rect(32., 26., 4., 76., GOLD, 1.);
         self.small(
@@ -307,7 +372,7 @@ impl Hud {
             }
         }
         // Tiny centre pip for the braced sight picture.
-        if g.aim > 0.5 {
+        if g.aim > 0.5 && g.scope() < 0.5 {
             let opacity = (g.aim - 0.5) * 2.;
             self.rect(638., 358., 4., 4., 0x191410, opacity * 0.85);
             self.rect(639., 359., 2., 2., GOLD, opacity);
@@ -537,7 +602,7 @@ impl Hud {
                 0.95,
             );
             self.rect(48., y, 5., 82., if cleared { GOLD } else { TEAL }, 1.);
-            if hover || cursor == i {
+            if cursor == i {
                 self.frame(48., y, 1184., 82., GOLD, 0.9, 2.);
             }
             self.plate(i, 775., y + 5., 190., 72., 0.95);

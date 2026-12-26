@@ -26,7 +26,7 @@ pub struct Controls {
 pub const GUNS: [(&str, i32, f32, f32, f32); 4] = [
     ("Vesper carbine", 24, 0.135, 33., 1.45),
     ("Finch sidearm", 12, 0.24, 48., 0.9),
-    ("Meridian repeater", 8, 0.55, 92., 1.75),
+    ("Meridian SR", 5, 0.95, 128., 2.15),
     ("Night knife", 0, 0.42, 95., 0.),
 ];
 pub const SWING_DURATION: f32 = 0.38;
@@ -106,6 +106,8 @@ pub struct Game {
     pub gun: usize,
     pub mags: [i32; 4],
     pub cool: f32,
+    pub bolt: f32,
+    trigger_held: bool,
     pub loading: f32,
     pub kits: u8,
     pub healing: f32,
@@ -186,6 +188,8 @@ impl Game {
             gun: 0,
             mags: [GUNS[0].1, GUNS[1].1, GUNS[2].1, 0],
             cool: 0.,
+            bolt: 0.,
+            trigger_held: false,
             loading: 0.,
             kits: 2,
             healing: 0.,
@@ -371,6 +375,13 @@ impl Game {
             + Vec3::Y * (bob_y - self.land * 0.13 - self.slide_f * 0.08 - self.crouch_f * 0.02)
             + side * bob_x
     }
+    pub fn scope(&self) -> f32 {
+        if self.gun != 2 || self.debug_cam.is_some() {
+            return 0.;
+        }
+        let t = ((self.aim - 0.58) / 0.38).clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    }
     /// Camera basis: position, forward, rolled-up vector, roll angle and FOV.
     pub fn camera(&self) -> (Vec3, Vec3, Vec3, f32, f32) {
         if let Some((pos, target, fov)) = self.debug_cam {
@@ -382,7 +393,9 @@ impl Game {
         let strafe_roll = (phase).sin() * 0.006 * (1. - self.aim * 0.6);
         let roll = self.roll + strafe_roll - self.slide_f * 0.055;
         let up = Quat::from_axis_angle(dir, roll) * Vec3::Y;
-        let fov = 70. + self.sprint_f * 4. + self.slide_f * 5. - self.aim * 24.;
+        let base = 70. + self.sprint_f * 4. + self.slide_f * 5. - self.aim * 24.;
+        // Vertical FOV for 4x magnification relative to the 70 degree camera.
+        let fov = base + (19.86 - base) * self.scope();
         (self.cam_pos(), dir, up, roll, fov)
     }
     pub fn destination(&self) -> Vec3 {
@@ -503,10 +516,14 @@ fn pfx(
 pub fn tick(g: &mut Game, c: &Controls) {
     let dt = c.dt.clamp(0., 0.05);
     let previous_swing = g.melee_t;
+    let pressed = c.fire && !g.trigger_held;
+    g.trigger_held = c.fire;
+    let previous_bolt = g.bolt;
     g.timer += dt;
     g.quiet += dt;
     for t in [
         &mut g.cool,
+        &mut g.bolt,
         &mut g.recoil,
         &mut g.impact,
         &mut g.hurt,
@@ -538,11 +555,16 @@ pub fn tick(g: &mut Game, c: &Controls) {
     if g.quiet > 5. {
         g.hp = (g.hp + dt * 9.).min(100.);
     }
-    g.aim += (c.aim as u8 as f32 - g.aim) * (dt * 14.).min(1.);
-    g.yaw += c.look.x * (1. - 0.45 * g.aim);
-    g.pitch = (g.pitch + c.look.y * (1. - 0.45 * g.aim)).clamp(-1.28, 1.28);
-
-    // ---- Player movement physics ------------------------------------------
+    if previous_bolt > 0.48 && g.bolt <= 0.48 {
+        g.cues.push(Cue::Bolt);
+    }
+    let can_aim =
+        g.loading <= 0. && g.healing <= 0. && g.switch_t <= 0. && !(0.08..0.54).contains(&g.bolt);
+    let response = if g.gun == 2 { 10. } else { 14. };
+    g.aim += ((c.aim && can_aim) as u8 as f32 - g.aim) * (dt * response).min(1.);
+    let sensitivity = (1. - 0.45 * g.aim) * (1. - 0.58 * g.scope());
+    g.yaw += c.look.x * sensitivity;
+    g.pitch = (g.pitch + c.look.y * sensitivity).clamp(-1.28, 1.28);
     let forward = vec3(g.yaw.sin(), 0., -g.yaw.cos());
     let side = forward.cross(Vec3::Y);
     let wish = (side * c.walk.x + forward * c.walk.y).normalize_or_zero();
@@ -713,6 +735,8 @@ pub fn tick(g: &mut Game, c: &Controls) {
             g.gun = n;
             g.loading = 0.;
             g.cool = 0.22;
+            g.aim = 0.;
+            g.bolt = 0.;
             g.switch_t = 0.26;
             g.melee_t = 0.;
         }
@@ -818,10 +842,15 @@ pub fn tick(g: &mut Game, c: &Controls) {
             g.mags[g.gun] = cap;
             g.loading = 0.;
         }
+    } else if g.bolt > 0. {
+        // Finish extracting and chambering before accepting another round.
     } else if (c.reload || c.fire && g.mags[g.gun] == 0) && g.mags[g.gun] < cap {
         g.loading = reload;
         g.cues.push(Cue::Load);
-    } else if c.fire && g.cool <= 0. && g.switch_t <= 0. {
+    } else if (if g.gun == 2 { pressed } else { c.fire }) && g.cool <= 0. && g.switch_t <= 0. {
+        if g.gun == 2 {
+            g.bolt = 0.68;
+        }
         g.mags[g.gun] -= 1;
         g.cool = rate;
         g.recoil = 0.11;
@@ -847,7 +876,12 @@ pub fn tick(g: &mut Game, c: &Controls) {
         let planar = vec2(g.vel.x, g.vel.z).length();
         let spread = ((0.0012 + planar * 0.0009 + g.heat * 0.0022) * (1. - g.aim * 0.75)
             + if g.grounded { 0. } else { 0.0035 })
-            * if g.gun == 2 { 1.35 } else { 1. };
+            * if g.gun == 2 {
+                let stability = g.scope() * (1. - planar / 3.).clamp(0., 1.);
+                2.6 - 2.55 * stability
+            } else {
+                1.
+            };
         let dir =
             (base_dir + side * ((g.rand() - 0.5) * spread) + Vec3::Y * ((g.rand() - 0.5) * spread))
                 .normalize();

@@ -1237,8 +1237,8 @@ fn gun_into(m: &mut Model, id: usize) {
             0x5d6a6e,
         );
     } else if id == 2 {
-        // Meridian repeater
-        let wood = 0x695843;
+        // Meridian SR
+        let chassis = 0x605641;
         m.boxc(
             V_WEAPON,
             vec3(0., 0.03, -0.12),
@@ -1258,7 +1258,7 @@ fn gun_into(m: &mut Model, id: usize) {
             vec2(0.03, 0.036),
             &[(0., 1.), (0.1, 1.06), (0.9, 1.04), (1., 0.95)],
             8,
-            wood,
+            chassis,
         );
         m.shell(
             V_WEAPON,
@@ -1280,12 +1280,12 @@ fn gun_into(m: &mut Model, id: usize) {
         );
         m.shell(
             V_WEAPON,
-            vec3(0., 0.01, 0.1),
+            vec3(0., 0.01, 0.08),
             vec3(0., -0.03, 0.4),
             vec2(0.036, 0.055),
             &[(0., 0.9), (0.2, 1.), (0.85, 0.92), (1., 1.12)],
             8,
-            wood,
+            chassis,
         );
         m.boxc(
             V_WEAPON,
@@ -1308,6 +1308,93 @@ fn gun_into(m: &mut Model, id: usize) {
             vec3(0.02, 0.012, 0.09),
             dark,
         );
+        // Floating barrel shroud, vent slots and the receiver's bolt race.
+        for j in 0..9 {
+            let z = -0.355 - j as f32 * 0.04;
+            m.boxc(
+                V_WEAPON,
+                vec3(0., 0.068, z),
+                vec3(0.031, 0.008, 0.023),
+                rail,
+            );
+            m.obox(
+                V_WEAPON,
+                vec3(-0.031, 0.029, z),
+                vec3(0.004, 0.022, 0.019),
+                Quat::from_rotation_x(0.34),
+                dark,
+            );
+        }
+        m.shell(
+            V_WEAPON,
+            vec3(0., 0.04, 0.109),
+            vec3(0., 0.04, -0.305),
+            vec2(0.032, 0.03),
+            &[(0., 0.83), (0.06, 1.), (0.91, 1.), (1., 0.93)],
+            14,
+            0x353c3e,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(-0.031, 0.027, -0.119),
+            vec3(0.009, 0.039, 0.33),
+            chassis,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(-0.036, 0.029, -0.091),
+            vec3(0.003, 0.021, 0.195),
+            dark,
+        );
+        for z in [0.026, -0.217, -0.251] {
+            m.shell(
+                V_WEAPON,
+                vec3(-0.035, 0.027, z),
+                vec3(-0.038, 0.027, z),
+                vec2(0.006, 0.006),
+                &[(0., 1.), (1., 0.87)],
+                8,
+                0x191f21,
+            );
+        }
+        m.shell(
+            V_WEAPON,
+            vec3(0., 0.038, 0.12),
+            vec3(0., 0.013, 0.345),
+            vec2(0.035, 0.028),
+            &[(0., 0.6), (0.12, 1.), (0.92, 1.), (1., 0.73)],
+            12,
+            0x343a3b,
+        );
+        for z in [0.115, 0.154] {
+            m.boxc(
+                V_WEAPON,
+                vec3(-0.033, 0.012, z),
+                vec3(0.007, 0.066, 0.017),
+                0x212729,
+            );
+        }
+        // Coated rear element. Full magnification switches to the optical view.
+        m.shell(
+            V_WEAPON,
+            vec3(0., 0.125, -0.067),
+            vec3(0., 0.125, -0.06),
+            vec2(0.028, 0.028),
+            &[(0., 1.), (0.48, 0.96), (1., 0.4)],
+            24,
+            0x1b4955,
+        );
+        for z in [-0.072, -0.094, -0.213] {
+            m.shell(
+                V_WEAPON,
+                vec3(0., 0.125, z),
+                vec3(0., 0.125, z - 0.007),
+                vec2(0.036, 0.036),
+                &[(0., 0.95), (0.22, 1.), (1., 1.)],
+                20,
+                0x424e51,
+            );
+        }
         // Graduated elevation turret and windage knob.
         for axis in [Vec3::Y, -Vec3::X] {
             let at = vec3(0., 0.125, -0.143);
@@ -1336,8 +1423,7 @@ fn gun_into(m: &mut Model, id: usize) {
                 0xeee2cb,
             );
         }
-        // Scope: an open tube of ring segments with no end caps, so the
-        // centre stays transparent while aiming down sights.
+        // Eyepiece housing around the lens.
         let scope_r = 0.03f32;
         for j in 0..12 {
             let a = j as f32 * std::f32::consts::TAU / 12.;
@@ -1781,6 +1867,27 @@ fn vm_model(id: usize) -> Model {
             vec3(0.058, 0.018, 0.09),
             0x20282b,
         );
+    } else if id == 2 {
+        m.boxc(
+            V_MAG,
+            vec3(0., -0.029, 0.),
+            vec3(0.049, 0.108, 0.094),
+            0x323838,
+        );
+        m.boxc(
+            V_MAG,
+            vec3(0., -0.084, 0.),
+            vec3(0.055, 0.012, 0.101),
+            0x1d2426,
+        );
+        for i in -1..=1 {
+            m.boxc(
+                V_MAG,
+                vec3(-0.025, -0.03, i as f32 * 0.025),
+                vec3(0.004, 0.078, 0.013),
+                0x1e2526,
+            );
+        }
     } else if id == 1 {
         m.shell(
             V_MAG,
@@ -1813,16 +1920,30 @@ fn vm_model(id: usize) -> Model {
             0x242c2e,
         );
     } else if id == 2 {
-        m.boxc(
+        m.shell(
             V_BOLT,
-            vec3(0.036, 0.04, 0.0),
-            vec3(0.03, 0.02, 0.026),
-            0x59666b,
+            vec3(0., 0.04, 0.085),
+            vec3(0., 0.04, 0.114),
+            vec2(0.022, 0.022),
+            &[(0., 1.), (0.8, 1.), (1., 0.8)],
+            12,
+            0x748185,
         );
-        m.boxc(
+        m.shell(
             V_BOLT,
-            vec3(0.052, 0.04, 0.0),
-            vec3(0.016, 0.03, 0.03),
+            vec3(0.01, 0.04, 0.07),
+            vec3(0.077, 0.011, 0.088),
+            vec2(0.009, 0.009),
+            &[(0., 1.3), (0.35, 1.), (1., 0.87)],
+            8,
+            0x78838a,
+        );
+        m.ellipsoid(
+            V_BOLT,
+            vec3(0.077, 0.011, 0.088),
+            vec3(0.018, 0.018, 0.019),
+            10,
+            6,
             0x242c2e,
         );
     }
@@ -2163,8 +2284,8 @@ pub fn viewmodel(
     }
     let wm = Mat4::from_rotation_translation(rot, pos);
 
-    // Magazine animation (carbine).
-    let (mag_off, mag_rot, mag_show) = if reload_t >= 0. && g.gun == 0 {
+    // Drop the old magazine and seat a fresh one.
+    let (mag_off, mag_rot, mag_show) = if reload_t >= 0. && !knife {
         let t = reload_t;
         if t < 0.12 {
             (Vec3::ZERO, Quat::IDENTITY, true)
@@ -2206,10 +2327,21 @@ pub fn viewmodel(
         let k = ((reload_t - 0.84) / 0.16).clamp(0., 1.);
         bolt_pull = (k * std::f32::consts::PI).sin();
     }
-    if g.flash > 0. && g.gun != 1 && !knife {
+    if g.flash > 0. && g.gun == 0 {
         bolt_pull = bolt_pull.max((g.flash / 0.065) * 0.5);
     }
-    let bolt_mat = wm * Mat4::from_translation(vec3(0., 0., bolt_pull * 0.07));
+    let cycle = (0.68 - g.bolt).clamp(0., 0.68);
+    let work = smooth01(((cycle - 0.12) / 0.12).clamp(0., 1.))
+        * smooth01(((0.65 - cycle) / 0.12).clamp(0., 1.));
+    let lift = smooth01(((cycle - 0.21) / 0.07).clamp(0., 1.))
+        * smooth01(((0.57 - cycle) / 0.07).clamp(0., 1.));
+    let pull = smooth01(((cycle - 0.26) / 0.12).clamp(0., 1.))
+        * smooth01(((0.51 - cycle) / 0.11).clamp(0., 1.));
+    let pivot = vec3(0., 0.04, 0.);
+    let bolt_mat = wm
+        * Mat4::from_translation(pivot + Vec3::Z * (bolt_pull * 0.07 + pull * 0.086))
+        * Mat4::from_rotation_z(lift * 0.91)
+        * Mat4::from_translation(-pivot);
 
     // Hands.
     let (rh_pos, rh_rot) = if knife {
@@ -2220,7 +2352,11 @@ pub fn viewmodel(
     } else {
         (wm.transform_point3(vec3(0.012, -0.068, 0.082)), rot)
     };
-    let rh = Mat4::from_rotation_translation(rh_rot, rh_pos);
+    let bolt_grip = bolt_mat.transform_point3(vec3(0.092, -0.024, 0.166));
+    let rh = Mat4::from_rotation_translation(
+        rh_rot * Quat::from_rotation_z(work * 0.48),
+        rh_pos.lerp(bolt_grip, work),
+    );
     let mut lh_pos = if knife {
         vec3(-0.235, -0.275 - g.melee_t * 0.22, -0.40)
     } else if g.gun == 1 {
@@ -2235,13 +2371,13 @@ pub fn viewmodel(
     };
     if reload_t >= 0. {
         let t = reload_t;
-        let mag_pt = wm.transform_point3(vec3(0.0, -0.21, -0.16) + mag_off);
+        let mag_pt = wm.transform_point3(mag_seat - Vec3::Y * 0.139 + mag_off);
         let bolt_pt = wm.transform_point3(vec3(0.05, 0.03, -0.01 + bolt_pull * 0.07));
         if (0.1..0.6).contains(&t) {
             let k = smooth01(((t - 0.1) / 0.1).min(1.)) * smooth01(((0.6 - t) / 0.1).min(1.));
             lh_pos = lh_pos.lerp(mag_pt, k);
         } else if t >= 0.8 {
-            let k = smooth01(((t - 0.8) / 0.06).min(1.));
+            let k = smooth01(((t - 0.8) / 0.06).min(1.)) * smooth01(((1. - t) / 0.075).min(1.));
             lh_pos = lh_pos.lerp(bolt_pt, k);
         }
     }
