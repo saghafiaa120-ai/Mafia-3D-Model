@@ -173,7 +173,9 @@ pub fn bake_paving(site: &Site, id: usize, theme: &Theme, lights: &[PointLight])
                 let dx = wx - l.p.x;
                 let dz = wz - l.p.z;
                 let d = (dx * dx + dz * dz).sqrt();
-                if d < l.radius {
+                if d < l.radius
+                    && crate::campaign::obstruction(&site.blocks, vec3(wx, 0.01, wz), l.p).is_none()
+                {
                     let att = 1. - d / l.radius;
                     let att = att * att * l.power * 0.55;
                     let warm = [l.color.r, l.color.g, l.color.b];

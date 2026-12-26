@@ -103,10 +103,14 @@ pub fn draw(
     ] {
         mat.set_uniform(name, value);
     }
+    let center = center + Vec3::Y * 1.25;
     let lamp = lighting
         .lights
         .iter()
-        .filter(|l| center.distance_squared(l.p) < l.radius * l.radius)
+        .filter(|l| {
+            center.distance_squared(l.p) < l.radius * l.radius
+                && crate::campaign::obstruction(&lighting.solids, center, l.p).is_none()
+        })
         .min_by(|a, b| {
             a.p.distance_squared(center)
                 .total_cmp(&b.p.distance_squared(center))

@@ -78,7 +78,7 @@ pub const OPS: [Brief; 5] = [
 
     },
 ];
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Block {
     pub p: Vec3,
     pub size: Vec3,
@@ -120,6 +120,21 @@ impl Block {
         }
     }
 }
+/// Distance to the first solid surface along a finite segment.
+pub fn obstruction(blocks: &[Block], from: Vec3, to: Vec3) -> Option<Vec3> {
+    let delta = to - from;
+    let length = delta.length();
+    if length <= 0.002 {
+        return None;
+    }
+    let dir = delta / length;
+    let distance = blocks
+        .iter()
+        .map(|b| b.ray(from, dir))
+        .fold(length, f32::min);
+    (distance < length - 0.002).then(|| from + dir * distance)
+}
+
 pub const PERIMETER: u8 = 5;
 
 pub struct Site {

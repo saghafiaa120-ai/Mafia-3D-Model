@@ -36,6 +36,7 @@ pub struct Lighting {
     pub ground: Color,
     pub rim: Color,
     pub lights: Vec<PointLight>,
+    pub solids: std::sync::Arc<[crate::campaign::Block]>,
     pub fog: Color,
     pub fog_density: f32,
 }
@@ -49,6 +50,7 @@ impl Default for Lighting {
             ground: Color::new(0.22, 0.23, 0.25, 1.),
             rim: Color::new(0.35, 0.42, 0.5, 1.),
             lights: Vec::new(),
+            solids: Default::default(),
             fog: Color::new(0.6, 0.66, 0.72, 1.),
             fog_density: 0.0,
         }
@@ -69,7 +71,9 @@ impl Lighting {
             let d = l.p - pos;
             let dist2 = d.length_squared();
             let rad = l.radius;
-            if dist2 >= rad * rad {
+            if dist2 >= rad * rad
+                || crate::campaign::obstruction(&self.solids, pos + n * 0.015, l.p).is_some()
+            {
                 continue;
             }
             let dist = dist2.sqrt();

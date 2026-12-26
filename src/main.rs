@@ -275,6 +275,7 @@ fn plinth_mesh() -> Batch {
         ground: Color::new(0.12, 0.17, 0.19, 1.),
         rim: Color::new(0.4, 0.6, 0.62, 1.),
         lights: vec![],
+        solids: Default::default(),
         fog: Color::new(0.1, 0.15, 0.18, 1.),
         fog_density: 0.,
     };
@@ -421,9 +422,7 @@ fn render(
         let mut glows = scene.glows.clone();
         for e in &g.guards {
             if e.flash > 0. && e.hp > 0. {
-                let fw = vec3(e.yaw.sin(), 0., -e.yaw.cos());
-                let right = fw.cross(Vec3::Y);
-                let mp = e.p + Vec3::Y * 1.26 + fw * 1.02 + right * 0.1;
+                let mp = e.muzzle();
                 let k = (e.flash / 0.12).clamp(0., 1.);
                 glows.push((mp, 0.55 + k * 0.3, Color::new(1., 0.82, 0.5, k)));
             }
@@ -433,8 +432,8 @@ fn render(
             let k = (g.flash / 0.065).clamp(0., 1.);
             glows.push((mp, 0.4, Color::new(1., 0.85, 0.55, k * 0.95)));
         }
-        fx::draw_glows(&glows, &camera);
-        fx::draw_overlay(&g.particles, &camera);
+        fx::draw_glows(&glows, &camera, &g.site.blocks);
+        fx::draw_overlay(&g.particles, &camera, &g.site.blocks);
     } else {
         camera.position = vec3(-0.88, 1.35, 5.48);
         camera.target = vec3(-0.88, 1.01, 2.0);

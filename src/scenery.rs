@@ -100,7 +100,7 @@ pub fn build(id: usize, map: &Site) -> Environment {
             power: l.power * 0.85,
         })
         .collect();
-    let light = atmosphere::lighting(&t, lights);
+    let light = atmosphere::lighting(&t, lights, &map.blocks);
     let mut base = Batch::with_lighting(light.clone());
     let mut trim = Batch::with_lighting(light.clone());
     let mut glow = Batch::with_lighting(light.clone());
@@ -501,7 +501,7 @@ pub fn bake_surfaces(dir: &std::path::Path) -> std::io::Result<()> {
             .iter()
             .filter(|l| l.lit)
             .map(|l| PointLight {
-                p: vec3(l.p.x, 0., l.p.z),
+                p: l.p + Vec3::Y * (l.h + 0.1) + vec3(l.dir.cos() * 1.7, 0., l.dir.sin() * 1.7),
                 color: ink(l.color),
                 radius: 9.5,
                 power: l.power,

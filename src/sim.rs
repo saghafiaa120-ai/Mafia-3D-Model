@@ -408,6 +408,11 @@ fn sphere(p: Vec3, d: Vec3, c: Vec3, r: f32) -> Option<f32> {
     (t > 0. && h >= 0.).then(|| t - h.sqrt())
 }
 impl Guard {
+    pub fn muzzle(&self) -> Vec3 {
+        let forward = vec3(self.yaw.sin(), 0., -self.yaw.cos());
+        self.p + Vec3::Y * 1.28 + forward * 0.95 + forward.cross(Vec3::Y) * 0.12
+    }
+
     // Pick a clear leg through the yard. Probe with the same capsule used for
     // movement so a clear line at eye height cannot route us over a low crate.
     fn patrol(&mut self, blocks: &[Block], dt: f32) -> (Vec3, f32) {
@@ -858,7 +863,21 @@ pub fn tick(g: &mut Game, c: &Controls) {
             }
         }
         // Muzzle smoke, sparks and an ejected casing.
-        let muzzle = eye + dir * 0.62 + side * 0.14 - Vec3::Y * 0.11;
+        let muzzle = crate::actors::vm_muzzle(g, eye, base_dir, g.camera().2);
+        // A clear reticle can still leave the barrel behind nearby cover.
+        let aim_point = eye + dir * nearest.min(70.);
+        let barrel_blocked = obstruction(&g.site.blocks, eye, muzzle);
+        let blocked = barrel_blocked.or_else(|| obstruction(&g.site.blocks, muzzle, aim_point));
+        let impact = blocked.unwrap_or(aim_point);
+        if blocked.is_some() {
+            target = None;
+            nearest = eye.distance(impact);
+        }
+        let muzzle = if barrel_blocked.is_some() {
+            impact - dir * 0.03
+        } else {
+            muzzle
+        };
         let sc = if g.gun == 2 { 0xffc46a } else { 0xffd88a };
         for _ in 0..3 {
             let a = g.rand() * std::f32::consts::TAU;
@@ -934,7 +953,7 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 g.kills += 1;
             }
         } else if nearest < 80. {
-            let hit_p = eye + dir * nearest;
+            let hit_p = impact;
             let col = ink(0xffd27a);
             for _ in 0..5 {
                 let a = g.rand() * std::f32::consts::TAU;
@@ -964,11 +983,7 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 0.,
             );
         }
-        g.trace = Some((
-            eye + side * 0.17 + dir * 0.55 - Vec3::Y * 0.11,
-            eye + dir * nearest.min(70.),
-            0.075,
-        ));
+        g.trace = Some((muzzle, impact, 0.075));
     }
     // ---- Guards: perception, steering and animation state ------------------
     let eye = g.eye();
@@ -1122,6 +1137,14 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 && e.aim > 0.45
                 && vec3(e.yaw.sin(), 0., -e.yaw.cos()).dot(face) > 0.88
             {
+                let mp = e.muzzle();
+                if obstruction(blocks, e.p + Vec3::Y * 1.28, mp).is_some()
+                    || obstruction(blocks, mp, eye).is_some()
+                {
+                    // Try another angle after strafing past the obstruction.
+                    e.cd = 0.12;
+                    continue;
+                }
                 e.flash = 0.12;
                 e.kick = 1.;
                 let pace = if difficulty == 2 { 0.78 } else { 1. };
@@ -1141,7 +1164,6 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 }
                 // Muzzle flash spark at the guard rifle.
                 let fw = vec3(e.yaw.sin(), 0., -e.yaw.cos());
-                let mp = e.p + Vec3::Y * 1.28 + fw * 0.95 + fw.cross(Vec3::Y) * 0.12;
                 for _ in 0..2 {
                     let a = next_rand() * std::f32::consts::TAU;
                     pfx_to(

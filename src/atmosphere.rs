@@ -195,7 +195,7 @@ pub fn theme(id: usize) -> Theme {
     }
 }
 
-pub fn lighting(t: &Theme, lights: Vec<PointLight>) -> Lighting {
+pub fn lighting(t: &Theme, lights: Vec<PointLight>, blocks: &[crate::campaign::Block]) -> Lighting {
     Lighting {
         key_dir: t.sun_dir,
         key_color: scale_col(ink(t.key_color), t.key_power),
@@ -203,6 +203,7 @@ pub fn lighting(t: &Theme, lights: Vec<PointLight>) -> Lighting {
         ground: scale_col(ink(t.ambient_ground), 0.9),
         rim: ink(t.rim),
         lights,
+        solids: blocks.into(),
         fog: ink(t.fog),
         fog_density: t.fog_density,
     }

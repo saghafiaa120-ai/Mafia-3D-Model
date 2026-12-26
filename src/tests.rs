@@ -706,3 +706,48 @@ fn adaptive_scale_ignores_isolated_stalls_and_handles_repeated_drops() {
     }
     assert_eq!(stats.scale(), 1.);
 }
+
+#[test]
+fn cover_hides_lights_and_stops_an_offset_barrel() {
+    let mut g = live(0);
+    g.guards.truncate(1);
+    let enemy = g.p - Vec3::Z * 5.;
+    g.guards[0].p = enemy;
+    g.guards[0].stride.reset(enemy, 0.);
+    let hp = g.guards[0].hp;
+    let eye = g.cam_pos();
+    let cover = campaign::Block::obstacle(g.p + vec3(0., 0., -1.), vec3(1., 1.5, 0.12));
+    g.site.blocks.push(cover);
+    assert!(campaign::obstruction(&g.site.blocks, eye, eye - Vec3::Z * 5.).is_none());
+    assert!(campaign::obstruction(&g.site.blocks, eye, eye - Vec3::Z * 2. - Vec3::Y).is_some());
+    tick(
+        &mut g,
+        &Controls {
+            fire: true,
+            ..input()
+        },
+    );
+    assert_eq!(g.guards[0].hp, hp);
+    let (_, impact, _) = g.trace.unwrap();
+    assert!((impact.z - 3.06).abs() < 0.005);
+}
+
+#[test]
+fn guard_sees_over_cover_but_cannot_shoot_through_it() {
+    let mut g = live(0);
+    g.guards.truncate(1);
+    let enemy = g.p - Vec3::Z * 5.;
+    let e = &mut g.guards[0];
+    e.p = enemy;
+    e.stride.reset(enemy, e.yaw);
+    e.aim = 1.;
+    e.cd = 0.;
+    g.site.blocks.push(campaign::Block::obstacle(
+        enemy + Vec3::Z * 0.6,
+        vec3(3., 1.4, 0.12),
+    ));
+    tick(&mut g, &input());
+    assert!(g.guards[0].alert > 0.);
+    assert_eq!(g.guards[0].flash, 0.);
+    assert_eq!(g.hp, 100.);
+}

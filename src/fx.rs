@@ -1,3 +1,4 @@
+use crate::campaign::{obstruction, Block};
 use crate::geometry::with_alpha;
 use macroquad::prelude::*;
 
@@ -77,13 +78,16 @@ pub fn project(cam: &Camera3D, p: Vec3, w: f32, h: f32) -> Option<(f32, f32, f32
     Some(((nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h, clip.w))
 }
 
-pub fn draw_overlay(ps: &[Particle], cam: &Camera3D) {
+pub fn draw_overlay(ps: &[Particle], cam: &Camera3D, blocks: &[Block]) {
     let (w, h) = (screen_width(), screen_height());
     let px_per_unit = h / (2. * (cam.fovy * 0.5).tan());
     for p in ps {
         let Some((x, y, wclip)) = project(cam, p.p, w, h) else {
             continue;
         };
+        if obstruction(blocks, cam.position, p.p).is_some() {
+            continue;
+        }
         let t = (p.life / p.max).clamp(0., 1.);
         match p.kind {
             0 => {
@@ -128,13 +132,16 @@ pub fn draw_overlay(ps: &[Particle], cam: &Camera3D) {
 }
 
 /// Camera-facing additive light bloom drawn in screen space after the 3D pass.
-pub fn draw_glows(glows: &[(Vec3, f32, Color)], cam: &Camera3D) {
+pub fn draw_glows(glows: &[(Vec3, f32, Color)], cam: &Camera3D, blocks: &[Block]) {
     let (w, h) = (screen_width(), screen_height());
     let px_per_unit = h / (2. * (cam.fovy * 0.5).tan());
     for &(p, radius, color) in glows {
         let Some((x, y, wclip)) = project(cam, p, w, h) else {
             continue;
         };
+        if obstruction(blocks, cam.position, p).is_some() {
+            continue;
+        }
         let r = (radius * px_per_unit / wclip).clamp(2., 420.);
         for k in 0..8 {
             let f = 1. - k as f32 * 0.11;
