@@ -137,14 +137,13 @@ fn guard_model() -> Model {
         10,
         0x2b3433,
     );
-    m.ellipsoid(HEAD, vec3(0., 0.17, -0.005), vec3(0.112, 0.132, 0.118), 14, 7, 0x2e3836);
     // Helmet
-    m.ellipsoid(HEAD, vec3(0., 0.228, 0.005), vec3(0.152, 0.125, 0.16), 14, 6, ARMOR);
+    m.ellipsoid(HEAD, vec3(0., 0.228, 0.005), vec3(0.139, 0.115, 0.148), 18, 8, CLOTH);
     m.shell(
         HEAD,
         vec3(0., 0.175, 0.),
         vec3(0., 0.196, 0.),
-        vec2(0.151, 0.156),
+        vec2(0.139, 0.144),
         &[(0., 1.), (1., 1.)],
         14,
         0x323f3d,
@@ -154,25 +153,19 @@ fn guard_model() -> Model {
     for side in [-1.0f32, 1.0] {
         m.boxc(HEAD, vec3(side * 0.125, 0.25, 0.0), vec3(0.022, 0.045, 0.12), ARMOR_L);
     }
-    // Goggles
-    m.boxc(HEAD, vec3(0., 0.176, -0.108), vec3(0.158, 0.056, 0.036), 0x1d2526);
-    for side in [-1.0f32, 1.0] {
-        m.ellipsoid(HEAD, vec3(side * 0.047, 0.176, -0.126), vec3(0.041, 0.029, 0.02), 10, 5, 0xffc46a);
+    for side in [-1.,1.]{
+        let eye=vec3(side*0.0348,0.167,-0.084);
+        m.ellipsoid(HEAD,eye,vec3(0.013,0.012,0.012),10,5,0xb7aa93);
+        m.ellipsoid(HEAD,eye-Vec3::Z*0.011,vec3(0.0058,0.0058,0.002),10,4,0x453b31);
     }
-    // Respirator
-    m.ellipsoid(HEAD, vec3(0., 0.105, -0.09), vec3(0.066, 0.056, 0.06), 10, 5, 0x232b2c);
-    for side in [-1.0f32, 1.0] {
-        m.shell(
-            HEAD,
-            vec3(side * 0.05, 0.095, -0.11),
-            vec3(side * 0.098, 0.083, -0.085),
-            vec2(0.03, 0.03),
-            &[(0., 1.), (0.7, 1.), (1., 0.85)],
-            8,
-            0x3c4646,
-        );
-        m.ellipsoid(HEAD, vec3(side * 0.118, 0.172, 0.012), vec3(0.035, 0.05, 0.055), 8, 4, 0x28312f);
+    // Tinted goggles stowed on the helmet leave the scanned face visible.
+    m.boxc(HEAD,vec3(0.,0.246,-0.143),vec3(0.183,0.048,0.026),STRAP);
+    for side in [-1.,1.]{
+        m.ellipsoid(HEAD,vec3(side*0.047,0.246,-0.161),vec3(0.043,0.024,0.011),12,4,0x59716c);
+        m.ellipsoid(HEAD,vec3(side*0.114,0.157,0.014),vec3(0.029,0.048,0.045),10,5,0x455448);
+        m.shell(HEAD,vec3(side*0.11,0.175,0.01),vec3(side*0.075,0.071,-0.062),vec2(0.013,0.008),&[(0.,1.),(1.,1.)],6,STRAP);
     }
+    m.shell(HEAD,vec3(0.,0.005,0.),vec3(0.,0.08,-0.003),vec2(0.102,0.089),&[(0.,0.81),(0.18,1.08),(0.4,0.97),(0.57,1.04),(1.,0.77)],16,CLOTH_D);
     m.shell(
         HEAD,
         vec3(0.13, 0.19, 0.02),
@@ -195,7 +188,7 @@ fn guard_model() -> Model {
             10,
             CLOTH,
         );
-        m.boxc(uarm, vec3(0., -0.14, 0.), vec3(0.168, 0.034, 0.168), ARMOR_L);
+        m.shell(uarm,vec3(0.,-0.128,0.),vec3(0.,-0.155,0.),vec2(0.080,0.084),&[(0.,1.),(1.,1.)],12,CLOTH_D);
         m.boxc(uarm, vec3(side * 0.062, -0.14, 0.), vec3(0.025, 0.07, 0.07), ACCENT);
         m.ellipsoid(farm, vec3(0., 0.0, 0.03), vec3(0.068, 0.072, 0.064), 9, 5, ARMOR);
         m.shell(
@@ -232,12 +225,12 @@ fn guard_model() -> Model {
             vec3(0., 0.02, 0.),
             vec3(0., -0.42, 0.),
             vec2(0.112, 0.116),
-            &[(0., 0.88), (0.14, 1.), (0.7, 0.95), (1., 0.82)],
+            &[(0.,0.86),(0.16,1.04),(0.35,1.),(0.48,0.94),(0.52,0.99),(0.73,0.89),(0.81,0.95),(0.88,0.83),(0.92,0.9),(1.,0.8)],
             12,
             CLOTH,
         );
         m.boxc(thigh, vec3(side * 0.098, -0.24, 0.0), vec3(0.038, 0.15, 0.12), CLOTH_D);
-        m.boxc(thigh, vec3(0., -0.36, 0.), vec3(0.226, 0.036, 0.236), STRAP);
+        m.shell(thigh,vec3(0.,-0.347,0.),vec3(0.,-0.374,0.),vec2(0.104,0.112),&[(0.,1.),(1.,1.)],12,STRAP);
         m.boxc(thigh, vec3(0., -0.18, -0.09), vec3(0.12, 0.17, 0.02), ARMOR_L);
         // Knee pad and shin
         m.ellipsoid(shin, vec3(0., 0.005, -0.046), vec3(0.084, 0.096, 0.074), 10, 5, ARMOR);
@@ -356,8 +349,33 @@ fn guard_model() -> Model {
 }
 
 struct GuardCache {
-    model: Model,
-    skins: Vec<Skin>,
+    model:Model, mesh:Mesh, shader:Option<Material>, fallback:Skin, uv:Vec<Vec2>,
+}
+impl GuardCache{
+    fn new()->Self{
+        let mut model=guard_model();
+        let mut uv=Vec::with_capacity(model.pos.len());
+        for i in 0..model.pos.len(){
+            let c=model.col[i];let p=model.pos[i];let n=model.nrm[i];
+            if c==ink(CLOTH)||c==ink(CLOTH_D)||c==ink(ARMOR_L){
+                // Local coordinates keep the fabric weave attached to the rig.
+                let u=0.5+(p.x*1.35+p.z*0.65).clamp(-0.49,0.49);
+                uv.push(vec2(0.507+u*0.48,(0.48+p.y*0.88+n.z*0.05).clamp(0.01,0.98)));
+                model.col[i]=if c==ink(CLOTH){WHITE}else{ink(0xb7b9aa)};
+            }else{uv.push(vec2(0.997,0.997));}
+        }
+        let bytes=include_bytes!("../assets/watch-face.bin");let mut at=0;
+        let mut word=||{let w=bytes[at..at+4].try_into().unwrap();at+=4;w};
+        let count=u32::from_le_bytes(word()) as usize;let indices=u32::from_le_bytes(word()) as usize;
+        let base=model.pos.len() as u16;
+        for _ in 0..count{let [x,y,z,nx,ny,nz,u,v]=std::array::from_fn(|_|f32::from_le_bytes(word()));
+            model.pos.push(vec3(x,y,z));model.nrm.push(vec3(nx,ny,nz));model.col.push(WHITE);model.bone.push(HEAD);uv.push(vec2(u,v));}
+        model.idx.extend(bytes[at..].chunks_exact(2).take(indices).map(|w|base+u16::from_le_bytes([w[0],w[1]])));
+        let atlas=Texture2D::from_file_with_format(include_bytes!("../assets/watch-atlas.png"),Some(ImageFormat::Png));
+        let mesh=crate::guard_shader::mesh(&model,&uv,atlas.clone());
+        let mut fallback=Skin::new(&model);fallback.mesh.texture=Some(atlas);
+        Self{model,uv,mesh,fallback,shader:crate::guard_shader::material()}
+    }
 }
 thread_local! {
     static GUARDS: std::cell::RefCell<Option<GuardCache>> = const { std::cell::RefCell::new(None) };
@@ -584,7 +602,7 @@ pub fn guard_pose(e: &Guard, time: f32) -> GuardPose {
 }
 
 /// Draw one articulated guard.
-pub fn guard(e: &Guard, slot: usize, time: f32, view: Vec3, lighting: &Lighting) {
+pub fn guard(e: &Guard, time: f32, view: Vec3, lighting: &Lighting) {
     let pose = guard_pose(e, time);
     draw_shadow(
         pose.shadow_center,
@@ -592,33 +610,16 @@ pub fn guard(e: &Guard, slot: usize, time: f32, view: Vec3, lighting: &Lighting)
         pose.shadow_rz,
         pose.shadow_rot,
     );
-    let bones = pose.bones;
-    // Only the nearest lamps matter for a moving character.
-    let mut lit = lighting.clone();
-    lit.lights.retain(|l| l.p.distance(e.p) < l.radius + 9.);
-    if lit.lights.len() > 3 {
-        lit.lights.sort_by(|a, b| {
-            a.p.distance_squared(e.p)
-                .total_cmp(&b.p.distance_squared(e.p))
-        });
-        lit.lights.truncate(3);
-    }
-    GUARDS.with(|cell| {
-        let mut opt = cell.borrow_mut();
-        if opt.is_none() {
-            let model = guard_model();
-            let skins = (0..8).map(|_| Skin::new(&model)).collect();
-            *opt = Some(GuardCache { model, skins });
+    GUARDS.with(|cell|{
+        let mut cache=cell.borrow_mut();let cache=cache.get_or_insert_with(GuardCache::new);
+        let offset=if e.idle_seed.rem_euclid(3.46)>1.72{0.5}else{0.};
+        if let Some(mat)=&cache.shader{
+            crate::guard_shader::draw(mat,&cache.mesh,&pose.bones,lighting,e.p,view,offset);
+        }else{
+            cache.fallback.pose(&cache.model,&pose.bones,lighting,view);
+            for (v,&uv) in cache.fallback.mesh.vertices.iter_mut().zip(&cache.uv){v.uv=uv+if uv.x<0.5{vec2(0.,offset)}else{Vec2::ZERO};}
+            cache.fallback.draw();
         }
-        let cache = opt.as_mut().unwrap();
-        while cache.skins.len() <= slot {
-            let skin = Skin::new(&cache.model);
-            cache.skins.push(skin);
-        }
-        let skin = &mut cache.skins[slot];
-        skin.spec = 0.14;
-        skin.pose(&cache.model, &bones, &lit, view);
-        skin.draw();
     });
 }
 

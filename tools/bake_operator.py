@@ -44,6 +44,12 @@ def visit(i, parent):
             m = doc["materials"][p["material"]]["pbrMetallicRoughness"]
             color = np.array(m.get("baseColorFactor",[1,1,1,1]))[:3] ** (1/2.2)
             light = (.66 + .43*np.maximum(0,normal @ np.array([-.45,.65,.61])))[:,None]
+            if doc["materials"][p["material"]].get("name") == "Polarized smoke lenses":
+                # Bake a tinted studio reflection for the low-cost unlit portrait renderer.
+                sky = np.clip((normal[:,1]+0.20)*1.25,0,1)[:,None]
+                reflection = np.exp(-((normal[:,1]-0.18)/0.07)**2)[:,None]
+                color = (np.array([0.048,0.072,0.086])+sky*np.array([0.12,0.17,0.19])
+                         + reflection*np.array([0.08,0.091,0.09]))
             rgb = np.clip(color*light*255,0,255).astype("u1")
             uv = values(at["TEXCOORD_0"]) if "TEXCOORD_0" in at else np.zeros((len(pos),2))
             tex = images.index(m["baseColorTexture"]["index"])+1 if "baseColorTexture" in m else 0

@@ -4,6 +4,7 @@ mod atmosphere;
 mod campaign;
 mod fx;
 mod geometry;
+mod guard_shader;
 mod interface;
 mod landmarks;
 mod motion;
@@ -295,9 +296,11 @@ fn render(
         if detail {
             scene.halo.draw();
         }
-        for (i, e) in g.guards.iter().enumerate() {
-            if (e.p - g.p).dot(g.dir()) > -2. || e.hp <= 0. {
-                actors::guard(e, i, g.timer, cam_pos, &scene.lighting);
+        for e in &g.guards {
+            let d=e.p+Vec3::Y*0.9-cam_pos;let depth=d.dot(cam_dir);
+            let half=depth.max(0.)*(fov*0.5).tan();
+            if depth> -1.5 && d.dot(cam_dir.cross(cam_up)).abs()<half*rw/rh+1.6 && d.dot(cam_up).abs()<half+1.6 {
+                actors::guard(e, g.timer, cam_pos, &scene.lighting);
             }
         }
         if let Some((a, b, _)) = g.trace {
