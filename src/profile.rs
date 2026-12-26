@@ -9,7 +9,7 @@ pub const XP_PER_LEVEL: u32 = 600;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Profile {
     pub op: usize,
-    pub stage: u8,
+    pub checkpoints: [u8; MISSIONS],
     pub started: bool,
     pub detail: bool,
     pub volume: u8,
@@ -23,7 +23,7 @@ impl Default for Profile {
     fn default() -> Self {
         Self {
             op: 0,
-            stage: 0,
+            checkpoints: [0; MISSIONS],
             started: false,
             detail: true,
             volume: 3,
@@ -56,9 +56,13 @@ impl Profile {
             return None;
         }
         let mut n = || a.next()?.parse::<u8>().ok();
+        let op = n()? as usize;
+        let stage = n()?;
+        if op >= MISSIONS || stage > 1 {
+            return None;
+        }
         let mut p = Self {
-            op: n()? as usize,
-            stage: n()?,
+            op,
             started: n()? == 1,
             detail: n()? == 1,
             volume: n()?,
@@ -74,8 +78,18 @@ impl Profile {
             }
             p.xp = a.next()?.parse::<u32>().ok()?.min(999999);
         }
-        (p.op < MISSIONS && p.stage <= 1 && p.volume <= 4 && p.sens <= 4 && p.difficulty <= 2)
-            .then_some(p)
+        // Old saves only carry the active stage. New NF2 records append one
+        // checkpoint per operation while keeping the legacy prefix readable.
+        for stage_slot in &mut p.checkpoints {
+            if let Some(value) = a.next() {
+                *stage_slot = value.parse().ok()?;
+                if *stage_slot > 1 {
+                    return None;
+                }
+            }
+        }
+        p.checkpoints[op] = stage;
+        (p.volume <= 4 && p.sens <= 4 && p.difficulty <= 2).then_some(p)
     }
     pub fn write(&self, path: &Path) -> io::Result<()> {
         use std::io::Write;
@@ -85,7 +99,7 @@ impl Profile {
         let mut line = format!(
             "NF2 {} {} {} {} {} {} {} {}",
             self.op,
-            self.stage,
+            self.checkpoints[self.op],
             self.started as u8,
             self.detail as u8,
             self.volume,
@@ -96,7 +110,11 @@ impl Profile {
         for v in self.best {
             line.push_str(&format!(" {v}"));
         }
-        line.push_str(&format!(" {}\n", self.xp));
+        line.push_str(&format!(" {}", self.xp));
+        for stage in self.checkpoints {
+            line.push_str(&format!(" {stage}"));
+        }
+        line.push('\n');
         f.write_all(line.as_bytes())?;
         f.sync_all()?;
         drop(f);
@@ -118,10 +136,6 @@ impl Profile {
             4 => "Night Operative",
             _ => "Ghost",
         }
-    }
-    /// A mission unlocks once the previous one has been cleared.
-    pub fn unlocked(&self, op: usize) -> bool {
-        op < MISSIONS && (op == 0 || self.best[op - 1] > 0)
     }
     pub fn cleared(&self, op: usize) -> bool {
         op < MISSIONS && self.best[op] > 0

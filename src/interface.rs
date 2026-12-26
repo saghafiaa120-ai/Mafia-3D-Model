@@ -39,6 +39,7 @@ pub enum Action {
     Size,
     OpenSelect,
     Mission(usize),
+    RestartMission,
     Difficulty(u8),
 }
 pub fn grade_of(score: u32) -> char {
@@ -512,10 +513,7 @@ impl Hud {
         self.txt(46., 108., 46., "Choose your operation", WHITE_INK, false);
         self.level_bar(p, 900., 66., 300.);
         let mut result = Action::None;
-        let last = (0..MISSIONS)
-            .take_while(|&i| p.unlocked(i))
-            .count()
-            .saturating_sub(1);
+        let last = MISSIONS - 1;
         let mut cursor = self.board_cursor.get().min(last);
         if is_key_pressed(KeyCode::Down) {
             cursor = (cursor + 1) % (last + 1);
@@ -526,59 +524,24 @@ impl Hud {
         self.board_cursor.set(cursor);
         for i in 0..MISSIONS {
             let y = 160. + i as f32 * 92.;
-            let unlocked = p.unlocked(i);
             let cleared = p.cleared(i);
-            let hover = unlocked && self.hover(48., y, 1184., 82.);
+            let hover = self.hover(48., y, 1184., 82.);
             self.rect(
                 48.,
                 y,
                 1184.,
                 82.,
                 if hover { 0x1b323c } else { PANEL },
-                if unlocked { 0.95 } else { 0.72 },
+                0.95,
             );
-            self.rect(
-                48.,
-                y,
-                5.,
-                82.,
-                if cleared {
-                    GOLD
-                } else if unlocked {
-                    TEAL
-                } else {
-                    0x33474e
-                },
-                1.,
-            );
+            self.rect(48., y, 5., 82., if cleared { GOLD } else { TEAL }, 1.);
             if hover || cursor == i {
                 self.frame(48., y, 1184., 82., GOLD, 0.9, 2.);
             }
-            self.plate(
-                i,
-                775.,
-                y + 5.,
-                190.,
-                72.,
-                if unlocked { 0.95 } else { 0.5 },
-            );
+            self.plate(i, 775., y + 5., 190., 72., 0.95);
             let o = &OPS[i];
-            self.txt(
-                72.,
-                y + 54.,
-                36.,
-                &format!("0{}", i + 1),
-                if unlocked { GOLD } else { 0x54666c },
-                true,
-            );
-            self.txt(
-                138.,
-                y + 42.,
-                29.,
-                o.title,
-                if unlocked { WHITE_INK } else { 0x7c8f94 },
-                false,
-            );
+            self.txt(72., y + 54., 36., &format!("0{}", i + 1), GOLD, true);
+            self.txt(138., y + 42., 29., o.title, WHITE_INK, false);
             self.small(
                 139.,
                 y + 66.,
@@ -589,8 +552,8 @@ impl Hud {
                     o.action.to_uppercase()
                 ),
             );
-            if !unlocked {
-                self.txt(1000., y + 48., 18., "LOCKED", 0x7c8f94, true);
+            if p.checkpoints[i] == 1 {
+                self.txt(1000., y + 48., 18., "CHECKPOINT", GOLD, true);
             } else if cleared {
                 let b = p.best[i];
                 self.txt(980., y + 36., 16., "CLEARED", GOLD, true);
@@ -614,16 +577,13 @@ impl Hud {
         }
         // Threat level selector
         let dy = 636.;
-        self.small(50., dy - 10., "THREAT LEVEL");
-        for (i, d) in DIFFICULTY.iter().enumerate() {
-            let x = 50. + i as f32 * 190.;
-            if self.pill(x, dy, 176., d.0, p.difficulty as usize == i) {
-                result = Action::Difficulty(i as u8);
-            }
+        self.small(50., dy - 10., "DIFFICULTY   /   LEFT + RIGHT");
+        if let Some(d) = self.difficulty_picker(p, dy) {
+            return Action::Difficulty(d);
         }
         let d = &DIFFICULTY[p.difficulty.min(2) as usize];
         self.small(
-            640.,
+            550.,
             dy + 12.,
             &format!(
                 "ENEMY DAMAGE x{:.2}   /   ENEMY HEALTH x{:.2}   /   {}",
@@ -638,7 +598,7 @@ impl Hud {
                 }
             ),
         );
-        self.small(640., dy + 34., "UP / DOWN   •   ENTER TO OPEN");
+        self.small(550., dy + 34., "UP / DOWN   •   ENTER TO OPEN");
         if self.button(1000., 660., 232., "Return", "ESC", false) || is_key_pressed(KeyCode::Escape)
         {
             return Action::Desk;
@@ -663,27 +623,13 @@ impl Hud {
                 op.time
             ),
         );
-        self.txt(48., 220., 60., op.title, WHITE_INK, false);
-        self.txt(51., 262., 23., op.site, GOLD, true);
-        self.para(50., 328., op.story);
-        // Mission facts strip
-        self.rect(50., 392., 470., 78., PANEL, 0.92);
-        let d = &DIFFICULTY[p.difficulty.min(2) as usize];
-        self.small(66., 418., "THREAT LEVEL");
-        self.txt(66., 450., 24., d.0, GOLD, false);
-        self.small(250., 418., "PERSONAL BEST");
-        self.txt(
-            250.,
-            450.,
-            24.,
-            &if p.best[g.op] > 0 {
-                format!("{:05} PTS  ({})", p.best[g.op], grade_of(p.best[g.op]))
-            } else {
-                "NO RECORD".into()
-            },
-            WHITE_INK,
-            false,
-        );
+        self.txt(48., 210., 54., op.title, WHITE_INK, false);
+        self.txt(51., 249., 23., op.site, GOLD, true);
+        self.para(50., 296., op.story);
+        self.small(50., 418., "DIFFICULTY   /   LEFT + RIGHT");
+        if let Some(d) = self.difficulty_picker(p, 432.) {
+            return Action::Difficulty(d);
+        }
         let enter = is_key_pressed(KeyCode::Enter);
         if self.button(
             50.,
@@ -700,8 +646,14 @@ impl Hud {
         {
             return Action::Play;
         }
-        if self.button(50., 555., 476., "Back to board", "ESC", false) {
-            return Action::Desk;
+        if g.stage == 1
+            && (self.button(50., 552., 476., "Restart from beginning", "R", false)
+                || is_key_pressed(KeyCode::R))
+        {
+            return Action::RestartMission;
+        }
+        if self.button(50., 605., 476., "Back to board", "ESC", false) {
+            return Action::OpenSelect;
         }
         self.small(
             50.,
@@ -772,6 +724,27 @@ impl Hud {
         Action::None
     }
 
+    fn difficulty_picker(&self, p: &Profile, y: f32) -> Option<u8> {
+        for (i, d) in DIFFICULTY.iter().enumerate() {
+            if self.pill(
+                50. + i as f32 * 161.,
+                y,
+                154.,
+                d.0,
+                p.difficulty as usize == i,
+            ) {
+                return Some(i as u8);
+            }
+        }
+        if is_key_pressed(KeyCode::Left) {
+            return Some((p.difficulty + 2) % 3);
+        }
+        if is_key_pressed(KeyCode::Right) {
+            return Some((p.difficulty + 1) % 3);
+        }
+        None
+    }
+
     fn settings(&self, p: &Profile) -> Action {
         self.rect(-300., -300., 1900., 1400., DEEP, 0.92);
         self.draw_emblem();
@@ -797,13 +770,6 @@ impl Hud {
                 Action::Volume,
             ),
             (format!("Look sensitivity     {}", p.sens + 1), Action::Sens),
-            (
-                format!(
-                    "Threat level       {}",
-                    DIFFICULTY[p.difficulty.min(2) as usize].0
-                ),
-                Action::Difficulty((p.difficulty + 1) % 3),
-            ),
         ]
         .iter()
         .enumerate()
@@ -812,7 +778,11 @@ impl Hud {
                 return *a;
             }
         }
-        self.small(50., 436., "FIELD CONTROLS");
+        self.small(50., 382., "DIFFICULTY   /   LEFT + RIGHT");
+        if let Some(d) = self.difficulty_picker(p, 393.) {
+            return Action::Difficulty(d);
+        }
+        self.small(50., 464., "FIELD CONTROLS");
         for (i, line) in [
             "WASD  Move      Shift  Sprint      Space  Jump",
             "Ctrl / C  Crouch     Sprint + crouch  Slide",
@@ -823,7 +793,7 @@ impl Hud {
         .iter()
         .enumerate()
         {
-            self.txt(50., 468. + i as f32 * 26., 19., line, WHITE_INK, false);
+            self.txt(50., 492. + i as f32 * 25., 19., line, WHITE_INK, false);
         }
         if self.button(50., 636., 476., "Return", "ESC", true) || is_key_pressed(KeyCode::Enter) {
             return Action::Back;

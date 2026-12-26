@@ -126,7 +126,8 @@ fn saves_round_trip_and_replace() {
     let mut p = Profile::default();
     p.write(&path).unwrap();
     p.op = 2;
-    p.stage = 1;
+    p.checkpoints[2] = 1;
+    p.checkpoints[4] = 1;
     p.started = true;
     p.detail = false;
     p.write(&path).unwrap();
@@ -409,22 +410,22 @@ fn knife_melee_kills_and_bodies_despawn() {
 #[test]
 fn profile_progression_and_legacy_save() {
     let mut p = Profile::default();
-    assert!(!p.unlocked(1));
-    assert!(p.unlocked(0));
+    assert_eq!(p.checkpoints, [0; 5]);
     p.record(0, 900);
     assert_eq!(p.xp, 900);
     assert_eq!(p.level(), 2);
-    assert!(p.unlocked(1));
+    assert!(p.cleared(0));
     assert_eq!(p.best[0], 900);
     p.record(0, 500);
     assert_eq!(p.best[0], 900, "best score is kept");
     let legacy = Profile::parse("NF1 2 1 1 1 3 2 0").unwrap();
     assert_eq!(legacy.op, 2);
+    assert_eq!(legacy.checkpoints, [0, 0, 1, 0, 0]);
     assert_eq!(legacy.difficulty, 1);
     assert_eq!(legacy.best, [0; 5]);
     // Out-of-range mission indices must be rejected and never panic.
     assert!(Profile::parse("NF2 5 0 0 1 3 2 0 1 0 0 0 0 0 0").is_none());
-    assert!(!p.unlocked(5) && !p.cleared(5) && !p.cleared(usize::MAX));
+    assert!(!p.cleared(5) && !p.cleared(usize::MAX));
     assert!(Profile::parse("NF2 4 0 0 1 3 2 0 1 0 0 0 0 0 0").is_some());
     let path = std::env::temp_dir().join(format!("nf-prof-{}.txt", std::process::id()));
     let mut q = p.clone();

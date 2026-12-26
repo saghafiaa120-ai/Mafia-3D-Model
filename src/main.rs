@@ -535,7 +535,7 @@ async fn main() {
     if p.small {
         request_new_screen_size(960. / screen_dpi_scale(), 540. / screen_dpi_scale());
     }
-    let mut g = Game::new_with(p.op.min(MISSIONS - 1), p.stage, p.difficulty);
+    let mut g = Game::new_with(p.op, p.checkpoints[p.op], p.difficulty);
     g.mode = Mode::Desk;
     let mut app = App::new();
     app.insert_resource(g)
@@ -580,9 +580,9 @@ async fn main() {
             p.op = g.op;
             if g.mode == Mode::Report {
                 p.record(g.op, g.score);
-                p.stage = 0;
+                p.checkpoints[g.op] = 0;
             } else {
-                p.stage = g.stage;
+                p.checkpoints[g.op] = g.stage;
             }
             save_error = p.write(&path).is_err();
             g.save = false;
@@ -618,7 +618,8 @@ async fn main() {
             a = match g.mode {
                 Mode::Desk => Action::Quit,
                 Mode::Settings => Action::Back,
-                Mode::Select | Mode::Brief | Mode::Down | Mode::End => Action::Desk,
+                Mode::Brief => Action::OpenSelect,
+                Mode::Select | Mode::Down | Mode::End => Action::Desk,
                 Mode::Pause => Action::Play,
                 Mode::Live => {
                     g.mode = Mode::Pause;
@@ -641,12 +642,13 @@ async fn main() {
             Action::OpenSelect => g.mode = Mode::Select,
             Action::Mission(i) => {
                 let i = i.min(MISSIONS - 1);
-                if i != p.op {
-                    p.stage = 0;
-                }
-                p.op = i;
-                p.started = true;
-                *g = Game::new_with(i, p.stage, p.difficulty);
+                *g = Game::new_with(i, p.checkpoints[i], p.difficulty);
+            }
+            Action::RestartMission => {
+                *g = Game::new_with(g.op, 0, p.difficulty);
+                p.op = g.op;
+                p.checkpoints[g.op] = 0;
+                g.mode = Mode::Live;
                 save_error = p.write(&path).is_err();
             }
             Action::Difficulty(d) => {
@@ -663,10 +665,8 @@ async fn main() {
                 if g.op + 1 >= MISSIONS {
                     g.mode = Mode::End;
                 } else {
-                    p.op = g.op + 1;
-                    p.stage = 0;
-                    *g = Game::new_with(p.op, 0, p.difficulty);
-                    save_error = p.write(&path).is_err();
+                    let next = g.op + 1;
+                    *g = Game::new_with(next, p.checkpoints[next], p.difficulty);
                 }
             }
             Action::Play => {
@@ -676,7 +676,7 @@ async fn main() {
                 if g.mode == Mode::Brief {
                     p.started = true;
                     p.op = g.op;
-                    p.stage = g.stage;
+                    p.checkpoints[g.op] = g.stage;
                     save_error = p.write(&path).is_err();
                 }
                 g.mode = Mode::Live;
@@ -702,6 +702,17 @@ async fn main() {
         }
         if let Some(dir) = &bench {
             frame += 1;
+            if frame == 6 {
+                g.mode = Mode::Select;
+            }
+            if frame == 8 {
+                get_screen_data().export_png(dir.join("board.png").to_str().unwrap());
+                g.mode = Mode::Brief;
+            }
+            if frame == 10 {
+                get_screen_data().export_png(dir.join("brief.png").to_str().unwrap());
+                g.mode = Mode::Desk;
+            }
             if frame == 12 {
                 get_screen_data().export_png(dir.join("desk.png").to_str().unwrap());
             }
