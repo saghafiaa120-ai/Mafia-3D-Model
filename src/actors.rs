@@ -1733,13 +1733,13 @@ fn knife_into(m: &mut Model) {
         vec2(0.03, 0.011),
         &[(0., 0.9), (0.1, 1.), (0.72, 0.92), (0.92, 0.55), (1., 0.08)],
         8,
-        0xb9c4c8,
+        0x83969e,
     );
     m.boxc(
         V_WEAPON,
         vec3(0., 0.014, -0.14),
         vec3(0.006, 0.012, 0.14),
-        0xe4ecee,
+        0xaebbc0,
     );
     for j in 0..5 {
         m.boxc(
@@ -1991,6 +1991,52 @@ fn sight_alignment(amount: f32) -> f32 {
     t * t * (3. - 2. * t)
 }
 
+// Key poses in camera space. The tip crosses the reticle on the same
+// simulation tick as the hit test, then returns to the current moving grip.
+fn knife_swing(rest: Vec3, grip: Quat, side: f32, elapsed: f32) -> (Vec3, Quat) {
+    let frame = |x, y, z, pitch, yaw, roll| {
+        (
+            vec3(x * side, y, z),
+            Quat::from_rotation_y(yaw * side)
+                * Quat::from_rotation_x(pitch)
+                * Quat::from_rotation_z(roll * side),
+        )
+    };
+    let ready = frame(0.24, -0.095, -0.345, 0.48, -0.22, -0.97);
+    let touch = frame(0., -0.058, -0.565, 0.16, 0., -1.22);
+    let follow = frame(-0.19, -0.185, -0.44, 0.19, 0.86, -1.62);
+    let idle = (rest, grip);
+    let (a, b, t) = if elapsed < 0.066 {
+        (idle, ready, smooth01(elapsed / 0.066))
+    } else if elapsed < CONTACT_TIME {
+        let t = (elapsed - 0.066) / (CONTACT_TIME - 0.066);
+        (ready, touch, t * t)
+    } else if elapsed < 0.208 {
+        let t = (elapsed - CONTACT_TIME) / (0.208 - CONTACT_TIME);
+        (touch, follow, 1. - (1. - t).powi(2))
+    } else {
+        (
+            follow,
+            idle,
+            smooth01((elapsed - 0.208) / (SWING_DURATION - 0.208)),
+        )
+    };
+    (a.0.lerp(b.0, t), a.1.slerp(b.1, t))
+}
+
+#[test]
+fn knife_crosses_center_and_returns_to_grip() {
+    for side in [-1., 1.] {
+        let rest = vec3(0.18, -0.165, -0.43);
+        let grip = Quat::from_rotation_x(0.4);
+        let (p, r) = knife_swing(rest, grip, side, CONTACT_TIME);
+        let tip = p + r * vec3(0., 0.014, -0.275);
+        assert!(tip.truncate().length() < 0.02 && tip.z < -0.75);
+        let (p, r) = knife_swing(rest, grip, side, SWING_DURATION);
+        assert!(p.distance(rest) < 0.0001 && r.dot(grip).abs() > 0.999);
+    }
+}
+
 /// First-person weapon, hands and arms with procedural animation.
 pub fn viewmodel(
     g: &Game,
@@ -2035,12 +2081,12 @@ pub fn viewmodel(
     let knife = g.gun == 3;
     let sight_y = VM_SIGHT_Y[g.gun.min(3)];
     let hip = if knife {
-        vec3(0.225, -0.24, -0.4)
+        vec3(0.183, -0.165, -0.435)
     } else {
         vec3(0.20, -0.19, -0.49)
     };
     let ads = if knife {
-        vec3(0.12, -0.2, -0.38)
+        vec3(0.12, -0.155, -0.43)
     } else {
         vec3(0.0, -sight_y, VM_ADS_Z)
     };
@@ -2112,23 +2158,8 @@ pub fn viewmodel(
         * Quat::from_rotation_z(0.52 * rl_bend)
         * Quat::from_rotation_x(0.26 * rl_bend)
         * Quat::from_rotation_y(-0.15 * rl_bend);
-    // Knife slash: wind up, sweep across, recover.
     if knife && g.melee_t > 0. {
-        let p = (1. - g.melee_t / 0.34).clamp(0., 1.);
-        let side = if g.melee_side >= 0. { 1.0 } else { -1.0 };
-        let wind = smooth01((p / 0.2).min(1.));
-        let slash = smooth01(((p - 0.15) / 0.36).clamp(0., 1.));
-        let back = smooth01(((p - 0.6) / 0.4).clamp(0., 1.));
-        let sweep = slash * (1. - back * 0.6);
-        pos += vec3(
-            side * (0.06 * wind - 0.4 * sweep),
-            0.03 * wind + 0.04 * sweep,
-            0.05 * wind - 0.16 * sweep,
-        );
-        rot = rot
-            * Quat::from_rotation_y(side * (0.45 * wind - 1.35 * sweep))
-            * Quat::from_rotation_x(-0.3 * sweep)
-            * Quat::from_rotation_z(side * (0.3 * wind - 0.6 * sweep));
+        (pos, rot) = knife_swing(pos, rot, g.melee_side, SWING_DURATION - g.melee_t);
     }
     let wm = Mat4::from_rotation_translation(rot, pos);
 
@@ -2181,17 +2212,27 @@ pub fn viewmodel(
     let bolt_mat = wm * Mat4::from_translation(vec3(0., 0., bolt_pull * 0.07));
 
     // Hands.
-    let rh_pos = wm.transform_point3(vec3(0.012, -0.068, 0.082));
-    let rh_rot = rot;
+    let (rh_pos, rh_rot) = if knife {
+        (
+            wm.transform_point3(vec3(0.008, -0.073, -0.022)),
+            rot * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+        )
+    } else {
+        (wm.transform_point3(vec3(0.012, -0.068, 0.082)), rot)
+    };
     let rh = Mat4::from_rotation_translation(rh_rot, rh_pos);
     let mut lh_pos = if knife {
-        vec3(-0.34, -0.44, -0.2)
+        vec3(-0.235, -0.275 - g.melee_t * 0.22, -0.40)
     } else if g.gun == 1 {
         wm.transform_point3(vec3(-0.035, -0.105, 0.1))
     } else {
         wm.transform_point3(vec3(-0.035, -0.078, -0.285))
     };
-    let mut lh_rot = rot;
+    let mut lh_rot = if knife {
+        Quat::from_rotation_y(-0.4) * Quat::from_rotation_z(-0.52)
+    } else {
+        rot
+    };
     if reload_t >= 0. {
         let t = reload_t;
         let mag_pt = wm.transform_point3(vec3(0.0, -0.21, -0.16) + mag_off);
@@ -2275,12 +2316,12 @@ pub fn vm_muzzle(g: &Game, cam_pos: Vec3, cam_dir: Vec3, cam_up: Vec3) -> Vec3 {
     let knife = g.gun == 3;
     let sight_y = VM_SIGHT_Y[g.gun.min(3)];
     let hip = if knife {
-        vec3(0.225, -0.24, -0.4)
+        vec3(0.183, -0.165, -0.435)
     } else {
         vec3(0.20, -0.19, -0.49)
     };
     let ads = if knife {
-        vec3(0.12, -0.2, -0.38)
+        vec3(0.12, -0.155, -0.43)
     } else {
         vec3(0.0, -sight_y, VM_ADS_Z)
     };

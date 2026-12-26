@@ -29,6 +29,8 @@ pub const GUNS: [(&str, i32, f32, f32, f32); 4] = [
     ("Meridian repeater", 8, 0.55, 92., 1.75),
     ("Night knife", 0, 0.42, 95., 0.),
 ];
+pub const SWING_DURATION: f32 = 0.38;
+pub const CONTACT_TIME: f32 = 0.125;
 pub const GUN_COUNT: usize = GUNS.len();
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Mode {
@@ -52,6 +54,8 @@ pub enum Cue {
     Key,
     Step,
     Hurt,
+    Slash,
+    Bolt,
 }
 
 pub struct Guard {
@@ -729,12 +733,12 @@ pub fn tick(g: &mut Game, c: &Controls) {
         // Knife melee sweep.
         if c.fire && g.cool <= 0. && g.switch_t <= 0. && g.healing == 0. {
             g.cool = rate;
-            g.melee_t = 0.34;
+            g.melee_t = SWING_DURATION;
             g.melee_side = -g.melee_side;
-            g.recoil = 0.04;
-            g.cues.push(Cue::Return);
+            g.cues.push(Cue::Slash);
         }
-        if previous_swing > 0.22 && g.melee_t <= 0.22 && g.melee_t > 0. {
+        let contact = SWING_DURATION - CONTACT_TIME;
+        if previous_swing > contact && g.melee_t <= contact && g.melee_t > 0. {
             let eye = g.cam_pos();
             let dir = g.view_dir();
             let mut best: Option<(usize, f32)> = None;
@@ -742,16 +746,21 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 if e.hp <= 0. {
                     continue;
                 }
-                let to = (e.p + Vec3::Y * 1.05) - eye;
+                // Pick the visible point on the torso nearest the centre of the swing.
+                let height = ((eye + dir * eye.distance(e.p + Vec3::Y)).y - e.p.y).clamp(0.7, 1.58);
+                let target = e.p + Vec3::Y * height;
+                let to = target - eye;
                 let dist = to.length();
-                if dist > 2.35 || ray_wall(&g.site.blocks, eye, to.normalize_or_zero()) < dist {
+                let alignment = to.normalize_or_zero().dot(dir);
+                if dist > 2.0
+                    || alignment < 0.7
+                    || obstruction(&g.site.blocks, eye, target).is_some()
+                {
                     continue;
                 }
-                if to.normalize_or_zero().dot(dir) < 0.5 {
-                    continue;
-                }
-                if best.is_none_or(|(_, d)| dist < d) {
-                    best = Some((i, dist));
+                let score = dist + 3. * (1. - alignment);
+                if best.is_none_or(|(_, d)| score < d) {
+                    best = Some((i, score));
                 }
             }
             if let Some((i, _)) = best {
@@ -788,15 +797,15 @@ pub fn tick(g: &mut Game, c: &Controls) {
                         0.,
                     );
                 }
-            } else {
-                let at = eye + dir * 1.25 - Vec3::Y * 0.35;
+            } else if let Some(at) = obstruction(&g.site.blocks, eye, eye + dir * 1.6) {
+                g.cues.push(Cue::Step);
                 pfx_to(
                     &mut g.particles,
-                    at,
-                    dir * 0.6,
-                    0.22,
-                    0.07,
-                    with_alpha(ink(0xcfd8d8), 0.22),
+                    at - dir * 0.02,
+                    Vec3::Y * 0.35 - dir * 0.6,
+                    0.18,
+                    0.05,
+                    with_alpha(ink(0xcfd8d8), 0.58),
                     1,
                     0.,
                     0.,

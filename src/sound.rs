@@ -6,7 +6,9 @@ pub struct Audio {
 }
 fn wave(index: usize) -> Vec<u8> {
     let sr = 22050u32;
-    let duration = [0.30, 0.48, 0.27, 0.13, 0.49, 0.35, 0.10, 0.21, 8.][index];
+    let duration = [
+        0.30, 0.48, 0.27, 0.13, 0.49, 0.35, 0.10, 0.21, 0.25, 0.29, 8.,
+    ][index];
     let count = (sr as f32 * duration) as u32;
     let mut b = Vec::new();
     b.extend(b"RIFF");
@@ -43,6 +45,14 @@ fn wave(index: usize) -> Vec<u8> {
             5 => osc(if t < 0.13 { 520. } else { 780. }) * (1. - t / duration) * 0.22,
             6 => (low + osc(61.) * 0.33) * env(38.),
             7 => low * env(14.) + osc(60.) * 0.3 * env(18.),
+            8 => {
+                let arc = (t * std::f32::consts::PI / duration).sin().powi(3);
+                (low * 1.15 + noise * 0.085 + osc(520. - 780. * t) * 0.055) * arc
+            }
+            9 => {
+                let latch = (-(t - 0.19).abs() * 98.).exp();
+                (noise * 0.38 + osc(1250.) * 0.12) * (env(60.) + latch) + low * 0.44 * env(8.)
+            }
             _ => {
                 let wind = 0.55 + 0.45 * osc(0.125);
                 (osc(55.) * 0.14 + osc(82.5) * 0.08 + osc(110.125) * 0.06 + low * 0.09) * wind
@@ -55,12 +65,12 @@ fn wave(index: usize) -> Vec<u8> {
 impl Audio {
     pub async fn new() -> Self {
         let mut sounds = Vec::new();
-        for i in 0..8 {
+        for i in 0..10 {
             sounds.push(load_sound_from_bytes(&wave(i)).await.unwrap());
         }
         Self {
             sounds,
-            bed: load_sound_from_bytes(&wave(8)).await.unwrap(),
+            bed: load_sound_from_bytes(&wave(10)).await.unwrap(),
         }
     }
     pub fn ambience(&self, v: u8) {

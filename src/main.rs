@@ -829,12 +829,17 @@ async fn main() {
             if frame == 275 {
                 bench_ctrl.switch = None;
             }
+            if frame == 285 {
+                g.switch_t = 0.;
+                g.cool = 0.;
+            }
             if frame == 286 {
                 get_screen_data().export_png(dir.join("knife.png").to_str().unwrap());
                 bench_ctrl.fire = true;
             }
             if frame == 287 {
                 bench_ctrl.fire = false;
+                g.melee_t = SWING_DURATION - CONTACT_TIME + 0.012;
             }
             if frame == 288 {
                 get_screen_data().export_png(dir.join("knife-slash.png").to_str().unwrap());
