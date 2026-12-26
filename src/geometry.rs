@@ -629,29 +629,33 @@ impl Model {
         stacks: usize,
         c: u32,
     ) {
+        // A shared latitude ring avoids transforming four copies of each
+        // smooth vertex. The last sector wraps back to the first.
+        let base = self.pos.len();
         let col = ink(c);
-        for i in 0..stacks {
-            let t0 = i as f32 / stacks as f32;
-            let t1 = (i + 1) as f32 / stacks as f32;
-            let a0 = (t0 - 0.5) * std::f32::consts::PI;
-            let a1 = (t1 - 0.5) * std::f32::consts::PI;
-            for j in 0..sides {
-                let b0 = std::f32::consts::TAU * j as f32 / sides as f32;
-                let b1 = std::f32::consts::TAU * (j + 1) as f32 / sides as f32;
-                let p = |a: f32, b: f32| {
-                    let n = vec3(a.cos() * b.cos(), a.sin(), a.cos() * b.sin());
-                    (center + n * radii, (n / radii).normalize())
-                };
-                let (p00, n00) = p(a0, b0);
-                let (p01, n01) = p(a0, b1);
-                let (p11, n11) = p(a1, b1);
-                let (p10, n10) = p(a1, b0);
-                self.push(
-                    bone,
-                    &[p00, p01, p11, p10],
-                    &[n00, n01, n11, n10],
-                    &[col; 4],
-                );
+        for row in 0..=stacks {
+            let latitude = (row as f32 / stacks as f32 - 0.5) * std::f32::consts::PI;
+            let (y, r) = latitude.sin_cos();
+            for sector in 0..sides {
+                let longitude = std::f32::consts::TAU * sector as f32 / sides as f32;
+                let (z, x) = longitude.sin_cos();
+                let normal = vec3(r * x, y, r * z);
+                self.pos.push(center + normal * radii);
+                self.nrm.push((normal / radii).normalize());
+                self.bone.push(bone);
+                self.col.push(col);
+                if row > 0 {
+                    let a = (base + (row - 1) * sides + sector) as u16;
+                    let b = (base + (row - 1) * sides + (sector + 1) % sides) as u16;
+                    let c = b + sides as u16;
+                    let d = a + sides as u16;
+                    if row > 1 {
+                        self.idx.extend_from_slice(&[a, b, c]);
+                    }
+                    if row < stacks {
+                        self.idx.extend_from_slice(&[a, c, d]);
+                    }
+                }
             }
         }
     }

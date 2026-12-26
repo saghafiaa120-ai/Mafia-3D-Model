@@ -651,9 +651,42 @@ fn guard_model() -> Model {
     m
 }
 
+// Keep the full face for close encounters. At distance, collapse vertices
+// within a centimetre cell and retain UV seams between texture islands.
+fn compact_face(mesh: &Mesh, face_start: usize, first_index: usize) -> Mesh {
+    let mut vertices = mesh.vertices[..face_start].to_vec();
+    let mut indices = mesh.indices[..first_index].to_vec();
+    let mut cells = std::collections::HashMap::new();
+    let mut remap = Vec::new();
+    for vertex in &mesh.vertices[face_start..] {
+        let cell = (vertex.position * 100.).round().as_ivec3();
+        let island = (vertex.uv * 16.).floor().as_ivec2();
+        let index = cells.entry((cell, island)).or_insert_with(|| {
+            let id = vertices.len() as u16;
+            let mut v = *vertex;
+            v.position = cell.as_vec3() * 0.01;
+            vertices.push(v);
+            id
+        });
+        remap.push(*index);
+    }
+    for tri in mesh.indices[first_index..].as_chunks::<3>().0 {
+        let [a, b, c] = [tri[0], tri[1], tri[2]].map(|i| remap[i as usize - face_start]);
+        if a != b && b != c && a != c {
+            indices.extend_from_slice(&[a, b, c]);
+        }
+    }
+    Mesh {
+        vertices,
+        indices,
+        texture: mesh.texture.clone(),
+    }
+}
+
 struct GuardCache {
     model: Model,
     mesh: Mesh,
+    distant: Mesh,
     shader: Option<Material>,
     fallback: Skin,
     uv: Vec<Vec2>,
@@ -713,12 +746,14 @@ impl GuardCache {
             Some(ImageFormat::Png),
         );
         let mesh = crate::guard_shader::mesh(&model, &uv, atlas.clone());
+        let distant = compact_face(&mesh, base as usize, model.idx.len() - indices);
         let mut fallback = Skin::new(&model);
         fallback.mesh.texture = Some(atlas);
         Self {
             model,
             uv,
             mesh,
+            distant,
             fallback,
             shader: crate::guard_shader::material(),
         }
@@ -1034,7 +1069,12 @@ pub fn guard(e: &Guard, time: f32, view: Vec3, lighting: &Lighting) {
             0.
         };
         if let Some(mat) = &cache.shader {
-            crate::guard_shader::draw(mat, &cache.mesh, &pose.bones, lighting, e.p, view, offset);
+            let mesh = if view.distance_squared(e.p) > 16. * 16. {
+                &cache.distant
+            } else {
+                &cache.mesh
+            };
+            crate::guard_shader::draw(mat, mesh, &pose.bones, lighting, e.p, view, offset);
         } else {
             cache
                 .fallback

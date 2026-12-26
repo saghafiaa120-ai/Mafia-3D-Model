@@ -71,7 +71,6 @@ void main() {
     float l = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(l, l, l), col, sat);
 
-
     // Damage vignette.
     col = mix(col, vec3(0.58, 0.08, 0.05), hurt * smoothstep(0.06, 0.42, r2) * 0.8);
 
