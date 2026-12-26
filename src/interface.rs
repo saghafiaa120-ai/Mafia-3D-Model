@@ -9,6 +9,7 @@ use macroquad::prelude::*;
 pub struct Hud {
     f: Option<Font>,
     mono: Option<Font>,
+    emblem: Texture2D,
     plates: Texture2D,
     board_cursor: std::cell::Cell<usize>,
     desk_cursor: std::cell::Cell<usize>,
@@ -65,6 +66,10 @@ impl Hud {
         Self {
             f: font("bahnschrift.ttf"),
             mono: font("consola.ttf"),
+            emblem: Texture2D::from_file_with_format(
+                include_bytes!("../assets/logo.png"),
+                Some(ImageFormat::Png),
+            ),
             plates: Texture2D::from_file_with_format(
                 include_bytes!("../assets/sites.png"),
                 Some(ImageFormat::Png),
@@ -415,11 +420,23 @@ impl Hud {
             },
         );
     }
+    fn draw_emblem(&self) {
+        draw_texture_ex(
+            &self.emblem,
+            self.x + 44. * self.s,
+            self.y + 19. * self.s,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(Vec2::splat(46. * self.s)),
+                ..Default::default()
+            },
+        );
+    }
     fn desk(&self, p: &Profile) -> Action {
         self.rect(-300., -300., 895., 1320., 0x0b161b, 0.99);
         self.rect(594., 0., 2., 720., 0x304346, 1.);
-        self.rect(48., 41., 29., 4., GOLD, 1.);
-        self.small(90., 49., "SIGNAL SECTION   /   OPERATIONS");
+        self.draw_emblem();
+        self.small(100., 49., "SIGNAL SECTION   /   OPERATIONS");
         self.txt(44., 155., 93., "NIGHT", WHITE_INK, false);
         self.txt(45., 229., 80., "FREQUENCY", GOLD, false);
         let id = p.op.min(MISSIONS - 1);
@@ -490,7 +507,7 @@ impl Hud {
 
     fn select(&self, p: &Profile) -> Action {
         self.rect(-300., -300., 1900., 1400., DEEP, 0.9);
-        self.rect(48., 38., 38., 5., GOLD, 1.);
+        self.draw_emblem();
         self.small(100., 48., "CAMPAIGN BOARD    /    05 OPERATIONS");
         self.txt(46., 108., 46., "Choose your operation", WHITE_INK, false);
         self.level_bar(p, 900., 66., 300.);
@@ -634,7 +651,7 @@ impl Hud {
         self.rect(-300., -300., 895., 1320., 0x0c1921, 0.95);
         self.rect(595., -300., 3., 1320., 0x1f3a44, 1.);
         self.chart(g, 1052., 176., 4.4);
-        self.rect(48., 40., 38., 5., GOLD, 1.);
+        self.draw_emblem();
         self.small(100., 50., "SIGNAL SECTION    /    MISSION BRIEFING");
         self.small(
             50.,
@@ -703,7 +720,7 @@ impl Hud {
         let dead = g.mode == Mode::Down;
         self.rect(-300., -300., 895., 1320., 0x0c1921, 0.94);
         self.chart(g, 973., 161., 6.1);
-        self.rect(48., 40., 38., 5., GOLD, 1.);
+        self.draw_emblem();
         self.small(100., 50., "SECURE CHANNEL    /    FIELD STATUS");
         self.small(50., 153., &format!("MISSION 0{}  /  {}", g.op + 1, op.site));
         self.txt(
@@ -757,7 +774,7 @@ impl Hud {
 
     fn settings(&self, p: &Profile) -> Action {
         self.rect(-300., -300., 1900., 1400., DEEP, 0.92);
-        self.rect(48., 40., 38., 5., GOLD, 1.);
+        self.draw_emblem();
         self.small(100., 50., "SIGNAL SECTION    /    FIELD SETTINGS");
         self.txt(48., 142., 57., "Field settings", WHITE_INK, false);
         for (i, (label, a)) in [
@@ -818,7 +835,7 @@ impl Hud {
     fn report(&self, g: &Game, p: &Profile, op: &Brief) -> Action {
         let end = g.mode == Mode::End;
         self.rect(-300., -300., 1900., 1400., DEEP, 0.9);
-        self.rect(48., 40., 38., 5., GOLD, 1.);
+        self.draw_emblem();
         self.small(100., 50., "SIGNAL SECTION    /    AFTER ACTION REPORT");
         self.small(
             50.,
