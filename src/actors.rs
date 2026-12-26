@@ -2075,21 +2075,47 @@ fn gloves(m: &mut Model, id: usize) {
     }
 }
 
+// Forearm-local metres. The band is fitted around the glove, between
+// the shirt cuff and the wrist joint, and follows the same bone throughout.
+const FOREARM_LENGTH: f32 = 0.285;
+const WATCH_Y: f32 = -(FOREARM_LENGTH - 0.032);
+const WRIST_RADIUS: f32 = 0.038;
+const BAND_RADIUS: f32 = WRIST_RADIUS + 0.002;
+const DIAL_RADIUS: f32 = 0.022;
+
 fn field_watch(m: &mut Model) {
-    let center = vec3(0., -0.226, -0.056);
+    let band = Vec3::Y * WATCH_Y;
+    m.shell(
+        V_LFORE,
+        band + Vec3::Y * 0.012,
+        band - Vec3::Y * 0.012,
+        Vec2::splat(BAND_RADIUS),
+        &[(0., 0.96), (0.1, 1.), (0.9, 1.), (1., 0.96)],
+        20,
+        0x1e2529,
+    );
+    let center = band - Vec3::Z * (BAND_RADIUS + 0.002);
+    for side in [-1., 1.] {
+        m.boxc(
+            V_LFORE,
+            center + vec3(side * 0.019, 0., 0.0025),
+            vec3(0.009, 0.025, 0.008),
+            0x42484a,
+        );
+    }
     for (r, depth, c) in [
-        (0.032, 0., 0x161e23),
-        (0.029, 0.005, 0x9a8b6b),
-        (0.026, 0.007, 0x0b1c22),
+        (DIAL_RADIUS, 0., 0x161e23),
+        (0.020, 0.002, 0xb39869),
+        (0.018, 0.003, 0x0b1c22),
     ] {
         let face = center - Vec3::Z * depth;
         m.shell(
             V_LFORE,
-            face + Vec3::Z * 0.009,
+            face + Vec3::Z * 0.004,
             face,
             vec2(r, r),
-            &[(0., 0.95), (0.8, 1.), (1., 0.95)],
-            20,
+            &[(0., 0.96), (0.75, 1.), (1., 0.96)],
+            24,
             c,
         );
     }
@@ -2098,21 +2124,38 @@ fn field_watch(m: &mut Model) {
         let rot = Quat::from_rotation_z(a);
         m.obox(
             V_LFORE,
-            center + rot * vec3(0., 0.022, -0.008),
-            vec3(0.0016, 0.004, 0.001),
+            center + rot * vec3(0., 0.015, -0.0036),
+            vec3(0.0012, 0.003, 0.0007),
             rot,
             if j % 3 == 0 { 0x86efd2 } else { 0x89938c },
         );
     }
-    for (a, l, c) in [(-0.8, 0.013, 0xe3e6dc), (1.2, 0.019, 0x9df6dc)] {
+    for (a, l, c) in [(-0.8, 0.009, 0xe3e6dc), (1.2, 0.013, 0x9df6dc)] {
         let rot = Quat::from_rotation_z(a);
         m.obox(
             V_LFORE,
-            center + rot * vec3(0., l * 0.5, -0.009),
-            vec3(0.002, l, 0.001),
+            center + rot * vec3(0., l * 0.5, -0.0044),
+            vec3(0.0016, l, 0.0007),
             rot,
             c,
         );
+    }
+}
+
+#[test]
+fn watch_fits_between_left_cuff_and_wrist() {
+    let mut watch = Model::new();
+    field_watch(&mut watch);
+    assert!(!watch.pos.is_empty());
+    assert!(watch.bone.iter().all(|&b| b == V_LFORE));
+    for v in &watch.pos {
+        assert!(v.y > -FOREARM_LENGTH && v.y < -0.228);
+        assert!(v.xz().length() >= WRIST_RADIUS - 0.0001);
+    }
+    for id in 0..4 {
+        let model = vm_model(id);
+        assert!(model.pos.ends_with(&watch.pos));
+        assert!(model.bone.ends_with(&watch.bone));
     }
 }
 
@@ -2263,7 +2306,7 @@ fn vm_model(id: usize) -> Model {
         m.shell(
             fore,
             vec3(0., 0.02, 0.),
-            vec3(0., -0.27, 0.),
+            vec3(0., -0.214, 0.),
             vec2(0.068, 0.066),
             &[
                 (0., 0.94),
@@ -2275,27 +2318,18 @@ fn vm_model(id: usize) -> Model {
                 (0.59, 0.84),
                 (0.66, 0.89),
                 (0.8, 0.79),
-                (0.94, 0.83),
-                (1., 0.76),
+                (0.94, 0.78),
+                (1., 0.7),
             ],
             14,
             SLEEVE,
         );
-        m.shell(
-            fore,
-            vec3(0., -0.258, 0.),
-            vec3(0., -0.3, 0.),
-            vec2(0.05, 0.047),
-            &[(0., 1.), (0.25, 1.), (1., 0.9)],
-            10,
-            CUFF,
-        );
-        for y in [-0.185, -0.197, -0.251] {
+        for y in [-0.186, -0.201] {
             m.shell(
                 fore,
                 vec3(0., y, 0.),
-                vec3(0., y - 0.005, 0.),
-                vec2(0.058, 0.057),
+                vec3(0., y - 0.004, 0.),
+                vec2(0.054, 0.053),
                 &[(0., 0.94), (0.4, 1.), (1., 0.96)],
                 14,
                 0x202c40,
@@ -2303,21 +2337,22 @@ fn vm_model(id: usize) -> Model {
         }
         m.shell(
             fore,
-            vec3(0., -0.208, 0.),
-            vec3(0., -0.244, 0.),
-            vec2(0.058, 0.056),
-            &[(0., 0.96), (0.1, 1.), (0.9, 1.), (1., 0.96)],
-            14,
-            0x22292c,
+            vec3(0., -0.207, 0.),
+            vec3(0., -0.228, 0.),
+            vec2(0.048, 0.046),
+            &[(0., 1.), (0.83, 0.94), (1., 0.9)],
+            16,
+            CUFF,
         );
+        // Keep a continuous wrist under the band even when the hand bends.
         m.shell(
             fore,
-            vec3(0., -0.274, 0.),
-            vec3(0., -0.279, 0.),
-            vec2(0.05, 0.048),
-            &[(0., 1.), (1., 1.)],
-            14,
-            0x565e5e,
+            vec3(0., -0.218, 0.),
+            vec3(0., -FOREARM_LENGTH - 0.014, 0.),
+            Vec2::splat(WRIST_RADIUS),
+            &[(0., 1.1), (0.14, 1.), (0.76, 1.), (1., 0.93)],
+            20,
+            0x343b3e,
         );
     }
     field_watch(&mut m);
@@ -2670,11 +2705,18 @@ pub fn viewmodel(
         let reach = (wrist - shoulder).length();
         let shoulder = shoulder + (wrist - shoulder).normalize_or_zero() * (reach - 0.58).max(0.);
         let target = wrist;
-        let elbow = two_bone_ik(shoulder, target, 0.3, 0.285, pole);
+        let elbow = two_bone_ik(shoulder, target, 0.3, FOREARM_LENGTH, pole);
         let udir = (elbow - shoulder).normalize_or_zero();
         let fdir = (target - elbow).normalize_or_zero();
         arm_mats[k * 2] = basis(shoulder, udir, -pole);
-        arm_mats[k * 2 + 1] = basis(elbow, fdir, -pole);
+        // Let the left wrist roll with the grip, with the elbow pole
+        // stabilising it as the support hand reaches for the magazine.
+        let dorsal = if k == 0 {
+            (-pole).lerp(hand.transform_vector3(Vec3::Y), 0.58)
+        } else {
+            -pole
+        };
+        arm_mats[k * 2 + 1] = basis(elbow, fdir, dorsal);
     }
 
     let mut bones = [Mat4::IDENTITY; VBONES];
