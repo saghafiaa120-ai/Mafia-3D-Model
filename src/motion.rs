@@ -221,15 +221,15 @@ impl Stride {
             self.active = next;
             self.progress = 0.;
             self.from = self.feet[next];
-            self.duration = (0.46 - speed * 0.042).clamp(0.18, 0.42);
+            self.duration = (0.36 - speed * 0.052).clamp(0.19, 0.35);
             let anticipation = if speed > 0.12 {
-                planar * self.duration * (1.0 + speed * 0.012)
+                (planar * self.duration * 1.12).clamp_length_max(0.42)
             } else {
                 Vec3::ZERO
             };
             self.to = rest[next] + anticipation;
-            if self.to.distance(self.from) > 1.8 {
-                self.to = self.from + (self.to - self.from).normalize() * 1.8;
+            if self.to.distance(self.from) > 0.86 {
+                self.to = self.from + (self.to - self.from).normalize() * 0.86;
             }
         }
         self.progress = (self.progress + dt / self.duration.max(0.05)).clamp(0., 1.);

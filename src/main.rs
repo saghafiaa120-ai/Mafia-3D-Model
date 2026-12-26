@@ -62,6 +62,7 @@ fn controls(p: &Profile, skip_look: bool) -> Controls {
         duck: is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::C),
         slide: is_key_pressed(KeyCode::LeftControl) || is_key_pressed(KeyCode::C),
         jump: is_key_pressed(KeyCode::Space),
+        jump_held: is_key_down(KeyCode::Space),
         aim: is_mouse_button_down(MouseButton::Right),
         fire: is_mouse_button_down(MouseButton::Left) && !skip_look,
         reload: is_key_pressed(KeyCode::R),

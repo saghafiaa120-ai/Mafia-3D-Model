@@ -14,6 +14,7 @@ pub struct Controls {
     pub duck: bool,
     pub slide: bool,
     pub jump: bool,
+    pub jump_held: bool,
     pub aim: bool,
     pub fire: bool,
     pub reload: bool,
@@ -232,7 +233,7 @@ impl Game {
         let mut spots = if stage == 0 {
             g.site.guards.clone()
         } else {
-            vec![vec3(6., 0., -29.), vec3(-7., 0., -16.)]
+            vec![vec3(6., 0., -29.), vec3(-7., 0., -16.),vec3(12.,0.,-33.),vec3(-12.,0.,-12.)]
         };
         if extra > 0 {
             for &(x, z) in [
@@ -261,10 +262,10 @@ impl Game {
             .wrapping_add(1013904223);
         (self.rng >> 8) as f32 / 16777216.
     }
-    fn deploy(&mut self, mut p: Vec3) {
-        while self.site.blocks.iter().any(|b| b.hit(p, 0.4)) {
-            p.z += 0.7;
-        }
+    fn deploy(&mut self, origin: Vec3) {
+        let open=|p:Vec3|p.x.abs()<18. && p.z> -53. && p.z<7. &&
+            self.site.blocks.iter().all(|b|!b.hit(p,0.48)) && self.guards.iter().all(|g|g.p.distance_squared(p)>1.);
+        let Some(p)=(0..=8).flat_map(|ring|(-ring..=ring).flat_map(move |dx:i32|(-ring..=ring).filter(move |dz|dx.abs().max(dz.abs())==ring).map(move |dz|origin+vec3(dx as f32,0.,dz as f32)))).find(|&p|open(p)) else{return;};
         let i = self.guards.len();
         let yaw = std::f32::consts::PI;
         let hp_mult = DIFFICULTY[self.difficulty as usize].2;
@@ -515,10 +516,9 @@ pub fn tick(g: &mut Game, c: &Controls) {
     let delta = g.vel * dt;
     motion::travel(&g.site.blocks, &mut g.p, vec3(delta.x, 0., delta.z));
     let moved = vec3(g.p.x - before.x, 0., g.p.z - before.z);
-    let dlen = vec2(delta.x, delta.z).length();
-    if dlen > 1e-5 && moved.length() < dlen * 0.9 {
-        let slide_k = (moved.length() / dlen).clamp(0., 1.);
-        g.vel *= 0.35 + 0.65 * slide_k;
+    if dt>0. {
+        if (moved.x-delta.x).abs()>1e-5 {g.vel.x=moved.x/dt;}
+        if (moved.z-delta.z).abs()>1e-5 {g.vel.z=moved.z/dt;}
     }
     // Jump with coyote time, buffering, variable height and slide-jump boost.
     if g.jump_buf > 0. && (grounded || g.coyote > 0.) {
@@ -532,13 +532,13 @@ pub fn tick(g: &mut Game, c: &Controls) {
         }
         g.land = 0.;
     } else if !grounded {
-        let grav = if g.vy > 0. && !c.jump { 25. } else { 15. };
+        let grav = if g.vy > 0. && !c.jump_held { 25. } else { 15. };
         g.vy -= dt * grav;
     }
     if !grounded || g.vy > 0. {
         g.p.y += g.vy * dt;
     }
-    let floor = motion::support(&g.site.blocks, g.p, RADIUS);
+    let floor = motion::support(&g.site.blocks, vec3(g.p.x,before.y.max(g.p.y),g.p.z), RADIUS);
     if g.p.y <= floor && g.vy <= 0. {
         let impact = -g.vy;
         g.p.y = floor;
@@ -547,7 +547,6 @@ pub fn tick(g: &mut Game, c: &Controls) {
             if impact > 1.2 {
                 g.land = (impact / 7.5).clamp(0.15, 1.);
                 g.flinch.impulse(-impact * 0.5);
-                g.cues.push(Cue::Step);
                 let col = ink(0x9a9a92);
                 for _ in 0..5 {
                     let a = g.rand() * std::f32::consts::TAU;
@@ -995,7 +994,7 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 e.turn += (turn / dt.max(0.001) - e.turn) * (dt * 8.).min(1.);
             }
             e.phase += actual * dt * 3.4;
-            e.stride.update(e.p, e.yaw, e.vel, dt);
+            e.stride.update(e.p, e.yaw, (e.p-before)/dt.max(0.001), dt);
             e.aim += ((if alert { 1. } else { 0. }) - e.aim) * (dt * 5.5).min(1.);
             // Head look: track the player when alert, scan slowly when idle.
             let (want_yaw, want_pitch) = if alert && visible {

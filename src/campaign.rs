@@ -186,6 +186,9 @@ pub fn site(id: usize) -> Site {
     for &(x, z) in &[(-13., 1.), (14., -4.), (-1., -17.), (15., -48.)] {
         add(x, z, 2.4, 1.3, 1.9, 2);
     }
+    // Low loading pallets can be cleared or landed on during a jump.
+    add(-8., -3., 2.8, 0.38, 1.8, 2);
+    add(13., -36., 2.4, 0.42, 1.6, 2);
     let spots = [
         (-8., -14.),
         (5., -20.),
@@ -198,12 +201,13 @@ pub fn site(id: usize) -> Site {
         (8., -38.),
         (-2., -33.),
         (13., -5.),
+        (7.,-45.),(-15.,-16.),(2.,-27.),
     ];
     Site {
         blocks,
         console: vec3([-5., 5., -2., 4., -3.][id], 0., -49.),
         exit: vec3(13., 0., 3.),
-        guards: spots[..(3 + id * 2)]
+        guards: spots[..(6 + id * 2)]
             .iter()
             .map(|&(x, z)| vec3(x, 0., z))
             .collect(),

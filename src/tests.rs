@@ -490,3 +490,20 @@ fn walking_guards_keep_finite_pose_through_full_steps() {
         }
     }
 }
+
+#[test]
+fn descending_player_lands_on_pallet_in_a_long_frame() {
+    let mut g=live(0);g.guards.clear();
+    g.p=vec3(-8.,0.43,-3.);g.vy=-4.;g.grounded=false;
+    tick(&mut g,&Controls{dt:0.045,..input()});
+    assert!((g.p.y-0.38).abs()<0.001 && g.grounded);
+    assert_eq!(g.cues.iter().filter(|&&c|c==Cue::Step).count(),1);
+}
+#[test]
+fn expanded_patrols_spawn_separated_inside_every_site(){
+    for mission in 0..profile::MISSIONS{let g=live(mission);
+        assert_eq!(g.guards.len(),6+mission*2);
+        for (i,e) in g.guards.iter().enumerate(){assert!(e.p.x.abs()<18. && e.p.z> -53. && e.p.z<7.);
+            assert!(g.site.blocks.iter().all(|b|!b.hit(e.p,0.4)));
+            assert!(g.guards[..i].iter().all(|a|a.p.distance(e.p)>0.99));}}
+}
