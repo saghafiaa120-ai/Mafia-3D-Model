@@ -215,23 +215,28 @@ impl Hud {
         );
     }
 
-    pub fn overlay(&self, g: &Game, p: &Profile, fps: i32) -> Action {
+    pub fn overlay(&self, g: &Game, p: &Profile, fps: f32) -> Action {
         let op = &OPS[g.op.min(OPS.len() - 1)];
-        if g.mode == Mode::Live {
-            return self.live(g, op, fps);
-        }
-        match g.mode {
+        let action=match g.mode {
+            Mode::Live=>self.live(g,op),
             Mode::Desk => self.desk(p),
             Mode::Select => self.select(p),
             Mode::Brief => self.brief(g, p, op),
             Mode::Pause | Mode::Down => self.pause(g, op),
             Mode::Settings => self.settings(p),
             Mode::Report | Mode::End => self.report(g, p, op),
-            _ => Action::None,
-        }
+        };
+        let label=if fps>0.{format!("{fps:.1} FPS")}else{"… FPS".into()};
+        let size=(15.*self.s).max(8.).round() as u16;
+        let width=measure_text(&label,self.mono.as_ref(),size,1.).width;
+        let right=screen_width()-10.*self.s;
+        let y=4.*self.s;
+        draw_rectangle(right-width-12.*self.s,y,width+12.*self.s,21.*self.s,Color::new(0.027,0.07,0.09,0.88));
+        draw_text_ex(&label,right-width-6.*self.s,y+16.*self.s,TextParams{font:self.mono.as_ref(),font_size:size,color:ink(WHITE_INK),..Default::default()});
+        action
     }
 
-    fn live(&self, g: &Game, op: &Brief, fps: i32) -> Action {
+    fn live(&self, g: &Game, op: &Brief) -> Action {
         self.rect(32., 26., 380., 76., PANEL, 0.88);
         self.rect(32., 26., 4., 76., GOLD, 1.);
         self.small(
@@ -341,7 +346,6 @@ impl Hud {
                 true,
             );
         }
-        self.txt(1158., 31., 16., &format!("{} FPS", fps), WHITE_INK, true);
         if is_key_down(KeyCode::M) {
             self.chart(g, 1009., 100., 5.0);
         }

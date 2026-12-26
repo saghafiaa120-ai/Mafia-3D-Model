@@ -178,7 +178,7 @@ impl Batch {
         let m = self.chunks.last_mut().unwrap();
         let start = m.vertices.len() as u16;
         for i in 0..pts.len() {
-            m.vertices.push(Vertex::new2(pts[i], Vec2::ZERO, colors[i]));
+            m.vertices.push(Vertex::new2(pts[i], [Vec2::ZERO,Vec2::X,Vec2::ONE,Vec2::Y][i], colors[i]));
         }
         for i in 1..pts.len() - 1 {
             m.indices

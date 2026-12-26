@@ -540,3 +540,14 @@ fn melee_sweep_respects_cover_and_never_hits_twice(){
     frames(&mut g,&input(),23);
     assert_eq!(g.guards[0].hp,300.-GUNS[3].3);
 }
+
+#[test]
+fn fps_meter_exceeds_sixty_and_resolution_recovers_after_slow_frames(){
+    let mut stats=FrameStats::default();
+    for _ in 0..120 {stats.sample(1./120.,true);}
+    assert!((stats.fps-120.).abs()<0.1);
+    for _ in 0..48 {stats.sample(0.04,true);}
+    assert_eq!(stats.scale(),0.625);
+    for _ in 0..300 {stats.sample(0.015,true);}
+    assert_eq!(stats.scale(),1.);
+}

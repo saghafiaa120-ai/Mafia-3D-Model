@@ -29,6 +29,8 @@
 
 بازی پیشرفت، درجهٔ تهدید و بهترین امتیازها را در `%LOCALAPPDATA%\NightFrequency\field-record.txt` ذخیره می‌کند. گزینهٔ **Continue campaign** شما را به تابلوی عملیات می‌برد. برای گرافیک مجتمع، در **Field settings** جزئیات را روی **Reduced** و اندازهٔ پنجره را روی **960 × 540** قرار دهید.
 
+شمارندهٔ گوشهٔ بالا سمت راست نرخ واقعی نمایش فریم‌ها را نشان می‌دهد. در حالت Reduced رزولوشن صحنه با زمان رندر تنظیم می‌شود و متن منو و HUD در وضوح پنجره باقی می‌ماند.
+
 ## Development
 
 The simulation runs in Bevy App and ECS. Macroquad handles OpenGL rendering, input and audio. The standalone executable embeds the supplied Midnight model, signs and synthesized audio. Asset attribution ships in Notices.txt.

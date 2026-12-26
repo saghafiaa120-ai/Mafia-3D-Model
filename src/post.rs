@@ -51,22 +51,21 @@ float hash(vec2 p) {
 void main() {
     vec2 c = uv - 0.5;
     float r2 = dot(c, c);
-    float ca = 0.0022 * r2;
-    vec3 col;
-    col.r = texture2D(Texture, uv + c * ca).r;
-    col.g = texture2D(Texture, uv).g;
-    col.b = texture2D(Texture, uv - c * ca).b;
-
-    // Soft bloom around bright lamps, windows and the sun.
-    vec3 bloom = vec3(0.0);
-    for (int i = 0; i < 6; i++) {
-        float a = float(i) * 1.0472 + 0.3;
-        vec2 o = vec2(cos(a), sin(a)) * 0.0075;
-        vec3 s = texture2D(Texture, uv + o).rgb;
-        bloom += max(s - vec3(0.66, 0.66, 0.66), vec3(0.0));
+    vec2 px = 1.0 / res;
+    vec3 col = texture2D(Texture, uv).rgb;
+    vec3 nw = texture2D(Texture, uv - px * 0.5).rgb;
+    vec3 ne = texture2D(Texture, uv + vec2(px.x, -px.y) * 0.5).rgb;
+    vec3 sw = texture2D(Texture, uv + vec2(-px.x, px.y) * 0.5).rgb;
+    vec3 se = texture2D(Texture, uv + px * 0.5).rgb;
+    vec3 weights = vec3(0.299, 0.587, 0.114);
+    float a = dot(nw,weights), b = dot(ne,weights), d = dot(sw,weights), e = dot(se,weights);
+    float lo = min(min(a,b), min(d,e)), hi = max(max(a,b), max(d,e));
+    if (hi - lo > max(0.04, hi * 0.11)) {
+        vec2 edge = vec2(-((a+b)-(d+e)), (a+d)-(b+e));
+        edge = clamp(edge / (min(abs(edge.x),abs(edge.y)) + 0.045), -3.0, 3.0) * px;
+        vec3 along = 0.5 * (texture2D(Texture,uv+edge*0.25).rgb + texture2D(Texture,uv-edge*0.25).rgb);
+        col = mix(col, along, 0.65);
     }
-    col += bloom * 0.34;
-
     // Colour grade.
     col = col * gain + vec3(lift, lift, lift);
     float l = dot(col, vec3(0.299, 0.587, 0.114));
@@ -107,10 +106,6 @@ void main() {
         col += vec3(1.0, 0.82, 0.58) * mote * dust * 0.22;
     }
 
-    // Film grain.
-    float g = hash(uv * res + fract(time) * 91.7);
-    col += vec3((g - 0.5) * 0.032);
-
     // Vignette.
     col *= 1.0 - vignette * smoothstep(0.1, 0.62, r2);
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
@@ -126,15 +121,7 @@ pub struct Post {
 
 impl Post {
     pub fn new(w: u32, h: u32) -> Self {
-        let rt = render_target_ex(
-            w,
-            h,
-            RenderTargetParams {
-                sample_count: 1,
-                depth: true,
-            },
-        );
-        rt.texture.set_filter(FilterMode::Linear);
+        let rt = Self::target(w,h);
         let mat = load_material(
             ShaderSource::Glsl {
                 vertex: VERTEX,
@@ -168,6 +155,25 @@ impl Post {
         .ok();
         Self { rt, mat, w, h }
     }
+    fn target(w:u32,h:u32)->RenderTarget{
+        let rt = render_target_ex(
+            w,
+            h,
+            RenderTargetParams {
+                sample_count: 1,
+                depth: true,
+            },
+        );
+        rt.texture.set_filter(FilterMode::Linear);
+        rt
+    }
+    pub fn resize(&mut self,w:u32,h:u32){
+        if (w,h)!=(self.w,self.h){
+            self.rt=Self::target(w,h);
+            self.w=w;
+            self.h=h;
+        }
+    }
     pub fn size(&self) -> (f32, f32) {
         (self.w as f32, self.h as f32)
     }
@@ -191,7 +197,7 @@ impl Post {
                 m.set_uniform("lift", p.lift);
                 m.set_uniform("gain", p.gain);
                 m.set_uniform("hurt", p.hurt);
-                m.set_uniform("res", [sw, sh]);
+                m.set_uniform("res", [self.w as f32, self.h as f32]);
                 gl_use_material(m);
                 draw_texture_ex(&self.rt.texture, 0., 0., WHITE, params);
                 gl_use_default_material();

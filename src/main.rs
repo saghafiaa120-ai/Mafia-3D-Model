@@ -37,13 +37,40 @@ fn window() -> macroquad::conf::Conf {
             window_width: 1280,
             window_height: 720,
             sample_count: 1,
-            high_dpi: false,
+            high_dpi: true,
+            platform: macroquad::miniquad::conf::Platform {swap_interval: Some(0),..Default::default()},
             ..Default::default()
         },
         draw_call_vertex_capacity: 65536,
         draw_call_index_capacity: 196608,
         ..Default::default()
     }
+}
+#[derive(Default)]
+struct FrameStats {
+    seconds:f32,
+    frames:u32,
+    slow:u8,
+    fast:u8,
+    reduction:u8,
+    fps:f32,
+}
+impl FrameStats {
+    fn sample(&mut self,dt:f32,adaptive:bool){
+        if !dt.is_finite() || dt<=0. {return;}
+        self.seconds+=dt;
+        self.frames+=1;
+        if self.seconds>=0.4 {
+            self.fps=self.frames as f32/self.seconds;
+            self.frames=0;
+            self.seconds=0.;
+        }
+        if !adaptive {self.slow=0;self.fast=0;return;}
+        if dt>0.030 {self.slow+=1;self.fast=0;} else if dt<0.020 {self.fast+=1;self.slow=self.slow.saturating_sub(1);}else{self.fast=0;self.slow=self.slow.saturating_sub(1);}
+        if self.slow>=12 {self.reduction=(self.reduction+1).min(3);self.slow=0;}
+        if self.fast>=90 {self.reduction=self.reduction.saturating_sub(1);self.fast=0;}
+    }
+    fn scale(&self)->f32{[1.,0.875,0.75,0.625][self.reduction as usize]}
 }
 fn controls(p: &Profile, skip_look: bool) -> Controls {
     let on = |k| is_key_down(k) as u8 as f32;
@@ -330,7 +357,7 @@ fn render(
         }
         actors::viewmodel(g, t, cam_pos, cam_dir, cam_up, &scene.lighting);
         set_default_camera();
-        let flash = if g.op == 2 { atmosphere::lightning(t) } else { 0. };
+        let flash = scene.theme.lightning * atmosphere::lightning(t);
         let hurt = (g.hurt / 0.34).clamp(0., 1.) * 0.85
             + if g.hp < 30. {
                 (1. - g.hp / 30.).clamp(0., 1.) * 0.35
@@ -380,7 +407,7 @@ fn render(
             time: t,
             flash: 0.,
             rain: 0.,
-            dust: 0.12,
+            dust: 0.,
             vignette: 0.44,
             sat: 1.05,
             lift: 0.012,
@@ -452,8 +479,9 @@ async fn main() {
         .insert_resource(Controls::default())
         .add_systems(Update, sim::update);
     let hero = operator();
-    let post_full = Post::new(1280, 720);
-    let post_red = Post::new(768, 432);
+    let (w,h)=macroquad::miniquad::window::screen_size();
+    let mut post=Post::new(w.max(1.) as u32,h.max(1.) as u32);
+    let mut pacing=FrameStats::default();
     let mut scene_id = p.op.min(MISSIONS - 1);
     let mut scene = scenery::build(scene_id, &campaign::site(scene_id));
     let audio = sound::Audio::new().await;
@@ -500,10 +528,14 @@ async fn main() {
             scene_id = g.op;
             scene = scenery::build(g.op, &g.site);
         }
-        let post = if p.detail { &post_full } else { &post_red };
-        render(&g, &mut scene, &hero, post, p.detail);
+        let adaptive=!p.detail && g.mode==Mode::Live;
+        pacing.sample(get_frame_time(),adaptive);
+        let (w,h)=macroquad::miniquad::window::screen_size();
+        let scale=if adaptive {pacing.scale()}else{1.};
+        post.resize((w*scale).round().max(1.) as u32,(h*scale).round().max(1.) as u32);
+        render(&g, &mut scene, &hero, &post, p.detail);
         hud.resize();
-        let mut a = hud.overlay(&g, &p, get_fps());
+        let mut a = hud.overlay(&g, &p, pacing.fps);
         if g.mode == Mode::Live && is_key_pressed(KeyCode::F2) {
             a = Action::Settings;
         }
@@ -640,22 +672,13 @@ async fn main() {
                 get_screen_data()
                     .export_png(dir.join(format!("site-{}.png", g.op + 1)).to_str().unwrap());
             }
-            if (61..=110).contains(&frame)
-                || (121..=170).contains(&frame)
-                || (181..=230).contains(&frame)
-            {
+            // Sample settled gameplay only. Readbacks and site loads belong to separate frames.
+            if (60..110).contains(&frame) || (146..173).contains(&frame)
+                || (207..230).contains(&frame) || (325..375).contains(&frame)
+                || (400..450).contains(&frame) {
                 times.push(get_frame_time() * 1000.);
             }
             if frame == 230 {
-                times.sort_by(f32::total_cmp);
-                std::fs::write(
-                    dir.join("frames.txt"),
-                    format!(
-                        "{}x{}, {} detail, 150 frames across three sites\nmedian {:.2} ms\np95 {:.2} ms\n",
-                        screen_width(),screen_height(),if p.detail{"full"}else{"reduced"}, times[75], times[142]
-                    ),
-                )
-                .unwrap();
                 // Animation review captures (outside the timed window).
                 bench_ctrl = Controls::default();
                 *g = Game::new(0, 0);
@@ -685,7 +708,7 @@ async fn main() {
                 g.yaw = 1.66;
                 g.guards[1].alert = 5.;
                 g.guards[1].look = vec2(0., 0.);
-                g.debug_cam = Some((vec3(1.2, 1.2, -26.6), vec3(0., 1.05, -30.), 40.));
+                g.debug_cam = Some((g.guards[1].p+vec3(-2.2, 1.55, -0.75), g.guards[1].p+Vec3::Y*1.35, 38.));
             }
             if frame == 256 {
                 get_screen_data().export_png(dir.join("guard-aim.png").to_str().unwrap());
@@ -754,15 +777,20 @@ async fn main() {
                 g.p = vec3(2., 0., -13.);
                 g.yaw = 0.2;
             }
-            if frame == 324 {
+            if frame == 378 {
                 get_screen_data().export_png(dir.join("site-4.png").to_str().unwrap());
                 *g = Game::new_with(4, 0, 1);
                 g.mode = Mode::Live;
                 g.p = vec3(14., 0., -23.);
                 g.yaw = 1.38;
             }
-            if frame == 344 {
+            if frame == 453 {
                 get_screen_data().export_png(dir.join("site-5.png").to_str().unwrap());
+                times.sort_by(f32::total_cmp);
+                let mean=times.iter().sum::<f32>()/times.len() as f32;
+                let percentile=|pct:usize|times[(times.len()-1)*pct/100];
+                let slow=times.iter().filter(|&&ms|ms>1000./30.).count();
+                std::fs::write(dir.join("frames.txt"),format!("{}x{}, {} detail, {} frames across five sites\nmean {:.1} FPS\nmedian {:.2} ms\np95 {:.2} ms\np99 {:.2} ms\nframes below 30 FPS {}\n",screen_width(),screen_height(),if p.detail{"full"}else{"reduced"},times.len(),1000./mean,percentile(50),percentile(95),percentile(99),slow)).unwrap();
                 break;
             }
         }
