@@ -1843,6 +1843,190 @@ fn knife_into(m: &mut Model) {
     );
 }
 
+// Each finger curves around the grip in three tapered sections. Both hands
+// share the wrist transforms used by the two-bone arm solver.
+fn gloves(m: &mut Model, id: usize) {
+    let leather = 0x5c6262;
+    let trim = 0x969b94;
+    let palm = 0x353c3e;
+    let finger = |m: &mut Model, bone, points: [Vec3; 4], radius: f32| {
+        for (i, ends) in points.windows(2).enumerate() {
+            let axis = (ends[1] - ends[0]).normalize_or_zero();
+            let r = radius * (1. - 0.07 * i as f32);
+            m.shell(
+                bone,
+                ends[0] - axis * 0.004,
+                ends[1] + axis * 0.004,
+                vec2(r, r * 0.94),
+                &[
+                    (0., 0.74),
+                    (0.2, 1.),
+                    (0.75, 0.98),
+                    (1., if i == 2 { 0.42 } else { 0.85 }),
+                ],
+                7,
+                [leather, palm, 0x444c4e][i],
+            );
+        }
+    };
+    m.ellipsoid(
+        V_RHAND,
+        vec3(0.021, 0.034, -0.047),
+        vec3(0.031, 0.05, 0.055),
+        12,
+        7,
+        palm,
+    );
+    m.ellipsoid(
+        V_RHAND,
+        vec3(0.041, 0.039, -0.054),
+        vec3(0.014, 0.041, 0.037),
+        10,
+        5,
+        leather,
+    );
+    for j in 0..4 {
+        let y = 0.005 + j as f32 * 0.021;
+        let z = if j == 3 && id != 3 {
+            -0.129
+        } else {
+            -0.105 + (j as f32 - 2.).abs() * 0.004
+        };
+        finger(
+            m,
+            V_RHAND,
+            [
+                vec3(0.034, y, -0.064),
+                vec3(0.021, y + 0.003, z),
+                vec3(-0.02, y, z - 0.007),
+                vec3(-0.043, y - 0.003, z + 0.018),
+            ],
+            0.011,
+        );
+        m.ellipsoid(
+            V_RHAND,
+            vec3(0.038, y, -0.078),
+            vec3(0.013, 0.01, 0.013),
+            7,
+            4,
+            trim,
+        );
+    }
+    finger(
+        m,
+        V_RHAND,
+        [
+            vec3(0.016, 0.046, -0.024),
+            vec3(-0.018, 0.063, -0.034),
+            vec3(-0.041, 0.067, -0.048),
+            vec3(-0.046, 0.058, -0.078),
+        ],
+        0.016,
+    );
+    m.ellipsoid(
+        V_LHAND,
+        vec3(0., 0.039, -0.046),
+        vec3(0.043, 0.035, 0.062),
+        12,
+        7,
+        palm,
+    );
+    m.ellipsoid(
+        V_LHAND,
+        vec3(-0.026, 0.048, -0.057),
+        vec3(0.019, 0.03, 0.046),
+        10,
+        6,
+        leather,
+    );
+    for j in 0..4 {
+        let z = -0.093 + j as f32 * 0.021;
+        let h = 0.103 - (j as f32 - 1.).abs() * 0.006;
+        finger(
+            m,
+            V_LHAND,
+            [
+                vec3(0., 0.034, z),
+                vec3(0.045, 0.043, z),
+                vec3(0.062, 0.07, z),
+                vec3(0.058, h, z),
+            ],
+            0.011,
+        );
+        m.ellipsoid(
+            V_LHAND,
+            vec3(-0.037, 0.063, z),
+            vec3(0.009, 0.015, 0.009),
+            7,
+            4,
+            0x838981,
+        );
+    }
+    finger(
+        m,
+        V_LHAND,
+        [
+            vec3(-0.023, 0.046, -0.013),
+            vec3(-0.037, 0.078, -0.037),
+            vec3(-0.025, 0.097, -0.068),
+            vec3(-0.019, 0.108, -0.099),
+        ],
+        0.015,
+    );
+    for bone in [V_LHAND, V_RHAND] {
+        m.shell(
+            bone,
+            vec3(0., -0.008, 0.012),
+            vec3(0., 0.035, -0.047),
+            vec2(0.041, 0.036),
+            &[(0., 0.9), (0.3, 1.), (1., 0.83)],
+            12,
+            palm,
+        );
+    }
+}
+
+fn field_watch(m: &mut Model) {
+    let center = vec3(0., -0.226, -0.056);
+    for (r, depth, c) in [
+        (0.032, 0., 0x161e23),
+        (0.029, 0.005, 0x9a8b6b),
+        (0.026, 0.007, 0x0b1c22),
+    ] {
+        let face = center - Vec3::Z * depth;
+        m.shell(
+            V_LFORE,
+            face + Vec3::Z * 0.009,
+            face,
+            vec2(r, r),
+            &[(0., 0.95), (0.8, 1.), (1., 0.95)],
+            20,
+            c,
+        );
+    }
+    for j in 0..12 {
+        let a = j as f32 * std::f32::consts::TAU / 12.;
+        let rot = Quat::from_rotation_z(a);
+        m.obox(
+            V_LFORE,
+            center + rot * vec3(0., 0.022, -0.008),
+            vec3(0.0016, 0.004, 0.001),
+            rot,
+            if j % 3 == 0 { 0x86efd2 } else { 0x89938c },
+        );
+    }
+    for (a, l, c) in [(-0.8, 0.013, 0xe3e6dc), (1.2, 0.019, 0x9df6dc)] {
+        let rot = Quat::from_rotation_z(a);
+        m.obox(
+            V_LFORE,
+            center + rot * vec3(0., l * 0.5, -0.009),
+            vec3(0.002, l, 0.001),
+            rot,
+            c,
+        );
+    }
+}
+
 fn vm_model(id: usize) -> Model {
     let mut m = Model::new();
     if id == 3 {
@@ -1975,72 +2159,7 @@ fn vm_model(id: usize) -> Model {
         6,
         0xcfd6d2,
     );
-    // Right hand (bone 7), wrist origin; weapon-space axes.
-    m.ellipsoid(
-        V_RHAND,
-        vec3(0., 0.038, -0.05),
-        vec3(0.047, 0.048, 0.06),
-        10,
-        5,
-        GLOVE,
-    );
-    m.ellipsoid(
-        V_RHAND,
-        vec3(0., 0.072, -0.08),
-        vec3(0.04, 0.02, 0.03),
-        8,
-        4,
-        0x3a4547,
-    );
-    for i in 0..4 {
-        m.boxc(
-            V_RHAND,
-            vec3(-0.008, 0.008 + i as f32 * 0.021, -0.088),
-            vec3(0.078, 0.019, 0.052),
-            0x262e30,
-        );
-    }
-    m.boxc(
-        V_RHAND,
-        vec3(-0.038, 0.035, -0.06),
-        vec3(0.026, 0.08, 0.032),
-        0x262e30,
-    );
-    m.boxc(
-        V_RHAND,
-        vec3(0.036, 0.055, -0.04),
-        vec3(0.022, 0.058, 0.03),
-        0x262e30,
-    );
-    // Left hand (bone 6)
-    m.ellipsoid(
-        V_LHAND,
-        vec3(0., 0.05, -0.05),
-        vec3(0.048, 0.04, 0.066),
-        10,
-        5,
-        GLOVE,
-    );
-    for i in 0..4 {
-        m.boxc(
-            V_LHAND,
-            vec3(0.022, 0.074, -0.092 + i as f32 * 0.022),
-            vec3(0.07, 0.019, 0.021),
-            0x262e30,
-        );
-    }
-    m.boxc(
-        V_LHAND,
-        vec3(0.056, 0.04, -0.055),
-        vec3(0.022, 0.075, 0.052),
-        0x262e30,
-    );
-    m.boxc(
-        V_LHAND,
-        vec3(-0.03, 0.06, -0.03),
-        vec3(0.024, 0.055, 0.03),
-        0x262e30,
-    );
+    gloves(&mut m, id);
     // Sleeves: upper arms along -Y from shoulder, forearms along -Y from elbow.
     for (arm, fore) in [(V_LARM, V_LFORE), (V_RARM, V_RFORE)] {
         m.shell(
@@ -2057,8 +2176,20 @@ fn vm_model(id: usize) -> Model {
             vec3(0., 0.02, 0.),
             vec3(0., -0.27, 0.),
             vec2(0.068, 0.066),
-            &[(0., 0.94), (0.2, 1.), (0.82, 0.78), (1., 0.74)],
-            10,
+            &[
+                (0., 0.94),
+                (0.12, 1.04),
+                (0.18, 0.94),
+                (0.25, 1.01),
+                (0.35, 0.92),
+                (0.48, 0.95),
+                (0.59, 0.84),
+                (0.66, 0.89),
+                (0.8, 0.79),
+                (0.94, 0.83),
+                (1., 0.76),
+            ],
+            14,
             SLEEVE,
         );
         m.shell(
@@ -2070,13 +2201,52 @@ fn vm_model(id: usize) -> Model {
             10,
             CUFF,
         );
+        for y in [-0.185, -0.197, -0.251] {
+            m.shell(
+                fore,
+                vec3(0., y, 0.),
+                vec3(0., y - 0.005, 0.),
+                vec2(0.058, 0.057),
+                &[(0., 0.94), (0.4, 1.), (1., 0.96)],
+                14,
+                0x202c40,
+            );
+        }
+        m.shell(
+            fore,
+            vec3(0., -0.208, 0.),
+            vec3(0., -0.244, 0.),
+            vec2(0.058, 0.056),
+            &[(0., 0.96), (0.1, 1.), (0.9, 1.), (1., 0.96)],
+            14,
+            0x22292c,
+        );
+        m.shell(
+            fore,
+            vec3(0., -0.274, 0.),
+            vec3(0., -0.279, 0.),
+            vec2(0.05, 0.048),
+            &[(0., 1.), (1., 1.)],
+            14,
+            0x565e5e,
+        );
     }
+    field_watch(&mut m);
     m
 }
 
 // Each half of the atlas is a baked surface. Project in bind space so
 // grain stays attached to moving parts during recoil and magazine swaps.
 fn weapon_uv(m: &Model, i: usize) -> Vec2 {
+    if matches!(
+        m.bone[i],
+        V_LHAND | V_RHAND | V_LFORE | V_RFORE | V_LARM | V_RARM
+    ) && m.col[i].g < 0.82
+    {
+        let p = m.pos[i];
+        return vec2(0.25 + 1.25 * (p.x + p.z), 0.23 - 1.95 * p.y + 0.52 * p.z)
+            .clamp(vec2(0.02, 0.02), vec2(0.48, 0.98));
+    }
     if !matches!(m.bone[i], V_WEAPON | V_MAG | V_BOLT) || m.col[i].g > 0.84 {
         return vec2(0.003, 0.006);
     }
