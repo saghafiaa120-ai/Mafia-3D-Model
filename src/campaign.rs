@@ -85,6 +85,13 @@ pub struct Block {
     pub kind: u8,
 }
 impl Block {
+    pub fn obstacle(base: Vec3, size: Vec3) -> Self {
+        Self {
+            p: base + Vec3::Y * size.y * 0.5,
+            size,
+            kind: 4,
+        }
+    }
     pub fn hit(&self, p: Vec3, r: f32) -> bool {
         (p.x - self.p.x).abs() < self.size.x * 0.5 + r
             && (p.z - self.p.z).abs() < self.size.z * 0.5 + r
@@ -113,11 +120,20 @@ impl Block {
         }
     }
 }
+pub const PERIMETER: u8 = 5;
+
 pub struct Site {
+    pub props: Vec<crate::obstacles::Prop>,
+    structure_count: usize,
     pub blocks: Vec<Block>,
     pub console: Vec3,
     pub exit: Vec3,
     pub guards: Vec<Vec3>,
+}
+impl Site {
+    pub fn structures(&self) -> &[Block] {
+        &self.blocks[..self.structure_count]
+    }
 }
 pub fn site(id: usize) -> Site {
     let mut blocks = Vec::new();
@@ -128,10 +144,17 @@ pub fn site(id: usize) -> Site {
             kind: k,
         })
     };
-    add(-19., -23., 1., 3., 64., 3);
-    add(19., -23., 1., if id == 1 { 3. } else { 1.12 }, 64., 3);
-    add(0., 8., 38., 3., 1., 3);
-    add(0., -54., 38., 3., 1., 3);
+    add(-19., -23., 1., 3., 64., PERIMETER);
+    add(
+        19.,
+        -23.,
+        1.,
+        if id == 1 { 3. } else { 1.12 },
+        64.,
+        PERIMETER,
+    );
+    add(0., 8., 38., 3., 1., PERIMETER);
+    add(0., -54., 38., 3., 1., PERIMETER);
     type Structure = (f32, f32, f32, f32, f32, u8);
     let layouts: [&[Structure]; 5] = [
         &[
@@ -202,7 +225,19 @@ pub fn site(id: usize) -> Site {
         (-15., -16.),
         (2., -27.),
     ];
+    let structure_count = blocks.len();
+    let props = crate::obstacles::placements(id);
+    blocks.extend(props.iter().map(crate::obstacles::Prop::collider));
+    blocks.extend(crate::scenery::lamp_colliders(id));
+    if id == 2 {
+        blocks.push(Block::obstacle(
+            vec3(-18.35, 0., -23.),
+            vec3(0.28, 1.64, 58.),
+        ));
+    }
     Site {
+        structure_count,
+        props,
         blocks,
         console: vec3([-5., 5., -2., 4., -3.][id], 0., -49.),
         exit: vec3(13., 0., 3.),

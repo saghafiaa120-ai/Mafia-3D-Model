@@ -16,7 +16,7 @@ pub fn travel(blocks: &[Block], p: &mut Vec3, d: Vec3) {
         let mut step = d[axis];
         for b in blocks {
             let top = b.p.y + b.size.y * 0.5;
-            if p.y >= top - 0.002 {
+            if b.kind != crate::campaign::PERIMETER && p.y >= top - 0.002 {
                 continue;
             }
             let edge = ((p[other] - b.p[other]).abs() - b.size[other] * 0.5).max(0.);
@@ -41,7 +41,7 @@ pub fn travel(blocks: &[Block], p: &mut Vec3, d: Vec3) {
 pub fn support(blocks: &[Block], p: Vec3, r: f32) -> f32 {
     blocks
         .iter()
-        .filter(|b| overlaps(b, p, r - 0.001))
+        .filter(|b| overlaps(b, p, r))
         .map(|b| b.p.y + b.size.y * 0.5)
         .filter(|&y| y <= p.y + 0.003)
         .fold(0., f32::max)

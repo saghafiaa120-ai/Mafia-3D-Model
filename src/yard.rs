@@ -154,7 +154,7 @@ pub fn bake_paving(site: &Site, id: usize, theme: &Theme, lights: &[PointLight])
             }
             // Contact occlusion and cast shadows from world blocks.
             let mut light = 1f32;
-            for block in &site.blocks {
+            for block in site.structures() {
                 let dx = wx - block.p.x;
                 let dz = wz - block.p.z;
                 let half = block.size * 0.5;

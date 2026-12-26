@@ -614,3 +614,37 @@ fn fps_meter_exceeds_sixty_and_resolution_recovers_after_slow_frames() {
     }
     assert_eq!(stats.scale(), 1.);
 }
+
+#[test]
+fn solid_props_stop_capsules_even_in_long_steps() {
+    for mission in 0..profile::MISSIONS {
+        let map = campaign::site(mission);
+        for b in &map.blocks[map.structures().len()..] {
+            for axis in [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z] {
+                let center = b.p * vec3(1., 0., 1.);
+                let mut p = center - axis * 40.;
+                motion::travel(std::slice::from_ref(b), &mut p, axis * 80.);
+                let edge = b.size.dot(axis).abs() * 0.5 + motion::RADIUS;
+                assert!(((center - p).dot(axis) - edge).abs() < 0.0001);
+            }
+        }
+        for stage in [0, 1] {
+            let g = Game::new(mission, stage);
+            assert!(
+                map.blocks.iter().all(|b| !b.hit(g.p, motion::RADIUS)),
+                "spawn {mission} {stage}"
+            );
+        }
+    }
+}
+
+#[test]
+fn jumping_off_a_crate_cannot_leave_the_quay() {
+    let map = campaign::site(0);
+    let mut p = vec3(17., 1.7, -10.);
+    motion::travel(&map.blocks, &mut p, Vec3::X * 4.);
+    assert!(p.x <= 18.5 - motion::RADIUS + 0.001);
+    let mut q = vec3(-16., 0., -2.);
+    motion::travel(&map.blocks, &mut q, Vec3::NEG_X * 2.);
+    assert!(q.x > -17.2, "barrel missing");
+}

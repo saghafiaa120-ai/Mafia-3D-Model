@@ -37,6 +37,8 @@ struct Lamp {
     lit: bool,
 }
 
+pub const CONSOLE_LIGHTS: [f32; 2] = [-8.5, -0.75];
+
 fn lamps(id: usize) -> Vec<Lamp> {
     let t = atmosphere::theme(id);
     let lit = id != 1;
@@ -56,7 +58,7 @@ fn lamps(id: usize) -> Vec<Lamp> {
         });
     }
     // Two low bollard lights flanking the objective console.
-    for x in [-8.5f32, -1.5] {
+    for x in CONSOLE_LIGHTS {
         v.push(Lamp {
             p: vec3(x, 0., -49.0),
             dir: if x < -5. { 0.4 } else { -0.4 },
@@ -77,6 +79,12 @@ fn block_color(id: usize, i: usize) -> u32 {
         3 => [0x4a6a78, 0x8a5a48, 0x5c7a86, 0x7a6a4c][i % 4],
         _ => [0x8a6a5a, 0x6f5a6a, 0x9a7a62, 0x5c6478][i % 4],
     }
+}
+
+pub fn lamp_colliders(id: usize) -> impl Iterator<Item = Block> {
+    lamps(id)
+        .into_iter()
+        .map(|l| Block::obstacle(l.p, vec3(0.28, l.h, 0.28)))
 }
 
 pub fn build(id: usize, map: &Site) -> Environment {
@@ -187,7 +195,7 @@ pub fn build(id: usize, map: &Site) -> Environment {
     }
 
     // ---- Perimeter & structures (collision blocks) -------------------------
-    for (i, v) in map.blocks.iter().enumerate() {
+    for (i, v) in map.structures().iter().enumerate() {
         let p = v.p;
         let s = v.size;
         match v.kind {
@@ -257,59 +265,8 @@ pub fn build(id: usize, map: &Site) -> Environment {
                     false,
                 );
             }
-            // Fish crates, nets and pallets along the quay.
-            props::crate_small(
-                &mut base,
-                &mut trim,
-                vec3(18.1, 0., -10.2),
-                0.72,
-                0.2,
-                0x8a7450,
-            );
-            props::crate_small(
-                &mut base,
-                &mut trim,
-                vec3(18.15, 0., -11.1),
-                0.62,
-                -0.15,
-                0x7d6a48,
-            );
-            props::crate_small(
-                &mut base,
-                &mut trim,
-                vec3(18.1, 0.72, -10.5),
-                0.55,
-                0.5,
-                0x947c55,
-            );
-            props::pallet(&mut base, vec3(17.6, 0., -24.5), 0.2);
-            props::pallet(&mut base, vec3(17.7, 0.16, -24.55), 0.15);
-            props::barrel(&mut base, &mut trim, vec3(18.0, 0., -36.5), 0x7d4a3a);
-            props::barrel(&mut base, &mut trim, vec3(17.4, 0., -37.2), 0x445f6a);
-            props::barrel(&mut base, &mut trim, vec3(18.0, 0., -4.0), 0x4e6a58);
         }
         1 => {
-            // Desert flora, rocks and sandbags around the yard edges.
-            for (x, z, h) in [
-                (-17.6f32, -4.6f32, 2.4f32),
-                (17.4, -14.5, 2.9),
-                (-17.5, -25.4, 2.1),
-                (17.5, -41.0, 2.6),
-                (-9.5, 7.0, 1.9),
-                (9.5, 7.0, 2.2),
-            ] {
-                props::cactus(&mut base, vec3(x, 0., z), h, 0x5c7a58);
-            }
-            for (x, z, s, c) in [
-                (-16.9f32, -12.0f32, 0.6f32, 0x9b8568u32),
-                (17.0, -6.0, 0.45, 0x8f7b60),
-                (-17.1, -35.0, 0.5, 0xa08a6c),
-                (17.1, -29.0, 0.55, 0x978266),
-                (-6.0, 7.1, 0.5, 0x9b8568),
-                (3.0, 7.2, 0.42, 0x8f7b60),
-            ] {
-                props::rock(&mut base, vec3(x, 0., z), s, c, x as i32);
-            }
             for (x, z, s) in [
                 (-17.2f32, -19.0f32, 0.55f32),
                 (17.2, -33.0, 0.6),
@@ -346,28 +303,6 @@ pub fn build(id: usize, map: &Site) -> Environment {
                     );
                 }
             }
-            // Sandbags near the relay console.
-            for j in 0..7 {
-                let x = -9.6 + j as f32 * 1.15;
-                props::crate_small(
-                    &mut base,
-                    &mut trim,
-                    vec3(x, 0., -51.6),
-                    0.52,
-                    0.1,
-                    0xb19a74,
-                );
-                if j % 2 == 0 {
-                    props::crate_small(
-                        &mut base,
-                        &mut trim,
-                        vec3(x + 0.2, 0.52, -51.65),
-                        0.46,
-                        -0.1,
-                        0xa48e6a,
-                    );
-                }
-            }
         }
         2 => {
             // Industrial clutter on the floodgate apron.
@@ -385,19 +320,8 @@ pub fn build(id: usize, map: &Site) -> Environment {
                 0.14,
                 0x6c7a80,
             );
-            for (x, z, c) in [
-                (17.9f32, -9.0f32, 0x3f5d70u32),
-                (18.0, -9.8, 0x3f5d70),
-                (18.0, -26.0, 0x7a4f42),
-                (-17.9, -21.0, 0x4a5c66),
-                (18.0, -43.0, 0x3f5d70),
-            ] {
-                props::barrel(&mut base, &mut trim, vec3(x, 0., z), c);
-            }
-            props::dumpster(&mut base, &mut trim, vec3(17.1, 0., -50.6), 1.57, 0x3e5a5f);
-            props::dumpster(&mut base, &mut trim, vec3(-17.1, 0., -8.5), 1.57, 0x55493f);
             // Emergency beacons on low bollards near the objective.
-            for x in [-8.5f32, -1.5] {
+            for x in CONSOLE_LIGHTS {
                 glow.ellipsoid(vec3(x, 3.44, -49.0), Vec3::splat(0.11), 8, 4, t.accent);
             }
         }
@@ -416,37 +340,8 @@ pub fn build(id: usize, map: &Site) -> Environment {
                     false,
                 );
             }
-            for (x, z, c) in [
-                (17.9f32, -15.0f32, 0x3f5d70u32),
-                (18.0, -15.9, 0x3f5d70),
-                (-17.9, -11.0, 0x4a6c7a),
-                (-17.8, -33.0, 0x3f5d70),
-            ] {
-                props::barrel(&mut base, &mut trim, vec3(x, 0., z), c);
-            }
-            props::dumpster(&mut base, &mut trim, vec3(-17.0, 0., -50.4), 1.57, 0x48606a);
-            props::pallet(&mut base, vec3(-17.6, 0., -22.4), 0.1);
-            props::crate_small(
-                &mut base,
-                &mut trim,
-                vec3(-17.7, 0., -23.0),
-                0.7,
-                0.2,
-                0x8a7450,
-            );
         }
         _ => {
-            // Relay hill: rock outcrops, scrub and antenna crates.
-            for (x, z, sz, c) in [
-                (-17.0f32, -6.0f32, 0.7f32, 0x7a6258u32),
-                (17.0, -22.0, 0.85, 0x6f5a56),
-                (-17.0, -30.0, 0.6, 0x86695e),
-                (16.8, -44.0, 0.75, 0x745e5a),
-                (-4.0, 7.0, 0.65, 0x7a6258),
-                (6.0, 7.0, 0.55, 0x6f5a56),
-            ] {
-                props::rock(&mut base, vec3(x, 0., z), sz, c, x as i32);
-            }
             for (x, z, sz) in [
                 (-17.2f32, -15.0f32, 0.5f32),
                 (17.2, -34.0, 0.55),
@@ -470,84 +365,12 @@ pub fn build(id: usize, map: &Site) -> Environment {
                     j,
                 );
             }
-            props::crate_small(
-                &mut base,
-                &mut trim,
-                vec3(-17.6, 0., -44.0),
-                0.72,
-                0.1,
-                0x8a7450,
-            );
-            props::pallet(&mut base, vec3(17.6, 0., -6.2), 0.2);
         }
     }
 
-    // ---- Shared yard clutter along the walls -------------------------------
-    props::barrel(&mut base, &mut trim, vec3(-17.8, 0., -2.0), 0x6b4b3c);
-    props::crate_small(
-        &mut base,
-        &mut trim,
-        vec3(-17.9, 0., -16.2),
-        0.78,
-        0.15,
-        0x8a7450,
-    );
-    props::pallet(&mut base, vec3(-17.8, 0., -29.2), 0.05);
-    props::ac_unit(
-        &mut base,
-        &mut trim,
-        vec3(-17.75, 0., -44.6),
-        1.57,
-        0x77858a,
-    );
-    props::barrel(&mut base, &mut trim, vec3(17.9, 0., -7.4), 0x4e6a58);
-    props::crate_small(
-        &mut base,
-        &mut trim,
-        vec3(17.95, 0., -20.2),
-        0.7,
-        0.3,
-        0x7d6a48,
-    );
-    props::pallet(&mut base, vec3(17.85, 0., -32.8), -0.1);
-    props::crate_small(
-        &mut base,
-        &mut trim,
-        vec3(-15.4, 0., -52.5),
-        0.8,
-        0.1,
-        0x8a7450,
-    );
-    props::barrel(&mut base, &mut trim, vec3(-14.5, 0., -52.6), 0x6b4b3c);
-    props::dumpster(&mut base, &mut trim, vec3(11.4, 0., -52.4), 0., 0x40575b);
-    props::ac_unit(&mut base, &mut trim, vec3(7.6, 0., -52.75), 0., 0x77858a);
-    props::traffic_cone(&mut base, &mut trim, vec3(-3.2, 0., 6.4));
-    props::traffic_cone(&mut base, &mut trim, vec3(-2.2, 0., 6.6));
-    props::traffic_cone(&mut base, &mut trim, vec3(4.0, 0., -46.5));
-    props::traffic_cone(&mut base, &mut trim, vec3(-12.0, 0., -46.8));
-    props::crate_small(&mut base, &mut trim, vec3(8.2, 0., 6.7), 0.7, 0.2, 0x8a7450);
-    props::pallet(&mut base, vec3(10.6, 0., 6.6), 0.1);
-    props::sign_board(
-        &mut base,
-        &mut trim,
-        &mut glow,
-        vec3(5.2, 0., 4.6),
-        0.25,
-        0x2c4a52,
-        t.accent,
-        true,
-    );
-    props::sign_board(
-        &mut base,
-        &mut trim,
-        &mut glow,
-        vec3(-16.6, 0., -34.5),
-        1.45,
-        0x2c4a52,
-        t.accent,
-        true,
-    );
-
+    for prop in &map.props {
+        prop.draw(&mut base, &mut trim, &mut glow, t.accent);
+    }
     // ---- Skyline and distant industry --------------------------------------
     skyline(&mut base, &mut trim, &mut glow, &t, id);
     crate::landmarks::structures(id, &mut base, &mut trim, &mut glow, &mut halo, &t);

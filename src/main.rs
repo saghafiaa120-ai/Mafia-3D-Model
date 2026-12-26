@@ -8,6 +8,7 @@ mod guard_shader;
 mod interface;
 mod landmarks;
 mod motion;
+mod obstacles;
 mod post;
 mod profile;
 mod props;
