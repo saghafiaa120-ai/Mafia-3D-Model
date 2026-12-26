@@ -683,10 +683,51 @@ fn compact_face(mesh: &Mesh, face_start: usize, first_index: usize) -> Mesh {
     }
 }
 
+// At a distance of 23 m a 3 cm cell projects to less than one pixel
+// at 720p. Never weld different bones or cross the face/cloth UV boundary.
+fn far_guard(mesh: &Mesh) -> Mesh {
+    let mut cells = std::collections::HashMap::new();
+    let mut vertices = Vec::new();
+    let remap: Vec<u16> = mesh
+        .vertices
+        .iter()
+        .map(|v| {
+            let cell = (v.position * 32.).round().as_ivec3();
+            let material = if v.uv.x < 0.5 {
+                0
+            } else if v.uv.x > 0.99 {
+                1
+            } else {
+                2
+            };
+            *cells
+                .entry((cell, v.normal.w as u8, material))
+                .or_insert_with(|| {
+                    let i = vertices.len() as u16;
+                    vertices.push(*v);
+                    i
+                })
+        })
+        .collect();
+    let mut indices = Vec::new();
+    for tri in mesh.indices.as_chunks::<3>().0 {
+        let [a, b, c] = tri.map(|i| remap[i as usize]);
+        if a != b && b != c && a != c {
+            indices.extend_from_slice(&[a, b, c]);
+        }
+    }
+    Mesh {
+        vertices,
+        indices,
+        texture: mesh.texture.clone(),
+    }
+}
+
 struct GuardCache {
     model: Model,
     mesh: Mesh,
     distant: Mesh,
+    far: Mesh,
     shader: Option<Material>,
     fallback: Skin,
     uv: Vec<Vec2>,
@@ -753,6 +794,7 @@ impl GuardCache {
             model,
             uv,
             mesh,
+            far: far_guard(&distant),
             distant,
             fallback,
             shader: crate::guard_shader::material(),
@@ -1052,7 +1094,7 @@ pub fn hit_pose(e: &Guard, time: f32, eye: Vec3, dir: Vec3) -> Option<(f32, f32)
         .min_by(|a, b| a.0.total_cmp(&b.0))
 }
 /// Draw one articulated guard.
-pub fn guard(e: &Guard, time: f32, view: Vec3, lighting: &Lighting) {
+pub fn guard(e: &Guard, time: f32, view: Vec3, lighting: &Lighting, projection_scale: f32) {
     let pose = guard_pose(e, time);
     draw_shadow(
         pose.shadow_center,
@@ -1069,7 +1111,10 @@ pub fn guard(e: &Guard, time: f32, view: Vec3, lighting: &Lighting) {
             0.
         };
         if let Some(mat) = &cache.shader {
-            let mesh = if view.distance_squared(e.p) > 16. * 16. {
+            let distance2 = view.distance_squared(e.p) * projection_scale * projection_scale;
+            let mesh = if distance2 > 23. * 23. {
+                &cache.far
+            } else if distance2 > 16. * 16. {
                 &cache.distant
             } else {
                 &cache.mesh

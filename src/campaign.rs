@@ -135,6 +135,23 @@ pub fn obstruction(blocks: &[Block], from: Vec3, to: Vec3) -> Option<Vec3> {
     (distance < length - 0.002).then(|| from + dir * distance)
 }
 
+// Only skip a draw when one solid structure blocks the entire bounding
+// box. Rays from a common eye through a convex block form a convex shadow.
+pub fn hidden_guard(structures: &[Block], eye: Vec3, feet: Vec3) -> bool {
+    let center = feet + Vec3::Y * 1.1;
+    let extent = vec3(1.65, 1.1, 1.65);
+    structures.iter().any(|b| {
+        if b.kind == PERIMETER || b.ray(eye, center - eye) >= 0.999 {
+            return false;
+        }
+        (0..8).all(|i| {
+            let sign = |bit| if (i & bit) == 0 { -1. } else { 1. };
+            let corner = center + extent * vec3(sign(1), sign(2), sign(4));
+            b.ray(eye, corner - eye) < 0.999
+        })
+    })
+}
+
 pub const PERIMETER: u8 = 5;
 
 pub struct Site {

@@ -36,6 +36,7 @@ precision mediump float;
 uniform sampler2D Texture;
 uniform float time;
 uniform float dust;
+uniform float antialias;
 uniform float vignette;
 uniform float sat;
 uniform float lift;
@@ -53,18 +54,22 @@ void main() {
     float r2 = dot(c, c);
     vec2 px = 1.0 / res;
     vec3 col = texture2D(Texture, uv).rgb;
-    vec3 nw = texture2D(Texture, uv - px * 0.5).rgb;
-    vec3 ne = texture2D(Texture, uv + vec2(px.x, -px.y) * 0.5).rgb;
-    vec3 sw = texture2D(Texture, uv + vec2(-px.x, px.y) * 0.5).rgb;
-    vec3 se = texture2D(Texture, uv + px * 0.5).rgb;
-    vec3 weights = vec3(0.299, 0.587, 0.114);
-    float a = dot(nw,weights), b = dot(ne,weights), d = dot(sw,weights), e = dot(se,weights);
-    float lo = min(min(a,b), min(d,e)), hi = max(max(a,b), max(d,e));
-    if (hi - lo > max(0.04, hi * 0.11)) {
-        vec2 edge = vec2(-((a+b)-(d+e)), (a+d)-(b+e));
-        edge = clamp(edge / (min(abs(edge.x),abs(edge.y)) + 0.045), -3.0, 3.0) * px;
-        vec3 along = 0.5 * (texture2D(Texture,uv+edge*0.25).rgb + texture2D(Texture,uv-edge*0.25).rgb);
-        col = mix(col, along, 0.65);
+    // Bilinear reconstruction already filters a downscaled frame. Avoid
+    // four to six additional full-window reads when the GPU is behind.
+    if (antialias > 0.5) {
+        vec3 nw = texture2D(Texture, uv - px * 0.5).rgb;
+        vec3 ne = texture2D(Texture, uv + vec2(px.x, -px.y) * 0.5).rgb;
+        vec3 sw = texture2D(Texture, uv + vec2(-px.x, px.y) * 0.5).rgb;
+        vec3 se = texture2D(Texture, uv + px * 0.5).rgb;
+        vec3 weights = vec3(0.299, 0.587, 0.114);
+        float a = dot(nw,weights), b = dot(ne,weights), d = dot(sw,weights), e = dot(se,weights);
+        float lo = min(min(a,b), min(d,e)), hi = max(max(a,b), max(d,e));
+        if (hi - lo > max(0.04, hi * 0.11)) {
+            vec2 edge = vec2(-((a+b)-(d+e)), (a+d)-(b+e));
+            edge = clamp(edge / (min(abs(edge.x),abs(edge.y)) + 0.045), -3.0, 3.0) * px;
+            vec3 along = 0.5 * (texture2D(Texture,uv+edge*0.25).rgb + texture2D(Texture,uv-edge*0.25).rgb);
+            col = mix(col, along, 0.65);
+        }
     }
     // Colour grade.
     col = col * gain + vec3(lift, lift, lift);
@@ -119,6 +124,7 @@ impl Post {
                 uniforms: vec![
                     UniformDesc::new("time", UniformType::Float1),
                     UniformDesc::new("dust", UniformType::Float1),
+                    UniformDesc::new("antialias", UniformType::Float1),
                     UniformDesc::new("vignette", UniformType::Float1),
                     UniformDesc::new("sat", UniformType::Float1),
                     UniformDesc::new("lift", UniformType::Float1),
@@ -166,7 +172,9 @@ impl Post {
         if post_fx {
             if let Some(m) = &self.mat {
                 m.set_uniform("time", p.time);
-                m.set_uniform("dust", p.dust);
+                let native = self.w as f32 >= sw - 1.;
+                m.set_uniform("antialias", if native { 1.0f32 } else { 0.0 });
+                m.set_uniform("dust", if native { p.dust } else { 0. });
                 m.set_uniform("vignette", p.vignette);
                 m.set_uniform("sat", p.sat);
                 m.set_uniform("lift", p.lift);

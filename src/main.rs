@@ -81,7 +81,7 @@ impl FrameStats {
         }
         // Leave a margin for camera turns and busy encounters. One long frame
         // (e.g. loading a site) cannot force a resolution change.
-        if dt > 0.026 {
+        if dt > 0.023 {
             self.slow += if dt > 0.033 { 3 } else { 2 };
             self.fast = 0;
         } else if dt < 0.018 {
@@ -91,7 +91,7 @@ impl FrameStats {
             self.fast = 0;
             self.slow = self.slow.saturating_sub(1);
         }
-        if self.slow >= 9 {
+        if self.slow >= 8 {
             self.reduction = (self.reduction + 1).min(3);
             self.slow = 0;
         }
@@ -369,9 +369,12 @@ fn render(
         if detail {
             scene.halo.draw(&view);
         }
+        let projection_scale = (fov * 0.5).tan() * 720. / (0.7 * rh);
         for e in &g.guards {
-            if view.intersects(e.p + Vec3::Y * 0.9, vec3(1.65, 1.3, 1.65)) {
-                actors::guard(e, g.timer, cam_pos, &scene.lighting);
+            if view.intersects(e.p + Vec3::Y * 0.9, vec3(1.65, 1.3, 1.65))
+                && !campaign::hidden_guard(g.site.structures(), cam_pos, e.p)
+            {
+                actors::guard(e, g.timer, cam_pos, &scene.lighting, projection_scale);
             }
         }
         if let Some((a, b, _)) = g.trace {

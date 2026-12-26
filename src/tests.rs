@@ -830,3 +830,15 @@ fn meridian_magnifies_four_times_and_cycles_once_per_press() {
     tick(&mut g, &c);
     assert_eq!((g.scope(), g.bolt), (0., 0.));
 }
+
+#[test]
+fn culling_requires_a_single_structure_to_hide_the_entire_guard() {
+    let eye = vec3(0., 1.5, 0.);
+    let feet = vec3(0., 0., -14.);
+    let wall = campaign::Block::obstacle(vec3(0., 0., -7.), vec3(5., 3., 1.));
+    let blocks = [wall];
+    assert!(campaign::hidden_guard(&blocks, eye, feet));
+    assert!(!campaign::hidden_guard(&blocks, eye, feet + Vec3::X * 5.));
+    assert!(!campaign::hidden_guard(&blocks, eye, Vec3::NEG_Z * 3.));
+    assert!(!campaign::hidden_guard(&blocks, eye + Vec3::Y * 4., feet));
+}
