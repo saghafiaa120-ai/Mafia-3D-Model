@@ -83,4 +83,4 @@ To regenerate the baked skies and pavement after a lighting or terrain change, r
 
 ## Credits
 
-The protagonist uses the supplied Midnight model. Guard heads and skin textures use MakeHuman community assets. Asset sources and license terms are in `assets/CREDITS.txt` and the portable package’s `Notices.txt`. [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html)
+The protagonist uses the supplied Midnight model. Guard heads and skin textures use MakeHuman community assets. Weapon finishes use [Metal 011](https://ambientcg.com/view?id=Metal011) and [Metal 028](https://ambientcg.com/view?id=Metal028) from ambientCG (CC0). Asset sources and license terms are in `assets/CREDITS.txt` and the portable package’s `Notices.txt`. [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html)

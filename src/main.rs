@@ -17,6 +17,7 @@ mod sim;
 mod sound;
 #[cfg(test)]
 mod tests;
+mod weapon_shader;
 mod yard;
 use bevy_app::{App, Update};
 use campaign::OPS;
@@ -859,6 +860,16 @@ async fn main() {
             }
             if frame == 305 {
                 get_screen_data().export_png(dir.join("sprint.png").to_str().unwrap());
+                g.sprint_f = 0.;
+                g.vel = Vec3::ZERO;
+                g.gun = 1;
+            }
+            if frame == 309 {
+                get_screen_data().export_png(dir.join("finch.png").to_str().unwrap());
+                g.gun = 2;
+            }
+            if frame == 313 {
+                get_screen_data().export_png(dir.join("meridian.png").to_str().unwrap());
                 *g = Game::new_with(3, 0, 1);
                 g.mode = Mode::Live;
                 g.p = vec3(2., 0., -13.);

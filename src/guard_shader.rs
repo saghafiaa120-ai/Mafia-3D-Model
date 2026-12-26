@@ -1,4 +1,4 @@
-use crate::geometry::{Lighting, Model};
+use crate::geometry::Lighting;
 use macroquad::miniquad::{Comparison, PipelineParams, UniformDesc, UniformType};
 use macroquad::prelude::*;
 
@@ -66,20 +66,6 @@ pub fn material() -> Option<Material> {
         },
     )
     .ok()
-}
-pub fn mesh(model: &Model, uv: &[Vec2], texture: Texture2D) -> Mesh {
-    let vertices = (0..model.pos.len())
-        .map(|i| {
-            let mut v = Vertex::new2(model.pos[i], uv[i], model.col[i]);
-            v.normal = model.nrm[i].extend(model.bone[i] as f32);
-            v
-        })
-        .collect();
-    Mesh {
-        vertices,
-        indices: model.idx.clone(),
-        texture: Some(texture),
-    }
 }
 pub fn draw(
     mat: &Material,

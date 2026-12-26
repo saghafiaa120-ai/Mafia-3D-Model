@@ -524,6 +524,21 @@ pub struct Model {
 }
 
 impl Model {
+    pub fn skinned_mesh(&self, uv: &[Vec2], texture: Texture2D) -> Mesh {
+        let vertices = (0..self.pos.len())
+            .map(|i| {
+                let mut v = Vertex::new2(self.pos[i], uv[i], self.col[i]);
+                v.normal = self.nrm[i].extend(self.bone[i] as f32);
+                v
+            })
+            .collect();
+        Mesh {
+            vertices,
+            indices: self.idx.clone(),
+            texture: Some(texture),
+        }
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -692,7 +707,9 @@ impl Skin {
             let p = m.transform_point3(model.pos[i]);
             let n = m.transform_vector3(model.nrm[i]).normalize_or_zero();
             let c = lighting.shade_view(model.col[i], p, n, view, self.spec);
-            self.mesh.vertices[i] = Vertex::new2(p, Vec2::ZERO, c);
+            let vertex = &mut self.mesh.vertices[i];
+            vertex.position = p;
+            vertex.color = c.into();
         }
     }
     pub fn draw(&self) {

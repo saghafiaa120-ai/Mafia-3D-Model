@@ -745,7 +745,7 @@ impl GuardCache {
             include_bytes!("../assets/watch-atlas.png"),
             Some(ImageFormat::Png),
         );
-        let mesh = crate::guard_shader::mesh(&model, &uv, atlas.clone());
+        let mesh = model.skinned_mesh(&uv, atlas.clone());
         let distant = compact_face(&mesh, base as usize, model.idx.len() - indices);
         let mut fallback = Skin::new(&model);
         fallback.mesh.texture = Some(atlas);
@@ -1802,21 +1802,36 @@ fn vm_model(id: usize) -> Model {
     m
 }
 
+// Each half of the atlas is a baked surface. Project in bind space so
+// grain stays attached to moving parts during recoil and magazine swaps.
+fn weapon_uv(m: &Model, i: usize) -> Vec2 {
+    if !matches!(m.bone[i], V_WEAPON | V_MAG | V_BOLT) || m.col[i].g > 0.84 {
+        return vec2(0.003, 0.006);
+    }
+    let p = m.pos[i];
+    let layer = if m.col[i].g >= 0.26 { 1. } else { 0. };
+    let u = (0.45 - p.z * 0.61 + p.x * 1.65).clamp(0.025, 0.985);
+    let v = (0.48 + p.y * 1.9 - p.x * 1.5).clamp(0.025, 0.985);
+    vec2((layer + u) * 0.5, v)
+}
+
 struct VmCache {
     models: [Model; 4],
     skins: [Skin; 4],
+    shader: Option<Material>,
 }
 thread_local! {
     static VM: std::cell::RefCell<VmCache> = {
-            let models = [vm_model(0), vm_model(1), vm_model(2), vm_model(3)];
-            let skins = [
-                Skin::new(&models[0]),
-                Skin::new(&models[1]),
-                Skin::new(&models[2]),
-                Skin::new(&models[3]),
-            ];
-std::cell::RefCell::new(VmCache { models, skins })
-};
+        let atlas=Texture2D::from_file_with_format(include_bytes!("../assets/armory.png"),Some(ImageFormat::Png));
+        atlas.set_filter(FilterMode::Linear);
+        let models = std::array::from_fn(vm_model);
+        let skins=std::array::from_fn(|id|{
+            let model=&models[id];
+            let uv:Vec<_>=(0..model.pos.len()).map(|i|weapon_uv(model,i)).collect();
+            Skin{mesh:model.skinned_mesh(&uv,atlas.clone()),spec:0.34}
+        });
+        std::cell::RefCell::new(VmCache { models, skins, shader:crate::weapon_shader::material(VBONES) })
+    };
 }
 
 /// First-person weapon, hands and arms with procedural animation.
@@ -2078,9 +2093,13 @@ pub fn viewmodel(
         let mut cache = cell.borrow_mut();
         let cache = &mut *cache;
         let skin = &mut cache.skins[g.gun];
-        skin.spec = 0.34;
+        let key = (-cam_dir * 0.7 + cam_up * 0.55 - right * 0.35).normalize();
+        if let Some(mat) = &cache.shader {
+            crate::weapon_shader::draw(mat, &skin.mesh, &bones, cam_pos, key);
+            return;
+        }
         let mut vl = lighting.clone();
-        vl.key_dir = (-cam_dir * 0.7 + cam_up * 0.55 - right * 0.35).normalize();
+        vl.key_dir = key;
         vl.key_color = Color::new(0.86, 0.82, 0.76, 1.);
         vl.sky = Color::new(0.32, 0.35, 0.4, 1.);
         vl.ground = Color::new(0.16, 0.18, 0.2, 1.);
