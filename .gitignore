@@ -1,2 +1,5 @@
 /target/
 /dist/
+/shots/
+/test-out.txt
+/test-run.txt

@@ -21,7 +21,9 @@ def main():
     output = ROOT / "dist" / "NightFrequency"
     output.mkdir(parents=True, exist_ok=True)
     shutil.copy2(Path(meta["target_directory"]) / "release/night-frequency.exe", output / "NightFrequency.exe")
-    shutil.copyfile(ROOT / "README.md", output / "Guide.md")
+    guide = (ROOT / "README.md").read_text(encoding="utf-8").replace("assets/logo.png", "logo.png")
+    (output / "Guide.md").write_text(guide, encoding="utf-8")
+    shutil.copyfile(ROOT / "assets/logo.png", output / "logo.png")
     parts = [(ROOT / "assets/CREDITS.txt").read_text(encoding="utf-8")]
     for package in sorted(meta["packages"], key=lambda p: p["name"]):
         if not package["source"]:
@@ -34,7 +36,7 @@ def main():
     (output / "Notices.txt").write_text("\n\n".join(parts), encoding="utf-8")
     bundle = output.parent / "NightFrequency-Windows-x64.zip"
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
-        for name in ("NightFrequency.exe", "Guide.md", "Notices.txt"):
+        for name in ("NightFrequency.exe", "Guide.md", "logo.png", "Notices.txt"):
             archive.write(output / name, name)
     print(bundle, bundle.stat().st_size, "bytes")
 
