@@ -677,3 +677,32 @@ fn patrols_cover_ground_without_entering_props() {
         );
     }
 }
+
+#[test]
+fn frustum_keeps_partial_meshes_and_rejects_hidden_sections() {
+    let view = Frustum::from_matrix(Mat4::perspective_rh_gl(1.2, 16. / 9., 0.035, 152.));
+    let ext = Vec3::splat(1.);
+    assert!(view.intersects(vec3(0., 0., -4.), ext));
+    assert!(view.intersects(vec3(5., 0., -4.), ext));
+    assert!(!view.intersects(vec3(7.5, 0., -4.), ext));
+    assert!(!view.intersects(vec3(0., 0., 5.), ext));
+    assert!(!view.intersects(vec3(0., 0., -160.), ext));
+}
+
+#[test]
+fn adaptive_scale_ignores_isolated_stalls_and_handles_repeated_drops() {
+    let mut stats = FrameStats::default();
+    stats.sample(0.1, true);
+    for _ in 0..10 {
+        stats.sample(0.016, true);
+    }
+    assert_eq!(stats.scale(), 1.);
+    for _ in 0..4 {
+        stats.sample(0.036, true);
+    }
+    assert_eq!(stats.scale(), 0.875);
+    for _ in 0..90 {
+        stats.sample(0.016, true);
+    }
+    assert_eq!(stats.scale(), 1.);
+}

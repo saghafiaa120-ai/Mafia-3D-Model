@@ -350,7 +350,8 @@ fn render(
         set_camera(&camera);
         clear_background(ink(op.sky));
         transformed(Mat4::from_translation(cam_pos), || draw_mesh(&scene.sky));
-        scene.base.draw();
+        let view = Frustum::from_matrix(macroquad::camera::Camera::matrix(&camera));
+        scene.base.draw(&view);
         if let Some(w) = &scene.water {
             w.draw();
         }
@@ -359,21 +360,15 @@ fn render(
             draw_mesh(sign);
         }
         if detail {
-            scene.trim.draw();
-            scene.glow.draw();
+            scene.trim.draw(&view);
+            scene.glow.draw(&view);
         }
         landmarks::animate(g.op, t, detail, &scene.theme);
         if detail {
-            scene.halo.draw();
+            scene.halo.draw(&view);
         }
         for e in &g.guards {
-            let d = e.p + Vec3::Y * 0.9 - cam_pos;
-            let depth = d.dot(cam_dir);
-            let half = depth.max(0.) * (fov * 0.5).tan();
-            if depth > -1.5
-                && d.dot(cam_dir.cross(cam_up)).abs() < half * rw / rh + 1.6
-                && d.dot(cam_up).abs() < half + 1.6
-            {
+            if view.intersects(e.p + Vec3::Y * 0.9, vec3(1.65, 1.3, 1.65)) {
                 actors::guard(e, g.timer, cam_pos, &scene.lighting);
             }
         }
@@ -490,6 +485,21 @@ fn focused() -> bool {
 fn focused() -> bool {
     true
 }
+fn write_timings(path: std::path::PathBuf, detail: bool, times: &mut [f32]) {
+    times.sort_by(f32::total_cmp);
+    let count = times.len();
+    let mean = times.iter().sum::<f32>() / count as f32;
+    let percentile = |pct: usize| times[(count - 1) * pct / 100];
+    let slow = times.iter().filter(|&&ms| ms > 1000. / 30.).count();
+    let (w, h) = macroquad::miniquad::window::screen_size();
+    let preset = if detail { "Full" } else { "Reduced" };
+    let report=format!(
+        "{w}x{h}, {preset} detail, {count} frames across five sites\nmean {:.1} FPS\nmedian {:.2} ms\np95 {:.2} ms\np99 {:.2} ms\nframes below 30 FPS {slow}\n",
+        1000./mean,percentile(50),percentile(95),percentile(99)
+    );
+    std::fs::write(path, report).unwrap();
+}
+
 #[macroquad::main(window)]
 async fn main() {
     if std::env::args_os()
@@ -853,12 +863,33 @@ async fn main() {
             }
             if frame == 453 {
                 get_screen_data().export_png(dir.join("site-5.png").to_str().unwrap());
-                times.sort_by(f32::total_cmp);
-                let mean = times.iter().sum::<f32>() / times.len() as f32;
-                let percentile = |pct: usize| times[(times.len() - 1) * pct / 100];
-                let slow = times.iter().filter(|&&ms| ms > 1000. / 30.).count();
-                std::fs::write(dir.join("frames.txt"),format!("{}x{}, {} detail, {} frames across five sites\nmean {:.1} FPS\nmedian {:.2} ms\np95 {:.2} ms\np99 {:.2} ms\nframes below 30 FPS {}\n",macroquad::miniquad::window::screen_size().0,macroquad::miniquad::window::screen_size().1,if p.detail{"full"}else{"reduced"},times.len(),1000./mean,percentile(50),percentile(95),percentile(99),slow)).unwrap();
-                break;
+                write_timings(dir.join("frames.txt"), p.detail, &mut times);
+                times.clear();
+            }
+            // Exercise the same movement, shooting and camera systems used by
+            // the player. Keep screenshot readbacks out of this second run.
+            if frame >= 453 {
+                let elapsed = frame - 453;
+                let local = elapsed % 200;
+                let site = elapsed / 200;
+                if site == MISSIONS {
+                    write_timings(dir.join("combat.txt"), p.detail, &mut times);
+                    break;
+                }
+                if local == 0 {
+                    *g = Game::new(site, 0);
+                    g.mode = Mode::Live;
+                    bench_ctrl = Controls::default();
+                }
+                if local >= 20 {
+                    assert_eq!(g.mode, Mode::Live);
+                    times.push(get_frame_time() * 1000.);
+                }
+                bench_ctrl.walk = vec2(0.45 * (local as f32 * 0.055).sin(), 1.);
+                bench_ctrl.look.x = 0.024 * (local as f32 * 0.038).cos();
+                bench_ctrl.sprint = local < 45;
+                bench_ctrl.aim = (74..116).contains(&local);
+                bench_ctrl.fire = local >= 45;
             }
         }
         let live = g.mode == Mode::Live && bench.is_none();

@@ -135,7 +135,9 @@ impl Lighting {
     }
 }
 
-const CHUNK_VERTS: usize = 12000;
+// Group nearby primitives for culling. Macroquad batches visible groups
+// together again when they use the same material.
+const CHUNK_VERTS: usize = 1024;
 const CHUNK_INDICES: usize = 36000;
 
 pub struct Batch {
@@ -437,6 +439,60 @@ impl Batch {
     pub fn draw(&self) {
         for m in &self.chunks {
             draw_mesh(m);
+        }
+    }
+}
+
+pub struct Frustum([Vec4; 6]);
+
+impl Frustum {
+    pub fn from_matrix(matrix: Mat4) -> Self {
+        let [x, y, z, w] = matrix.transpose().to_cols_array_2d().map(Vec4::from_array);
+        Self([w + x, w - x, w + y, w - y, w + z, w - z])
+    }
+
+    pub fn intersects(&self, center: Vec3, extent: Vec3) -> bool {
+        self.0.iter().all(|plane| {
+            let n = plane.truncate();
+            n.dot(center) + plane.w + n.abs().dot(extent) >= -0.001
+        })
+    }
+}
+
+struct Section {
+    mesh: Mesh,
+    center: Vec3,
+    extent: Vec3,
+}
+
+pub struct StaticLayer(Vec<Section>);
+
+impl StaticLayer {
+    pub fn new(batch: Batch) -> Self {
+        let sections = batch
+            .chunks
+            .into_iter()
+            .map(|mesh| {
+                let mut min = Vec3::splat(f32::INFINITY);
+                let mut max = -min;
+                for vertex in &mesh.vertices {
+                    min = min.min(vertex.position);
+                    max = max.max(vertex.position);
+                }
+                Section {
+                    mesh,
+                    center: (min + max) * 0.5,
+                    extent: (max - min) * 0.5,
+                }
+            })
+            .collect();
+        Self(sections)
+    }
+    pub fn draw(&self, view: &Frustum) {
+        for section in &self.0 {
+            if view.intersects(section.center, section.extent) {
+                draw_mesh(&section.mesh);
+            }
         }
     }
 }

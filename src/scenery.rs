@@ -7,10 +7,10 @@ use crate::{
 use macroquad::prelude::*;
 
 pub struct Environment {
-    pub base: Batch,
-    pub trim: Batch,
-    pub glow: Batch,
-    pub halo: Batch,
+    pub base: StaticLayer,
+    pub trim: StaticLayer,
+    pub glow: StaticLayer,
+    pub halo: StaticLayer,
     pub signs: Vec<Mesh>,
     pub paving: Mesh,
     pub sky: Mesh,
@@ -405,10 +405,10 @@ pub fn build(id: usize, map: &Site) -> Environment {
         with_alpha(ink(0x83ffbd), 0.7),
     ));
     Environment {
-        base,
-        trim,
-        glow,
-        halo,
+        base: StaticLayer::new(base),
+        trim: StaticLayer::new(trim),
+        glow: StaticLayer::new(glow),
+        halo: StaticLayer::new(halo),
         signs: yard::signage(map, id),
         paving,
         sky: atmosphere::sky(id),
