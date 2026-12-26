@@ -77,17 +77,19 @@ impl FrameStats {
             self.fast = 0;
             return;
         }
-        if dt > 0.030 {
-            self.slow += 1;
+        // Leave a margin for camera turns and busy encounters. One long frame
+        // (e.g. loading a site) cannot force a resolution change.
+        if dt > 0.026 {
+            self.slow += if dt > 0.033 { 3 } else { 2 };
             self.fast = 0;
-        } else if dt < 0.020 {
+        } else if dt < 0.018 {
             self.fast += 1;
             self.slow = self.slow.saturating_sub(1);
         } else {
             self.fast = 0;
             self.slow = self.slow.saturating_sub(1);
         }
-        if self.slow >= 12 {
+        if self.slow >= 9 {
             self.reduction = (self.reduction + 1).min(3);
             self.slow = 0;
         }
@@ -403,7 +405,6 @@ fn render(
             actors::viewmodel(g, t, cam_pos, cam_dir, cam_up, &scene.lighting);
         }
         set_default_camera();
-        let flash = scene.theme.lightning * atmosphere::lightning(t);
         let hurt = (g.hurt / 0.34).clamp(0., 1.) * 0.85
             + if g.hp < 30. {
                 (1. - g.hp / 30.).clamp(0., 1.) * 0.35
@@ -412,8 +413,6 @@ fn render(
             };
         let params = PostParams {
             time: t,
-            flash,
-            rain: scene.theme.rain,
             dust: scene.theme.dust,
             vignette: scene.theme.grade[3],
             sat: scene.theme.grade[2],
@@ -451,8 +450,6 @@ fn render(
         set_default_camera();
         let params = PostParams {
             time: t,
-            flash: 0.,
-            rain: 0.,
             dust: 0.,
             vignette: 0.44,
             sat: 1.05,
@@ -584,7 +581,7 @@ async fn main() {
             scene_id = g.op;
             scene = scenery::build(g.op, &g.site);
         }
-        let adaptive = !p.detail && g.mode == Mode::Live;
+        let adaptive = g.mode == Mode::Live;
         pacing.sample(get_frame_time(), adaptive);
         let (w, h) = macroquad::miniquad::window::screen_size();
         let scale = if adaptive { pacing.scale() } else { 1. };

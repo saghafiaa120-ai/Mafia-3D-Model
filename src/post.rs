@@ -8,8 +8,6 @@ use macroquad::prelude::*;
 
 pub struct PostParams {
     pub time: f32,
-    pub flash: f32,
-    pub rain: f32,
     pub dust: f32,
     pub vignette: f32,
     pub sat: f32,
@@ -37,8 +35,6 @@ const FRAGMENT: &str = r#"#version 100
 precision mediump float;
 uniform sampler2D Texture;
 uniform float time;
-uniform float flash;
-uniform float rain;
 uniform float dust;
 uniform float vignette;
 uniform float sat;
@@ -75,29 +71,9 @@ void main() {
     float l = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(l, l, l), col, sat);
 
-    // Lightning flash wash.
-    col += vec3(0.5, 0.62, 0.85) * flash * (0.45 + 0.55 * (1.0 - r2));
 
     // Damage vignette.
     col = mix(col, vec3(0.58, 0.08, 0.05), hurt * smoothstep(0.06, 0.42, r2) * 0.8);
-
-    // Screen-space rain streaks.
-    if (rain > 0.001) {
-        vec2 p = uv;
-        p.x += p.y * 0.11;
-        float colId = floor(p.x * 120.0);
-        float speed = 1.15 + hash(vec2(colId, 3.0)) * 1.7;
-        float y = fract(p.y * 1.5 - time * speed + hash(vec2(colId, 7.0)));
-        float streak = smoothstep(0.0, 0.04, y) * smoothstep(0.32, 0.04, y);
-        float x = abs(fract(p.x * 150.0) - 0.5);
-        streak *= smoothstep(0.1, 0.0, x) * step(0.5, hash(vec2(colId, 11.0)));
-        col += vec3(0.52, 0.63, 0.78) * streak * rain * 0.3;
-        vec2 sc = uv * vec2(160.0, 110.0);
-        vec2 sf = fract(sc) - 0.5;
-        float spl = hash(floor(sc) + floor(time * 9.0));
-        float ring = smoothstep(0.16, 0.04, length(sf)) * step(0.997, spl);
-        col += vec3(0.5, 0.6, 0.74) * ring * rain * 0.22;
-    }
 
     // Drifting dust motes in the desert light.
     if (dust > 0.001) {
@@ -106,7 +82,7 @@ void main() {
         vec2 cell = floor(dp * 70.0);
         float n = hash(cell + floor(time * 2.0));
         vec2 f = fract(dp * 70.0) - 0.5;
-        float mote = smoothstep(0.18, 0.0, length(f)) * step(0.985, n);
+        float mote = (1.0 - smoothstep(0.0, 0.18, length(f))) * step(0.985, n);
         col += vec3(1.0, 0.82, 0.58) * mote * dust * 0.22;
     }
 
@@ -143,8 +119,6 @@ impl Post {
                 },
                 uniforms: vec![
                     UniformDesc::new("time", UniformType::Float1),
-                    UniformDesc::new("flash", UniformType::Float1),
-                    UniformDesc::new("rain", UniformType::Float1),
                     UniformDesc::new("dust", UniformType::Float1),
                     UniformDesc::new("vignette", UniformType::Float1),
                     UniformDesc::new("sat", UniformType::Float1),
@@ -193,8 +167,6 @@ impl Post {
         if post_fx {
             if let Some(m) = &self.mat {
                 m.set_uniform("time", p.time);
-                m.set_uniform("flash", p.flash);
-                m.set_uniform("rain", p.rain);
                 m.set_uniform("dust", p.dust);
                 m.set_uniform("vignette", p.vignette);
                 m.set_uniform("sat", p.sat);

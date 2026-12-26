@@ -31,9 +31,7 @@ pub struct Theme {
     pub water: u32,
     pub water_deep: u32,
     pub stars: f32,
-    pub rain: f32,
     pub dust: f32,
-    pub lightning: f32,
     pub grade: [f32; 4], // lift, gain, saturation, vignette
 }
 
@@ -67,9 +65,7 @@ pub fn theme(id: usize) -> Theme {
             water: 0x2d5568,
             water_deep: 0x16303f,
             stars: 0.18,
-            rain: 0.07,
             dust: 0.,
-            lightning: 0.,
             grade: [0.015, 1.02, 1.08, 0.42],
         },
         1 => Theme {
@@ -100,9 +96,7 @@ pub fn theme(id: usize) -> Theme {
             water: 0x3d6a70,
             water_deep: 0x1d3c44,
             stars: 0.,
-            rain: 0.,
             dust: 0.6,
-            lightning: 0.,
             grade: [0.02, 1.03, 1.06, 0.38],
         },
         2 => Theme {
@@ -133,9 +127,7 @@ pub fn theme(id: usize) -> Theme {
             water: 0x1b3448,
             water_deep: 0x0a1624,
             stars: 0.95,
-            rain: 0.85,
             dust: 0.,
-            lightning: 1.,
             grade: [0.0, 1.05, 1.1, 0.5],
         },
         3 => Theme {
@@ -166,9 +158,7 @@ pub fn theme(id: usize) -> Theme {
             water: 0x3e667a,
             water_deep: 0x1c3a4a,
             stars: 0.,
-            rain: 0.3,
             dust: 0.,
-            lightning: 0.,
             grade: [0.02, 1.02, 1.05, 0.42],
         },
         _ => Theme {
@@ -199,9 +189,7 @@ pub fn theme(id: usize) -> Theme {
             water: 0x3a4a6a,
             water_deep: 0x1a2440,
             stars: 0.4,
-            rain: 0.,
             dust: 0.3,
-            lightning: 0.,
             grade: [0.02, 1.03, 1.08, 0.4],
         },
     }
@@ -446,23 +434,6 @@ pub fn patina() -> Texture2D {
     let tex = Texture2D::from_rgba8(n as u16, n as u16, &bytes);
     tex.set_filter(FilterMode::Linear);
     tex
-}
-
-/// Deterministic lightning flashes for the night site.
-pub fn lightning(t: f32) -> f32 {
-    let slot = (t / 6.5).floor();
-    let local = t - slot * 6.5;
-    let pick = hash2(slot as i32, 3, 911);
-    if pick > 0.55 {
-        return 0.;
-    }
-    let f1 = (1. - (local / 0.09).clamp(0., 1.)).powf(2.);
-    let f2 = if local > 0.16 {
-        (1. - ((local - 0.16) / 0.22).clamp(0., 1.)).powf(2.) * 0.7
-    } else {
-        0.
-    };
-    (f1 + f2).min(1.) * 0.55
 }
 
 /// Animated water surface built once and displaced every frame.
