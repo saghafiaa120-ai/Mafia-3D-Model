@@ -89,7 +89,14 @@ pub fn draw_overlay(ps: &[Particle], cam: &Camera3D) {
             0 => {
                 let tail = p.p - p.v * 0.035;
                 if let Some((tx, ty, _)) = project(cam, tail, w, h) {
-                    draw_line(x, y, tx, ty, (p.size * px_per_unit / wclip).clamp(1., 4.), with_alpha(p.color, t));
+                    draw_line(
+                        x,
+                        y,
+                        tx,
+                        ty,
+                        (p.size * px_per_unit / wclip).clamp(1., 4.),
+                        with_alpha(p.color, t),
+                    );
                 }
             }
             1 => {
@@ -103,7 +110,14 @@ pub fn draw_overlay(ps: &[Particle], cam: &Camera3D) {
                 let r = (p.size * px_per_unit / wclip).clamp(0.7, 6.);
                 let dx = p.rot.cos() * r * 1.8;
                 let dy = p.rot.sin() * r * 1.8;
-                draw_line(x - dx, y - dy, x + dx, y + dy, r.max(1.2), with_alpha(p.color, 1.));
+                draw_line(
+                    x - dx,
+                    y - dy,
+                    x + dx,
+                    y + dy,
+                    r.max(1.2),
+                    with_alpha(p.color, 1.),
+                );
             }
             _ => {
                 let r = (p.size * px_per_unit / wclip).clamp(1., 80.);

@@ -47,20 +47,48 @@ fn basis(origin: Vec3, down: Vec3, forward: Vec3) -> Mat4 {
 fn guard_model() -> Model {
     let mut m = Model::new();
     // ---------------- Torso (bone 0, origin at waist) ----------------
-    m.ellipsoid(TORSO, vec3(0., -0.04, 0.), vec3(0.195, 0.135, 0.14), 12, 6, CLOTH);
+    m.ellipsoid(
+        TORSO,
+        vec3(0., -0.04, 0.),
+        vec3(0.195, 0.135, 0.14),
+        12,
+        6,
+        CLOTH,
+    );
     m.boxc(TORSO, vec3(0., 0.02, 0.), vec3(0.39, 0.07, 0.27), STRAP);
-    m.boxc(TORSO, vec3(0., 0.02, -0.125), vec3(0.07, 0.05, 0.03), 0x9aa08a);
+    m.boxc(
+        TORSO,
+        vec3(0., 0.02, -0.125),
+        vec3(0.07, 0.05, 0.03),
+        0x9aa08a,
+    );
     for x in [-0.125, 0.125] {
-        m.boxc(TORSO, vec3(x, 0.005, -0.12), vec3(0.085, 0.09, 0.06), CLOTH_D);
+        m.boxc(
+            TORSO,
+            vec3(x, 0.005, -0.12),
+            vec3(0.085, 0.09, 0.06),
+            CLOTH_D,
+        );
     }
-    m.boxc(TORSO, vec3(0.155, -0.01, 0.09), vec3(0.07, 0.12, 0.09), 0x3a4341);
+    m.boxc(
+        TORSO,
+        vec3(0.155, -0.01, 0.09),
+        vec3(0.07, 0.12, 0.09),
+        0x3a4341,
+    );
     // Torso shell with broad shoulders
     m.shell(
         TORSO,
         vec3(0., 0.03, 0.),
         vec3(0., 0.47, 0.),
         vec2(0.215, 0.15),
-        &[(0., 0.85), (0.25, 1.0), (0.55, 1.05), (0.8, 1.12), (1., 0.92)],
+        &[
+            (0., 0.85),
+            (0.25, 1.0),
+            (0.55, 1.05),
+            (0.8, 1.12),
+            (1., 0.92),
+        ],
         14,
         CLOTH,
     );
@@ -75,14 +103,34 @@ fn guard_model() -> Model {
         ARMOR,
     );
     for x in [-0.105, 0.0, 0.105] {
-        m.boxc(TORSO, vec3(x, 0.17, -0.152), vec3(0.085, 0.11, 0.045), ARMOR_L);
+        m.boxc(
+            TORSO,
+            vec3(x, 0.17, -0.152),
+            vec3(0.085, 0.11, 0.045),
+            ARMOR_L,
+        );
     }
     for x in [-0.14, -0.05, 0.04, 0.13] {
-        m.boxc(TORSO, vec3(x, 0.29, -0.158), vec3(0.07, 0.085, 0.04), 0x33403f);
+        m.boxc(
+            TORSO,
+            vec3(x, 0.29, -0.158),
+            vec3(0.07, 0.085, 0.04),
+            0x33403f,
+        );
     }
-    m.boxc(TORSO, vec3(-0.075, 0.375, -0.158), vec3(0.085, 0.045, 0.02), ACCENT);
+    m.boxc(
+        TORSO,
+        vec3(-0.075, 0.375, -0.158),
+        vec3(0.085, 0.045, 0.02),
+        ACCENT,
+    );
     // Chest radio
-    m.boxc(TORSO, vec3(0.105, 0.36, -0.155), vec3(0.06, 0.11, 0.035), 0x2c3536);
+    m.boxc(
+        TORSO,
+        vec3(0.105, 0.36, -0.155),
+        vec3(0.06, 0.11, 0.035),
+        0x2c3536,
+    );
     m.shell(
         TORSO,
         vec3(0.128, 0.42, -0.14),
@@ -102,12 +150,29 @@ fn guard_model() -> Model {
             6,
             ARMOR_L,
         );
-        m.ellipsoid(TORSO, vec3(side * 0.245, 0.445, 0.), vec3(0.092, 0.078, 0.1), 10, 5, ARMOR);
-        m.boxc(TORSO, vec3(side * 0.275, 0.44, -0.055), vec3(0.022, 0.066, 0.075), ACCENT);
+        m.ellipsoid(
+            TORSO,
+            vec3(side * 0.245, 0.445, 0.),
+            vec3(0.092, 0.078, 0.1),
+            10,
+            5,
+            ARMOR,
+        );
+        m.boxc(
+            TORSO,
+            vec3(side * 0.275, 0.44, -0.055),
+            vec3(0.022, 0.066, 0.075),
+            ACCENT,
+        );
     }
     // Backpack and bedroll
     m.boxc(TORSO, vec3(0., 0.27, 0.15), vec3(0.26, 0.3, 0.12), 0x3c4845);
-    m.boxc(TORSO, vec3(0., 0.31, 0.215), vec3(0.16, 0.12, 0.03), ARMOR_L);
+    m.boxc(
+        TORSO,
+        vec3(0., 0.31, 0.215),
+        vec3(0.16, 0.12, 0.03),
+        ARMOR_L,
+    );
     m.shell(
         TORSO,
         vec3(-0.1, 0.44, 0.15),
@@ -138,7 +203,14 @@ fn guard_model() -> Model {
         0x2b3433,
     );
     // Helmet
-    m.ellipsoid(HEAD, vec3(0., 0.228, 0.005), vec3(0.139, 0.115, 0.148), 18, 8, CLOTH);
+    m.ellipsoid(
+        HEAD,
+        vec3(0., 0.228, 0.005),
+        vec3(0.139, 0.115, 0.148),
+        18,
+        8,
+        CLOTH,
+    );
     m.shell(
         HEAD,
         vec3(0., 0.175, 0.),
@@ -148,24 +220,87 @@ fn guard_model() -> Model {
         14,
         0x323f3d,
     );
-    m.boxc(HEAD, vec3(0., 0.338, 0.02), vec3(0.042, 0.03, 0.21), ARMOR_L);
-    m.boxc(HEAD, vec3(0., 0.3, -0.148), vec3(0.062, 0.05, 0.035), 0x28312f);
+    m.boxc(
+        HEAD,
+        vec3(0., 0.338, 0.02),
+        vec3(0.042, 0.03, 0.21),
+        ARMOR_L,
+    );
+    m.boxc(
+        HEAD,
+        vec3(0., 0.3, -0.148),
+        vec3(0.062, 0.05, 0.035),
+        0x28312f,
+    );
     for side in [-1.0f32, 1.0] {
-        m.boxc(HEAD, vec3(side * 0.125, 0.25, 0.0), vec3(0.022, 0.045, 0.12), ARMOR_L);
+        m.boxc(
+            HEAD,
+            vec3(side * 0.125, 0.25, 0.0),
+            vec3(0.022, 0.045, 0.12),
+            ARMOR_L,
+        );
     }
-    for side in [-1.,1.]{
-        let eye=vec3(side*0.0348,0.167,-0.084);
-        m.ellipsoid(HEAD,eye,vec3(0.013,0.012,0.012),10,5,0xb7aa93);
-        m.ellipsoid(HEAD,eye-Vec3::Z*0.011,vec3(0.0058,0.0058,0.002),10,4,0x453b31);
+    for side in [-1., 1.] {
+        let eye = vec3(side * 0.0348, 0.167, -0.084);
+        m.ellipsoid(HEAD, eye, vec3(0.013, 0.012, 0.012), 10, 5, 0xb7aa93);
+        m.ellipsoid(
+            HEAD,
+            eye - Vec3::Z * 0.011,
+            vec3(0.0058, 0.0058, 0.002),
+            10,
+            4,
+            0x453b31,
+        );
     }
     // Tinted goggles stowed on the helmet leave the scanned face visible.
-    m.boxc(HEAD,vec3(0.,0.246,-0.143),vec3(0.183,0.048,0.026),STRAP);
-    for side in [-1.,1.]{
-        m.ellipsoid(HEAD,vec3(side*0.047,0.246,-0.161),vec3(0.043,0.024,0.011),12,4,0x59716c);
-        m.ellipsoid(HEAD,vec3(side*0.114,0.157,0.014),vec3(0.029,0.048,0.045),10,5,0x455448);
-        m.shell(HEAD,vec3(side*0.11,0.175,0.01),vec3(side*0.075,0.071,-0.062),vec2(0.013,0.008),&[(0.,1.),(1.,1.)],6,STRAP);
+    m.boxc(
+        HEAD,
+        vec3(0., 0.246, -0.143),
+        vec3(0.183, 0.048, 0.026),
+        STRAP,
+    );
+    for side in [-1., 1.] {
+        m.ellipsoid(
+            HEAD,
+            vec3(side * 0.047, 0.246, -0.161),
+            vec3(0.043, 0.024, 0.011),
+            12,
+            4,
+            0x59716c,
+        );
+        m.ellipsoid(
+            HEAD,
+            vec3(side * 0.114, 0.157, 0.014),
+            vec3(0.029, 0.048, 0.045),
+            10,
+            5,
+            0x455448,
+        );
+        m.shell(
+            HEAD,
+            vec3(side * 0.11, 0.175, 0.01),
+            vec3(side * 0.075, 0.071, -0.062),
+            vec2(0.013, 0.008),
+            &[(0., 1.), (1., 1.)],
+            6,
+            STRAP,
+        );
     }
-    m.shell(HEAD,vec3(0.,0.005,0.),vec3(0.,0.08,-0.003),vec2(0.102,0.089),&[(0.,0.81),(0.18,1.08),(0.4,0.97),(0.57,1.04),(1.,0.77)],16,CLOTH_D);
+    m.shell(
+        HEAD,
+        vec3(0., 0.005, 0.),
+        vec3(0., 0.08, -0.003),
+        vec2(0.102, 0.089),
+        &[
+            (0., 0.81),
+            (0.18, 1.08),
+            (0.4, 0.97),
+            (0.57, 1.04),
+            (1., 0.77),
+        ],
+        16,
+        CLOTH_D,
+    );
     m.shell(
         HEAD,
         vec3(0.13, 0.19, 0.02),
@@ -178,7 +313,14 @@ fn guard_model() -> Model {
 
     // ---------------- Arms ----------------
     for (uarm, farm, side) in [(UARM_L, FARM_L, -1.0f32), (UARM_R, FARM_R, 1.0)] {
-        m.ellipsoid(uarm, vec3(0., 0.0, 0.), vec3(0.08, 0.086, 0.086), 10, 5, ARMOR);
+        m.ellipsoid(
+            uarm,
+            vec3(0., 0.0, 0.),
+            vec3(0.08, 0.086, 0.086),
+            10,
+            5,
+            ARMOR,
+        );
         m.shell(
             uarm,
             vec3(0., 0.02, 0.),
@@ -188,9 +330,29 @@ fn guard_model() -> Model {
             10,
             CLOTH,
         );
-        m.shell(uarm,vec3(0.,-0.128,0.),vec3(0.,-0.155,0.),vec2(0.080,0.084),&[(0.,1.),(1.,1.)],12,CLOTH_D);
-        m.boxc(uarm, vec3(side * 0.062, -0.14, 0.), vec3(0.025, 0.07, 0.07), ACCENT);
-        m.ellipsoid(farm, vec3(0., 0.0, 0.03), vec3(0.068, 0.072, 0.064), 9, 5, ARMOR);
+        m.shell(
+            uarm,
+            vec3(0., -0.128, 0.),
+            vec3(0., -0.155, 0.),
+            vec2(0.080, 0.084),
+            &[(0., 1.), (1., 1.)],
+            12,
+            CLOTH_D,
+        );
+        m.boxc(
+            uarm,
+            vec3(side * 0.062, -0.14, 0.),
+            vec3(0.025, 0.07, 0.07),
+            ACCENT,
+        );
+        m.ellipsoid(
+            farm,
+            vec3(0., 0.0, 0.03),
+            vec3(0.068, 0.072, 0.064),
+            9,
+            5,
+            ARMOR,
+        );
         m.shell(
             farm,
             vec3(0., 0.02, 0.),
@@ -210,9 +372,26 @@ fn guard_model() -> Model {
             ARMOR_L,
         );
         // Glove
-        m.ellipsoid(farm, vec3(0., -0.3, 0.), vec3(0.054, 0.068, 0.058), 10, 5, STRAP);
-        m.boxc(farm, vec3(0., -0.35, -0.02), vec3(0.095, 0.06, 0.078), GLOVE);
-        m.boxc(farm, vec3(side * 0.035, -0.3, -0.035), vec3(0.026, 0.06, 0.03), GLOVE);
+        m.ellipsoid(
+            farm,
+            vec3(0., -0.3, 0.),
+            vec3(0.054, 0.068, 0.058),
+            10,
+            5,
+            STRAP,
+        );
+        m.boxc(
+            farm,
+            vec3(0., -0.35, -0.02),
+            vec3(0.095, 0.06, 0.078),
+            GLOVE,
+        );
+        m.boxc(
+            farm,
+            vec3(side * 0.035, -0.3, -0.035),
+            vec3(0.026, 0.06, 0.03),
+            GLOVE,
+        );
     }
 
     // ---------------- Legs ----------------
@@ -225,16 +404,57 @@ fn guard_model() -> Model {
             vec3(0., 0.02, 0.),
             vec3(0., -0.42, 0.),
             vec2(0.112, 0.116),
-            &[(0.,0.86),(0.16,1.04),(0.35,1.),(0.48,0.94),(0.52,0.99),(0.73,0.89),(0.81,0.95),(0.88,0.83),(0.92,0.9),(1.,0.8)],
+            &[
+                (0., 0.86),
+                (0.16, 1.04),
+                (0.35, 1.),
+                (0.48, 0.94),
+                (0.52, 0.99),
+                (0.73, 0.89),
+                (0.81, 0.95),
+                (0.88, 0.83),
+                (0.92, 0.9),
+                (1., 0.8),
+            ],
             12,
             CLOTH,
         );
-        m.boxc(thigh, vec3(side * 0.098, -0.24, 0.0), vec3(0.038, 0.15, 0.12), CLOTH_D);
-        m.shell(thigh,vec3(0.,-0.347,0.),vec3(0.,-0.374,0.),vec2(0.104,0.112),&[(0.,1.),(1.,1.)],12,STRAP);
-        m.boxc(thigh, vec3(0., -0.18, -0.09), vec3(0.12, 0.17, 0.02), ARMOR_L);
+        m.boxc(
+            thigh,
+            vec3(side * 0.098, -0.24, 0.0),
+            vec3(0.038, 0.15, 0.12),
+            CLOTH_D,
+        );
+        m.shell(
+            thigh,
+            vec3(0., -0.347, 0.),
+            vec3(0., -0.374, 0.),
+            vec2(0.104, 0.112),
+            &[(0., 1.), (1., 1.)],
+            12,
+            STRAP,
+        );
+        m.boxc(
+            thigh,
+            vec3(0., -0.18, -0.09),
+            vec3(0.12, 0.17, 0.02),
+            ARMOR_L,
+        );
         // Knee pad and shin
-        m.ellipsoid(shin, vec3(0., 0.005, -0.046), vec3(0.084, 0.096, 0.074), 10, 5, ARMOR);
-        m.boxc(shin, vec3(0., 0.005, -0.096), vec3(0.112, 0.13, 0.03), ARMOR_L);
+        m.ellipsoid(
+            shin,
+            vec3(0., 0.005, -0.046),
+            vec3(0.084, 0.096, 0.074),
+            10,
+            5,
+            ARMOR,
+        );
+        m.boxc(
+            shin,
+            vec3(0., 0.005, -0.096),
+            vec3(0.112, 0.13, 0.03),
+            ARMOR_L,
+        );
         m.shell(
             shin,
             vec3(0., 0.01, 0.),
@@ -244,7 +464,12 @@ fn guard_model() -> Model {
             12,
             CLOTH,
         );
-        m.boxc(shin, vec3(0., -0.19, -0.074), vec3(0.11, 0.24, 0.038), ARMOR_L);
+        m.boxc(
+            shin,
+            vec3(0., -0.19, -0.074),
+            vec3(0.11, 0.24, 0.038),
+            ARMOR_L,
+        );
         m.shell(
             shin,
             vec3(0., -0.33, 0.),
@@ -255,16 +480,55 @@ fn guard_model() -> Model {
             BOOT,
         );
         // Boot
-        m.ellipsoid(foot, vec3(0., -0.008, 0.012), vec3(0.07, 0.082, 0.094), 10, 5, BOOT);
-        m.ellipsoid(foot, vec3(0., -0.038, -0.118), vec3(0.072, 0.058, 0.13), 10, 5, BOOT);
-        m.boxc(foot, vec3(0., -0.076, -0.045), vec3(0.132, 0.032, 0.325), 0x15191a);
-        m.boxc(foot, vec3(0., -0.048, -0.2), vec3(0.12, 0.058, 0.062), 0x333a3a);
-        m.boxc(foot, vec3(0., -0.02, -0.07), vec3(0.122, 0.03, 0.04), 0x1f2526);
+        m.ellipsoid(
+            foot,
+            vec3(0., -0.008, 0.012),
+            vec3(0.07, 0.082, 0.094),
+            10,
+            5,
+            BOOT,
+        );
+        m.ellipsoid(
+            foot,
+            vec3(0., -0.038, -0.118),
+            vec3(0.072, 0.058, 0.13),
+            10,
+            5,
+            BOOT,
+        );
+        m.boxc(
+            foot,
+            vec3(0., -0.076, -0.045),
+            vec3(0.132, 0.032, 0.325),
+            0x15191a,
+        );
+        m.boxc(
+            foot,
+            vec3(0., -0.048, -0.2),
+            vec3(0.12, 0.058, 0.062),
+            0x333a3a,
+        );
+        m.boxc(
+            foot,
+            vec3(0., -0.02, -0.07),
+            vec3(0.122, 0.03, 0.04),
+            0x1f2526,
+        );
     }
 
     // ---------------- Rifle (bone 12, origin at grip, barrel toward -Z) ----------------
-    m.boxc(WEAPON, vec3(0., 0.025, -0.10), vec3(0.052, 0.075, 0.40), 0x394347);
-    m.boxc(WEAPON, vec3(0., 0.068, -0.14), vec3(0.038, 0.014, 0.34), 0x2a3235);
+    m.boxc(
+        WEAPON,
+        vec3(0., 0.025, -0.10),
+        vec3(0.052, 0.075, 0.40),
+        0x394347,
+    );
+    m.boxc(
+        WEAPON,
+        vec3(0., 0.068, -0.14),
+        vec3(0.038, 0.014, 0.34),
+        0x2a3235,
+    );
     m.shell(
         WEAPON,
         vec3(0., 0.03, -0.28),
@@ -275,7 +539,12 @@ fn guard_model() -> Model {
         0x2f383b,
     );
     for j in 0..5 {
-        m.boxc(WEAPON, vec3(0., 0.07, -0.32 - j as f32 * 0.055), vec3(0.04, 0.012, 0.028), 0x232a2c);
+        m.boxc(
+            WEAPON,
+            vec3(0., 0.07, -0.32 - j as f32 * 0.055),
+            vec3(0.04, 0.012, 0.028),
+            0x232a2c,
+        );
     }
     m.shell(
         WEAPON,
@@ -304,7 +573,12 @@ fn guard_model() -> Model {
         8,
         0x333c40,
     );
-    m.boxc(WEAPON, vec3(0., -0.025, 0.38), vec3(0.058, 0.13, 0.04), 0x242b2d);
+    m.boxc(
+        WEAPON,
+        vec3(0., -0.025, 0.38),
+        vec3(0.058, 0.13, 0.04),
+        0x242b2d,
+    );
     m.shell(
         WEAPON,
         vec3(0., -0.02, 0.02),
@@ -314,7 +588,12 @@ fn guard_model() -> Model {
         8,
         0x252d2f,
     );
-    m.boxc(WEAPON, vec3(0., -0.045, -0.055), vec3(0.02, 0.012, 0.09), 0x252d2f);
+    m.boxc(
+        WEAPON,
+        vec3(0., -0.045, -0.055),
+        vec3(0.02, 0.012, 0.09),
+        0x252d2f,
+    );
     m.shell(
         WEAPON,
         vec3(0., -0.03, -0.16),
@@ -324,8 +603,18 @@ fn guard_model() -> Model {
         8,
         0x2c3437,
     );
-    m.boxc(WEAPON, vec3(0., 0.075, -0.02), vec3(0.035, 0.03, 0.05), 0x232a2c);
-    m.boxc(WEAPON, vec3(0., 0.082, -0.52), vec3(0.012, 0.035, 0.02), 0x232a2c);
+    m.boxc(
+        WEAPON,
+        vec3(0., 0.075, -0.02),
+        vec3(0.035, 0.03, 0.05),
+        0x232a2c,
+    );
+    m.boxc(
+        WEAPON,
+        vec3(0., 0.082, -0.52),
+        vec3(0.012, 0.035, 0.02),
+        0x232a2c,
+    );
     m.shell(
         WEAPON,
         vec3(0., 0.095, -0.06),
@@ -344,41 +633,90 @@ fn guard_model() -> Model {
         8,
         0x252d2f,
     );
-    m.boxc(WEAPON, vec3(0.03, 0.0, 0.14), vec3(0.01, 0.03, 0.04), 0x1f2628);
+    m.boxc(
+        WEAPON,
+        vec3(0.03, 0.0, 0.14),
+        vec3(0.01, 0.03, 0.04),
+        0x1f2628,
+    );
     m
 }
 
 struct GuardCache {
-    model:Model, mesh:Mesh, shader:Option<Material>, fallback:Skin, uv:Vec<Vec2>,
+    model: Model,
+    mesh: Mesh,
+    shader: Option<Material>,
+    fallback: Skin,
+    uv: Vec<Vec2>,
 }
-impl GuardCache{
-    fn new()->Self{
-        let mut model=guard_model();
-        let mut uv=Vec::with_capacity(model.pos.len());
-        for i in 0..model.pos.len(){
-            let c=model.col[i];let p=model.pos[i];let n=model.nrm[i];
-            if c==ink(CLOTH)||c==ink(CLOTH_D)||c==ink(ARMOR_L){
+impl GuardCache {
+    fn new() -> Self {
+        let mut model = guard_model();
+        let mut uv = Vec::with_capacity(model.pos.len());
+        for i in 0..model.pos.len() {
+            let c = model.col[i];
+            let p = model.pos[i];
+            let n = model.nrm[i];
+            if c == ink(CLOTH) || c == ink(CLOTH_D) || c == ink(ARMOR_L) {
                 // Local coordinates keep the fabric weave attached to the rig.
-                let u=0.5+(p.x*1.35+p.z*0.65).clamp(-0.49,0.49);
-                uv.push(vec2(0.507+u*0.48,(0.48+p.y*0.88+n.z*0.05).clamp(0.01,0.98)));
-                model.col[i]=if c==ink(CLOTH){WHITE}else{ink(0xb7b9aa)};
-            }else{uv.push(vec2(0.997,0.997));}
+                let u = 0.5 + (p.x * 1.35 + p.z * 0.65).clamp(-0.49, 0.49);
+                uv.push(vec2(
+                    0.507 + u * 0.48,
+                    (0.48 + p.y * 0.88 + n.z * 0.05).clamp(0.01, 0.98),
+                ));
+                model.col[i] = if c == ink(CLOTH) {
+                    WHITE
+                } else {
+                    ink(0xb7b9aa)
+                };
+            } else {
+                uv.push(vec2(0.997, 0.997));
+            }
         }
-        let bytes=include_bytes!("../assets/watch-face.bin");let mut at=0;
-        let mut word=||{let w=bytes[at..at+4].try_into().unwrap();at+=4;w};
-        let count=u32::from_le_bytes(word()) as usize;let indices=u32::from_le_bytes(word()) as usize;
-        let base=model.pos.len() as u16;
-        for _ in 0..count{let [x,y,z,nx,ny,nz,u,v]=std::array::from_fn(|_|f32::from_le_bytes(word()));
-            model.pos.push(vec3(x,y,z));model.nrm.push(vec3(nx,ny,nz));model.col.push(WHITE);model.bone.push(HEAD);uv.push(vec2(u,v));}
-        model.idx.extend(bytes[at..].chunks_exact(2).take(indices).map(|w|base+u16::from_le_bytes([w[0],w[1]])));
-        let atlas=Texture2D::from_file_with_format(include_bytes!("../assets/watch-atlas.png"),Some(ImageFormat::Png));
-        let mesh=crate::guard_shader::mesh(&model,&uv,atlas.clone());
-        let mut fallback=Skin::new(&model);fallback.mesh.texture=Some(atlas);
-        Self{model,uv,mesh,fallback,shader:crate::guard_shader::material()}
+        let bytes = include_bytes!("../assets/watch-face.bin");
+        let mut at = 0;
+        let mut word = || {
+            let w = bytes[at..at + 4].try_into().unwrap();
+            at += 4;
+            w
+        };
+        let count = u32::from_le_bytes(word()) as usize;
+        let indices = u32::from_le_bytes(word()) as usize;
+        let base = model.pos.len() as u16;
+        for _ in 0..count {
+            let [x, y, z, nx, ny, nz, u, v] = std::array::from_fn(|_| f32::from_le_bytes(word()));
+            model.pos.push(vec3(x, y, z));
+            model.nrm.push(vec3(nx, ny, nz));
+            model.col.push(WHITE);
+            model.bone.push(HEAD);
+            uv.push(vec2(u, v));
+        }
+        model.idx.extend(
+            bytes[at..]
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .take(indices)
+                .map(|w| base + u16::from_le_bytes([w[0], w[1]])),
+        );
+        let atlas = Texture2D::from_file_with_format(
+            include_bytes!("../assets/watch-atlas.png"),
+            Some(ImageFormat::Png),
+        );
+        let mesh = crate::guard_shader::mesh(&model, &uv, atlas.clone());
+        let mut fallback = Skin::new(&model);
+        fallback.mesh.texture = Some(atlas);
+        Self {
+            model,
+            uv,
+            mesh,
+            fallback,
+            shader: crate::guard_shader::material(),
+        }
     }
 }
 thread_local! {
-    static GUARDS: std::cell::RefCell<Option<GuardCache>> = const { std::cell::RefCell::new(None) };
+    static GUARDS: std::cell::RefCell<GuardCache> = std::cell::RefCell::new(GuardCache::new());
     static SHADOW: Mesh = shadow_mesh();
 }
 
@@ -386,7 +724,11 @@ fn shadow_mesh() -> Mesh {
     let mut vertices = Vec::new();
     let mut indices = Vec::new();
     let seg = 18usize;
-    vertices.push(Vertex::new2(Vec3::ZERO, Vec2::ZERO, Color::new(0., 0., 0., 0.44)));
+    vertices.push(Vertex::new2(
+        Vec3::ZERO,
+        Vec2::ZERO,
+        Color::new(0., 0., 0., 0.44),
+    ));
     for i in 0..=seg {
         let a = i as f32 / seg as f32 * std::f32::consts::TAU;
         vertices.push(Vertex::new2(
@@ -443,12 +785,24 @@ pub fn guard_pose(e: &Guard, time: f32) -> GuardPose {
     let dead_t = if dead { e.dead_t } else { 0. };
     let fall = smooth01(dead_t / 0.72);
     // Bodies sink into the ground just before they are removed at 3 seconds.
-    let sink = if dead { smooth01((dead_t - 2.3) / 0.65) } else { 0. };
+    let sink = if dead {
+        smooth01((dead_t - 2.3) / 0.65)
+    } else {
+        0.
+    };
     let shadow_scale = (1. + fall * 0.55) * (1. - sink * 0.75);
     let shadow_center = e.p
         + vec3(0.05, 0.014, 0.03)
         + if dead {
-            forward * (if e.death == 1 { 0.45 } else if e.death == 0 { -0.45 } else { 0. }) * fall
+            forward
+                * (if e.death == 1 {
+                    0.45
+                } else if e.death == 0 {
+                    -0.45
+                } else {
+                    0.
+                })
+                * fall
         } else {
             Vec3::ZERO
         };
@@ -457,10 +811,14 @@ pub fn guard_pose(e: &Guard, time: f32) -> GuardPose {
     let hit_k = (e.hit_t / 0.34).clamp(0., 1.);
     let hit_local = Quat::from_rotation_y(e.yaw) * e.hit_dir;
     let bob = (e.stride.leg_lift(0) + e.stride.leg_lift(1)) * 0.11;
-    let collapse = if dead { smooth01(dead_t / 0.5) * 0.36 } else { 0. };
+    let collapse = if dead {
+        smooth01(dead_t / 0.5) * 0.36
+    } else {
+        0.
+    };
     let mid = (e.stride.feet[0] + e.stride.feet[1]) * 0.5;
-    let shift = vec3((mid.x - e.p.x) * 0.4, 0., (mid.z - e.p.z) * 0.4)
-        * if dead { 1. - fall } else { 1. };
+    let shift =
+        vec3((mid.x - e.p.x) * 0.4, 0., (mid.z - e.p.z) * 0.4) * if dead { 1. - fall } else { 1. };
     let mut hip = e.p
         + Vec3::Y * (0.89 + bob - collapse - 0.012 + breath * 0.004 * (1. - e.aim * 0.5))
         + shift;
@@ -519,9 +877,11 @@ pub fn guard_pose(e: &Guard, time: f32) -> GuardPose {
     let aim = e.aim.clamp(0., 1.);
     // Low-ready carry: rifle hangs across the right hip, muzzle down and forward.
     let low_pos = vec3(0.19, 0.075, -0.1);
-    let low_rot = Quat::from_rotation_y(0.72) * Quat::from_rotation_x(-0.95) * Quat::from_rotation_z(0.12);
+    let low_rot =
+        Quat::from_rotation_y(0.72) * Quat::from_rotation_x(-0.95) * Quat::from_rotation_z(0.12);
     let aim_pos = vec3(0.105, 0.325, -0.15);
-    let aim_rot = Quat::from_rotation_y(-0.03) * Quat::from_rotation_x(0.015) * Quat::from_rotation_z(-0.05);
+    let aim_rot =
+        Quat::from_rotation_y(-0.03) * Quat::from_rotation_x(0.015) * Quat::from_rotation_z(-0.05);
     let w_sway = vec3(
         (e.stride.stride_phase * 0.5).sin() * 0.012 * speed_k * (1. - aim),
         breath * 0.004 * (1. - aim * 0.6),
@@ -564,14 +924,19 @@ pub fn guard_pose(e: &Guard, time: f32) -> GuardPose {
             0 => (e.p - forward * 0.12, Mat4::from_axis_angle(right, ang)),
             1 => (e.p + forward * 0.2, Mat4::from_axis_angle(right, -ang)),
             _ => {
-                let sgn = if e.hit_dir.dot(right) >= 0. { 1.0f32 } else { -1.0 };
+                let sgn = if e.hit_dir.dot(right) >= 0. {
+                    1.0f32
+                } else {
+                    -1.0
+                };
                 (
                     e.p + right * (sgn * 0.16),
                     Mat4::from_axis_angle(forward, sgn * ang),
                 )
             }
         };
-        let d = Mat4::from_translation(pivot + Vec3::Y * lift) * rot * Mat4::from_translation(-pivot);
+        let d =
+            Mat4::from_translation(pivot + Vec3::Y * lift) * rot * Mat4::from_translation(-pivot);
         for (i, b) in bones.iter_mut().enumerate() {
             if i != WEAPON as usize {
                 *b = d * *b;
@@ -603,21 +968,44 @@ pub fn guard_pose(e: &Guard, time: f32) -> GuardPose {
 
 /// Intersect the actual animated bone frames, so leaning, stepping and recoil
 /// affect bullet contacts exactly where the figure is rendered.
-pub fn hit_pose(e:&Guard,time:f32,eye:Vec3,dir:Vec3)->Option<(f32,f32)>{
-    let pose=guard_pose(e,time);
-    let shapes=[
-        (HEAD,vec3(0.,0.17,0.),vec3(0.134,0.17,0.143)),(TORSO,vec3(0.,0.21,0.),vec3(0.26,0.35,0.18)),
-        (THIGH_L,vec3(0.,-0.18,0.),vec3(0.112,0.26,0.12)),(THIGH_R,vec3(0.,-0.18,0.),vec3(0.112,0.26,0.12)),
-        (SHIN_L,vec3(0.,-0.18,0.),vec3(0.094,0.25,0.10)),(SHIN_R,vec3(0.,-0.18,0.),vec3(0.094,0.25,0.10)),
-        (UARM_L,vec3(0.,-0.12,0.),vec3(0.092,0.19,0.095)),(UARM_R,vec3(0.,-0.12,0.),vec3(0.092,0.19,0.095)),
-        (FARM_L,vec3(0.,-0.15,0.),vec3(0.074,0.21,0.08)),(FARM_R,vec3(0.,-0.15,0.),vec3(0.074,0.21,0.08)),
-        (FOOT_L,vec3(0.,-0.04,-0.063),vec3(0.08,0.068,0.18)),(FOOT_R,vec3(0.,-0.04,-0.063),vec3(0.08,0.068,0.18))];
-    shapes.into_iter().filter_map(|(id,center,r)|{
-        let inv=pose.bones[id as usize].inverse();let o=(inv.transform_point3(eye)-center)/r;let d=inv.transform_vector3(dir)/r;
-        let a=d.length_squared();let b=o.dot(d);let c=o.length_squared()-1.;let h=b*b-a*c;
-        if h<0.{return None;}let far=(-b+h.sqrt())/a;
-        (far>=0.).then(||(((-b-h.sqrt())/a).max(0.),if id==HEAD{2.}else{1.}))
-    }).min_by(|a,b|a.0.total_cmp(&b.0))
+pub fn hit_pose(e: &Guard, time: f32, eye: Vec3, dir: Vec3) -> Option<(f32, f32)> {
+    let pose = guard_pose(e, time);
+    let shapes = [
+        (HEAD, vec3(0., 0.17, 0.), vec3(0.134, 0.17, 0.143)),
+        (TORSO, vec3(0., 0.21, 0.), vec3(0.26, 0.35, 0.18)),
+        (THIGH_L, vec3(0., -0.18, 0.), vec3(0.112, 0.26, 0.12)),
+        (THIGH_R, vec3(0., -0.18, 0.), vec3(0.112, 0.26, 0.12)),
+        (SHIN_L, vec3(0., -0.18, 0.), vec3(0.094, 0.25, 0.10)),
+        (SHIN_R, vec3(0., -0.18, 0.), vec3(0.094, 0.25, 0.10)),
+        (UARM_L, vec3(0., -0.12, 0.), vec3(0.092, 0.19, 0.095)),
+        (UARM_R, vec3(0., -0.12, 0.), vec3(0.092, 0.19, 0.095)),
+        (FARM_L, vec3(0., -0.15, 0.), vec3(0.074, 0.21, 0.08)),
+        (FARM_R, vec3(0., -0.15, 0.), vec3(0.074, 0.21, 0.08)),
+        (FOOT_L, vec3(0., -0.04, -0.063), vec3(0.08, 0.068, 0.18)),
+        (FOOT_R, vec3(0., -0.04, -0.063), vec3(0.08, 0.068, 0.18)),
+    ];
+    shapes
+        .into_iter()
+        .filter_map(|(id, center, r)| {
+            let inv = pose.bones[id as usize].inverse();
+            let o = (inv.transform_point3(eye) - center) / r;
+            let d = inv.transform_vector3(dir) / r;
+            let a = d.length_squared();
+            let b = o.dot(d);
+            let c = o.length_squared() - 1.;
+            let h = b * b - a * c;
+            if h < 0. {
+                return None;
+            }
+            let far = (-b + h.sqrt()) / a;
+            (far >= 0.).then(|| {
+                (
+                    ((-b - h.sqrt()) / a).max(0.),
+                    if id == HEAD { 2. } else { 1. },
+                )
+            })
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
 }
 /// Draw one articulated guard.
 pub fn guard(e: &Guard, time: f32, view: Vec3, lighting: &Lighting) {
@@ -628,14 +1016,28 @@ pub fn guard(e: &Guard, time: f32, view: Vec3, lighting: &Lighting) {
         pose.shadow_rz,
         pose.shadow_rot,
     );
-    GUARDS.with(|cell|{
-        let mut cache=cell.borrow_mut();let cache=cache.get_or_insert_with(GuardCache::new);
-        let offset=if e.idle_seed.rem_euclid(3.46)>1.72{0.5}else{0.};
-        if let Some(mat)=&cache.shader{
-            crate::guard_shader::draw(mat,&cache.mesh,&pose.bones,lighting,e.p,view,offset);
-        }else{
-            cache.fallback.pose(&cache.model,&pose.bones,lighting,view);
-            for (v,&uv) in cache.fallback.mesh.vertices.iter_mut().zip(&cache.uv){v.uv=uv+if uv.x<0.5{vec2(0.,offset)}else{Vec2::ZERO};}
+    GUARDS.with(|cell| {
+        let mut cache = cell.borrow_mut();
+        let cache = &mut *cache;
+        let offset = if e.idle_seed.rem_euclid(3.46) > 1.72 {
+            0.5
+        } else {
+            0.
+        };
+        if let Some(mat) = &cache.shader {
+            crate::guard_shader::draw(mat, &cache.mesh, &pose.bones, lighting, e.p, view, offset);
+        } else {
+            cache
+                .fallback
+                .pose(&cache.model, &pose.bones, lighting, view);
+            for (v, &uv) in cache.fallback.mesh.vertices.iter_mut().zip(&cache.uv) {
+                v.uv = uv
+                    + if uv.x < 0.5 {
+                        vec2(0., offset)
+                    } else {
+                        Vec2::ZERO
+                    };
+            }
             cache.fallback.draw();
         }
     });
@@ -670,11 +1072,26 @@ fn gun_into(m: &mut Model, id: usize) {
     if id == 1 {
         // Finch sidearm
         let slide = 0x3f4c53;
-        m.boxc(V_WEAPON, vec3(0., 0.045, -0.10), vec3(0.042, 0.05, 0.24), slide);
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.045, -0.10),
+            vec3(0.042, 0.05, 0.24),
+            slide,
+        );
         for j in 0..5 {
-            m.boxc(V_WEAPON, vec3(0., 0.066, 0.02 - j as f32 * 0.026), vec3(0.034, 0.012, 0.014), rail);
+            m.boxc(
+                V_WEAPON,
+                vec3(0., 0.066, 0.02 - j as f32 * 0.026),
+                vec3(0.034, 0.012, 0.014),
+                rail,
+            );
         }
-        m.boxc(V_WEAPON, vec3(0., 0.008, -0.09), vec3(0.038, 0.036, 0.2), dark);
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.008, -0.09),
+            vec3(0.038, 0.036, 0.2),
+            dark,
+        );
         m.shell(
             V_WEAPON,
             vec3(0., 0.04, -0.21),
@@ -694,12 +1111,37 @@ fn gun_into(m: &mut Model, id: usize) {
             0x30393c,
         );
         for i in 0..4 {
-            m.boxc(V_WEAPON, vec3(0., -0.045 - i as f32 * 0.022, 0.04 + i as f32 * 0.008), vec3(0.045, 0.014, 0.062), 0x283033);
+            m.boxc(
+                V_WEAPON,
+                vec3(0., -0.045 - i as f32 * 0.022, 0.04 + i as f32 * 0.008),
+                vec3(0.045, 0.014, 0.062),
+                0x283033,
+            );
         }
-        m.boxc(V_WEAPON, vec3(0., -0.03, -0.035), vec3(0.018, 0.012, 0.075), dark);
-        m.boxc(V_WEAPON, vec3(0., 0.078, 0.02), vec3(0.022, 0.02, 0.02), dark);
-        m.boxc(V_WEAPON, vec3(0., 0.078, -0.2), vec3(0.012, 0.02, 0.018), dark);
-        m.boxc(V_WEAPON, vec3(0.03, 0.048, -0.06), vec3(0.012, 0.02, 0.05), 0x6b7579);
+        m.boxc(
+            V_WEAPON,
+            vec3(0., -0.03, -0.035),
+            vec3(0.018, 0.012, 0.075),
+            dark,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.078, 0.02),
+            vec3(0.022, 0.02, 0.02),
+            dark,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.078, -0.2),
+            vec3(0.012, 0.02, 0.018),
+            dark,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0.03, 0.048, -0.06),
+            vec3(0.012, 0.02, 0.05),
+            0x6b7579,
+        );
         m.shell(
             V_WEAPON,
             vec3(0., -0.005, -0.19),
@@ -712,8 +1154,18 @@ fn gun_into(m: &mut Model, id: usize) {
     } else if id == 2 {
         // Meridian repeater
         let wood = 0x695843;
-        m.boxc(V_WEAPON, vec3(0., 0.03, -0.12), vec3(0.05, 0.07, 0.42), metal);
-        m.boxc(V_WEAPON, vec3(0., 0.072, -0.14), vec3(0.036, 0.012, 0.36), rail);
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.03, -0.12),
+            vec3(0.05, 0.07, 0.42),
+            metal,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.072, -0.14),
+            vec3(0.036, 0.012, 0.36),
+            rail,
+        );
         m.shell(
             V_WEAPON,
             vec3(0., 0.03, -0.33),
@@ -750,7 +1202,12 @@ fn gun_into(m: &mut Model, id: usize) {
             8,
             wood,
         );
-        m.boxc(V_WEAPON, vec3(0., -0.035, 0.42), vec3(0.06, 0.14, 0.045), dark);
+        m.boxc(
+            V_WEAPON,
+            vec3(0., -0.035, 0.42),
+            vec3(0.06, 0.14, 0.045),
+            dark,
+        );
         m.shell(
             V_WEAPON,
             vec3(0., -0.02, 0.02),
@@ -760,7 +1217,12 @@ fn gun_into(m: &mut Model, id: usize) {
             8,
             0x2b3336,
         );
-        m.boxc(V_WEAPON, vec3(0., -0.045, -0.055), vec3(0.02, 0.012, 0.09), dark);
+        m.boxc(
+            V_WEAPON,
+            vec3(0., -0.045, -0.055),
+            vec3(0.02, 0.012, 0.09),
+            dark,
+        );
         // Scope: an open tube of ring segments with no end caps, so the
         // centre stays transparent while aiming down sights.
         let scope_r = 0.03f32;
@@ -792,7 +1254,12 @@ fn gun_into(m: &mut Model, id: usize) {
         for z in [-0.09, -0.2] {
             m.boxc(V_WEAPON, vec3(0., 0.085, z), vec3(0.03, 0.05, 0.035), rail);
         }
-        m.boxc(V_WEAPON, vec3(0.03, 0.03, 0.0), vec3(0.014, 0.035, 0.03), 0x4a5559);
+        m.boxc(
+            V_WEAPON,
+            vec3(0.03, 0.03, 0.0),
+            vec3(0.014, 0.035, 0.03),
+            0x4a5559,
+        );
         m.shell(
             V_WEAPON,
             vec3(0., -0.02, -0.42),
@@ -815,12 +1282,37 @@ fn gun_into(m: &mut Model, id: usize) {
             body,
         );
         // Angular stock and cheek rest
-        m.boxc(V_WEAPON, vec3(0., 0.012, 0.2), vec3(0.044, 0.078, 0.2), 0x2c373c);
-        m.boxc(V_WEAPON, vec3(0., 0.05, 0.14), vec3(0.038, 0.03, 0.12), 0x232c30);
-        m.boxc(V_WEAPON, vec3(0., -0.018, 0.325), vec3(0.05, 0.12, 0.035), 0x1f2629);
-        m.boxc(V_WEAPON, vec3(0., 0.058, -0.14), vec3(0.036, 0.014, 0.36), rail);
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.012, 0.2),
+            vec3(0.044, 0.078, 0.2),
+            0x2c373c,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.05, 0.14),
+            vec3(0.038, 0.03, 0.12),
+            0x232c30,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0., -0.018, 0.325),
+            vec3(0.05, 0.12, 0.035),
+            0x1f2629,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.058, -0.14),
+            vec3(0.036, 0.014, 0.36),
+            rail,
+        );
         for j in 0..8 {
-            m.boxc(V_WEAPON, vec3(0., 0.07, 0.02 - j as f32 * 0.045), vec3(0.042, 0.01, 0.022), rail);
+            m.boxc(
+                V_WEAPON,
+                vec3(0., 0.07, 0.02 - j as f32 * 0.045),
+                vec3(0.042, 0.01, 0.022),
+                rail,
+            );
         }
         m.shell(
             V_WEAPON,
@@ -833,7 +1325,12 @@ fn gun_into(m: &mut Model, id: usize) {
         );
         for side in [-1.0f32, 1.0] {
             for j in 0..4 {
-                m.boxc(V_WEAPON, vec3(side * 0.036, 0.03, -0.34 - j as f32 * 0.055), vec3(0.012, 0.03, 0.032), dark);
+                m.boxc(
+                    V_WEAPON,
+                    vec3(side * 0.036, 0.03, -0.34 - j as f32 * 0.055),
+                    vec3(0.012, 0.03, 0.032),
+                    dark,
+                );
             }
         }
         m.shell(
@@ -854,9 +1351,24 @@ fn gun_into(m: &mut Model, id: usize) {
             8,
             0x3a4447,
         );
-        m.boxc(V_WEAPON, vec3(0., 0.0, 0.2), vec3(0.046, 0.082, 0.2), 0x2a3236);
-        m.boxc(V_WEAPON, vec3(0., 0.046, 0.15), vec3(0.04, 0.028, 0.12), 0x20282b);
-        m.boxc(V_WEAPON, vec3(0., -0.022, 0.325), vec3(0.052, 0.125, 0.035), 0x1b2225);
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.0, 0.2),
+            vec3(0.046, 0.082, 0.2),
+            0x2a3236,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.046, 0.15),
+            vec3(0.04, 0.028, 0.12),
+            0x20282b,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0., -0.022, 0.325),
+            vec3(0.052, 0.125, 0.035),
+            0x1b2225,
+        );
         m.shell(
             V_WEAPON,
             vec3(0., -0.02, 0.02),
@@ -866,22 +1378,87 @@ fn gun_into(m: &mut Model, id: usize) {
             8,
             0x252d2f,
         );
-        m.boxc(V_WEAPON, vec3(0., -0.045, -0.055), vec3(0.02, 0.012, 0.09), dark);
-        m.boxc(V_WEAPON, vec3(0., -0.022, -0.165), vec3(0.058, 0.075, 0.1), 0x333d40);
+        m.boxc(
+            V_WEAPON,
+            vec3(0., -0.045, -0.055),
+            vec3(0.02, 0.012, 0.09),
+            dark,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0., -0.022, -0.165),
+            vec3(0.058, 0.075, 0.1),
+            0x333d40,
+        );
         // Optic: open rectangular frame centred on the aim line (0, 0.09).
         // The window interior stays transparent instead of capping the tube.
-        m.boxc(V_WEAPON, vec3(0., 0.064, -0.1), vec3(0.028, 0.018, 0.09), rail);
-        m.boxc(V_WEAPON, vec3(0., 0.114, -0.1), vec3(0.038, 0.006, 0.11), dark);
-        m.boxc(V_WEAPON, vec3(0., 0.066, -0.1), vec3(0.038, 0.006, 0.11), dark);
-        m.boxc(V_WEAPON, vec3(-0.019, 0.09, -0.1), vec3(0.006, 0.054, 0.11), dark);
-        m.boxc(V_WEAPON, vec3(0.019, 0.09, -0.1), vec3(0.006, 0.054, 0.11), dark);
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.064, -0.1),
+            vec3(0.028, 0.018, 0.09),
+            rail,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.114, -0.1),
+            vec3(0.038, 0.006, 0.11),
+            dark,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.066, -0.1),
+            vec3(0.038, 0.006, 0.11),
+            dark,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(-0.019, 0.09, -0.1),
+            vec3(0.006, 0.054, 0.11),
+            dark,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0.019, 0.09, -0.1),
+            vec3(0.006, 0.054, 0.11),
+            dark,
+        );
         // Slightly wider eyepiece rim for a readable sight picture.
-        m.boxc(V_WEAPON, vec3(0., 0.119, -0.045), vec3(0.044, 0.008, 0.014), 0x4b565a);
-        m.boxc(V_WEAPON, vec3(0., 0.061, -0.045), vec3(0.044, 0.008, 0.014), 0x4b565a);
-        m.boxc(V_WEAPON, vec3(-0.022, 0.09, -0.045), vec3(0.008, 0.046, 0.014), 0x4b565a);
-        m.boxc(V_WEAPON, vec3(0.022, 0.09, -0.045), vec3(0.008, 0.046, 0.014), 0x4b565a);
-        m.boxc(V_WEAPON, vec3(0., 0.121, -0.13), vec3(0.012, 0.004, 0.03), 0x7de0d0);
-        m.boxc(V_WEAPON, vec3(0., 0.08, -0.02), vec3(0.03, 0.02, 0.03), rail);
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.119, -0.045),
+            vec3(0.044, 0.008, 0.014),
+            0x4b565a,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.061, -0.045),
+            vec3(0.044, 0.008, 0.014),
+            0x4b565a,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(-0.022, 0.09, -0.045),
+            vec3(0.008, 0.046, 0.014),
+            0x4b565a,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0.022, 0.09, -0.045),
+            vec3(0.008, 0.046, 0.014),
+            0x4b565a,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.121, -0.13),
+            vec3(0.012, 0.004, 0.03),
+            0x7de0d0,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.08, -0.02),
+            vec3(0.03, 0.02, 0.03),
+            rail,
+        );
         // Angled foregrip
         m.shell(
             V_WEAPON,
@@ -902,8 +1479,18 @@ fn gun_into(m: &mut Model, id: usize) {
             8,
             dark,
         );
-        m.boxc(V_WEAPON, vec3(0.042, 0.02, -0.523), vec3(0.028, 0.028, 0.008), 0xcfd8c8);
-        m.boxc(V_WEAPON, vec3(0.03, 0.0, 0.14), vec3(0.01, 0.03, 0.04), 0x1f2628);
+        m.boxc(
+            V_WEAPON,
+            vec3(0.042, 0.02, -0.523),
+            vec3(0.028, 0.028, 0.008),
+            0xcfd8c8,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0.03, 0.0, 0.14),
+            vec3(0.01, 0.03, 0.04),
+            0x1f2628,
+        );
     }
 }
 
@@ -919,9 +1506,19 @@ fn knife_into(m: &mut Model) {
         0x262e30,
     );
     for j in 0..4 {
-        m.boxc(V_WEAPON, vec3(0., 0.008, 0.055 - j as f32 * 0.024), vec3(0.044, 0.058, 0.012), 0x1b2224);
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.008, 0.055 - j as f32 * 0.024),
+            vec3(0.044, 0.058, 0.012),
+            0x1b2224,
+        );
     }
-    m.boxc(V_WEAPON, vec3(0., 0.006, -0.058), vec3(0.075, 0.03, 0.018), 0x4a565b);
+    m.boxc(
+        V_WEAPON,
+        vec3(0., 0.006, -0.058),
+        vec3(0.075, 0.03, 0.018),
+        0x4a565b,
+    );
     // Clip-point blade
     m.shell(
         V_WEAPON,
@@ -932,11 +1529,26 @@ fn knife_into(m: &mut Model) {
         8,
         0xb9c4c8,
     );
-    m.boxc(V_WEAPON, vec3(0., 0.014, -0.14), vec3(0.006, 0.012, 0.14), 0xe4ecee);
+    m.boxc(
+        V_WEAPON,
+        vec3(0., 0.014, -0.14),
+        vec3(0.006, 0.012, 0.14),
+        0xe4ecee,
+    );
     for j in 0..5 {
-        m.boxc(V_WEAPON, vec3(0., -0.006, -0.075 - j as f32 * 0.018), vec3(0.028, 0.01, 0.008), 0x6d787c);
+        m.boxc(
+            V_WEAPON,
+            vec3(0., -0.006, -0.075 - j as f32 * 0.018),
+            vec3(0.028, 0.01, 0.008),
+            0x6d787c,
+        );
     }
-    m.boxc(V_WEAPON, vec3(0., 0.008, 0.092), vec3(0.03, 0.036, 0.02), 0x4a565b);
+    m.boxc(
+        V_WEAPON,
+        vec3(0., 0.008, 0.092),
+        vec3(0.03, 0.036, 0.02),
+        0x4a565b,
+    );
 }
 
 fn vm_model(id: usize) -> Model {
@@ -957,7 +1569,12 @@ fn vm_model(id: usize) -> Model {
             8,
             0x2d3639,
         );
-        m.boxc(V_MAG, vec3(0., -0.168, 0.027), vec3(0.058, 0.018, 0.09), 0x20282b);
+        m.boxc(
+            V_MAG,
+            vec3(0., -0.168, 0.027),
+            vec3(0.058, 0.018, 0.09),
+            0x20282b,
+        );
     } else if id == 1 {
         m.shell(
             V_MAG,
@@ -968,15 +1585,40 @@ fn vm_model(id: usize) -> Model {
             8,
             0x2d3639,
         );
-        m.boxc(V_MAG, vec3(0., -0.105, 0.02), vec3(0.048, 0.016, 0.072), 0x20282b);
+        m.boxc(
+            V_MAG,
+            vec3(0., -0.105, 0.02),
+            vec3(0.048, 0.016, 0.072),
+            0x20282b,
+        );
     }
     // Bolt / charging handle (bone 9).
     if id == 0 {
-        m.boxc(V_BOLT, vec3(0.036, 0.045, 0.0), vec3(0.032, 0.02, 0.028), 0x59666b);
-        m.boxc(V_BOLT, vec3(0.05, 0.045, 0.0), vec3(0.014, 0.03, 0.03), 0x242c2e);
+        m.boxc(
+            V_BOLT,
+            vec3(0.036, 0.045, 0.0),
+            vec3(0.032, 0.02, 0.028),
+            0x59666b,
+        );
+        m.boxc(
+            V_BOLT,
+            vec3(0.05, 0.045, 0.0),
+            vec3(0.014, 0.03, 0.03),
+            0x242c2e,
+        );
     } else if id == 2 {
-        m.boxc(V_BOLT, vec3(0.036, 0.04, 0.0), vec3(0.03, 0.02, 0.026), 0x59666b);
-        m.boxc(V_BOLT, vec3(0.052, 0.04, 0.0), vec3(0.016, 0.03, 0.03), 0x242c2e);
+        m.boxc(
+            V_BOLT,
+            vec3(0.036, 0.04, 0.0),
+            vec3(0.03, 0.02, 0.026),
+            0x59666b,
+        );
+        m.boxc(
+            V_BOLT,
+            vec3(0.052, 0.04, 0.0),
+            vec3(0.016, 0.03, 0.03),
+            0x242c2e,
+        );
     }
     // Injector (bone 8).
     m.shell(
@@ -1007,8 +1649,22 @@ fn vm_model(id: usize) -> Model {
         0xcfd6d2,
     );
     // Right hand (bone 7), wrist origin; weapon-space axes.
-    m.ellipsoid(V_RHAND, vec3(0., 0.038, -0.05), vec3(0.047, 0.048, 0.06), 10, 5, GLOVE);
-    m.ellipsoid(V_RHAND, vec3(0., 0.072, -0.08), vec3(0.04, 0.02, 0.03), 8, 4, 0x3a4547);
+    m.ellipsoid(
+        V_RHAND,
+        vec3(0., 0.038, -0.05),
+        vec3(0.047, 0.048, 0.06),
+        10,
+        5,
+        GLOVE,
+    );
+    m.ellipsoid(
+        V_RHAND,
+        vec3(0., 0.072, -0.08),
+        vec3(0.04, 0.02, 0.03),
+        8,
+        4,
+        0x3a4547,
+    );
     for i in 0..4 {
         m.boxc(
             V_RHAND,
@@ -1017,10 +1673,27 @@ fn vm_model(id: usize) -> Model {
             0x262e30,
         );
     }
-    m.boxc(V_RHAND, vec3(-0.038, 0.035, -0.06), vec3(0.026, 0.08, 0.032), 0x262e30);
-    m.boxc(V_RHAND, vec3(0.036, 0.055, -0.04), vec3(0.022, 0.058, 0.03), 0x262e30);
+    m.boxc(
+        V_RHAND,
+        vec3(-0.038, 0.035, -0.06),
+        vec3(0.026, 0.08, 0.032),
+        0x262e30,
+    );
+    m.boxc(
+        V_RHAND,
+        vec3(0.036, 0.055, -0.04),
+        vec3(0.022, 0.058, 0.03),
+        0x262e30,
+    );
     // Left hand (bone 6)
-    m.ellipsoid(V_LHAND, vec3(0., 0.05, -0.05), vec3(0.048, 0.04, 0.066), 10, 5, GLOVE);
+    m.ellipsoid(
+        V_LHAND,
+        vec3(0., 0.05, -0.05),
+        vec3(0.048, 0.04, 0.066),
+        10,
+        5,
+        GLOVE,
+    );
     for i in 0..4 {
         m.boxc(
             V_LHAND,
@@ -1029,8 +1702,18 @@ fn vm_model(id: usize) -> Model {
             0x262e30,
         );
     }
-    m.boxc(V_LHAND, vec3(0.056, 0.04, -0.055), vec3(0.022, 0.075, 0.052), 0x262e30);
-    m.boxc(V_LHAND, vec3(-0.03, 0.06, -0.03), vec3(0.024, 0.055, 0.03), 0x262e30);
+    m.boxc(
+        V_LHAND,
+        vec3(0.056, 0.04, -0.055),
+        vec3(0.022, 0.075, 0.052),
+        0x262e30,
+    );
+    m.boxc(
+        V_LHAND,
+        vec3(-0.03, 0.06, -0.03),
+        vec3(0.024, 0.055, 0.03),
+        0x262e30,
+    );
     // Sleeves: upper arms along -Y from shoulder, forearms along -Y from elbow.
     for (arm, fore) in [(V_LARM, V_LFORE), (V_RARM, V_RFORE)] {
         m.shell(
@@ -1069,11 +1752,27 @@ struct VmCache {
     skins: [Skin; 4],
 }
 thread_local! {
-    static VM: std::cell::RefCell<Option<VmCache>> = const { std::cell::RefCell::new(None) };
+    static VM: std::cell::RefCell<VmCache> = {
+            let models = [vm_model(0), vm_model(1), vm_model(2), vm_model(3)];
+            let skins = [
+                Skin::new(&models[0]),
+                Skin::new(&models[1]),
+                Skin::new(&models[2]),
+                Skin::new(&models[3]),
+            ];
+std::cell::RefCell::new(VmCache { models, skins })
+};
 }
 
 /// First-person weapon, hands and arms with procedural animation.
-pub fn viewmodel(g: &Game, time: f32, cam_pos: Vec3, cam_dir: Vec3, cam_up: Vec3, lighting: &Lighting) {
+pub fn viewmodel(
+    g: &Game,
+    time: f32,
+    cam_pos: Vec3,
+    cam_dir: Vec3,
+    cam_up: Vec3,
+    lighting: &Lighting,
+) {
     let right = cam_dir.cross(cam_up).normalize();
     let up = right.cross(cam_dir).normalize();
     let cam = Mat4::from_cols(
@@ -1132,8 +1831,8 @@ pub fn viewmodel(g: &Game, time: f32, cam_pos: Vec3, cam_dir: Vec3, cam_up: Vec3
     let bob_amp = (1. - aim * 0.85) * (0.55 + 0.45 * sprint);
     pos.x += phase.sin() * 0.011 * bob_amp;
     pos.y += (phase * 2.).sin() * 0.007 * bob_amp;
-    rot = rot * Quat::from_rotation_z(phase.sin() * 0.02 * bob_amp);
-    rot = rot * Quat::from_rotation_x((phase * 2.).cos() * 0.012 * bob_amp);
+    rot *= Quat::from_rotation_z(phase.sin() * 0.02 * bob_amp);
+    rot *= Quat::from_rotation_x((phase * 2.).cos() * 0.012 * bob_amp);
     // Look sway, damped while braced on the sights.
     let sway_k = 1. - aim * 0.88;
     pos.x += g.sway_x.value * sway_k;
@@ -1149,11 +1848,11 @@ pub fn viewmodel(g: &Game, time: f32, cam_pos: Vec3, cam_dir: Vec3, cam_up: Vec3
         * Quat::from_rotation_z(0.34 * sprint);
     // Crouch / slide
     pos.y -= crouch * 0.012;
-    rot = rot * Quat::from_rotation_z(slide * -0.26 + crouch * 0.04);
-    rot = rot * Quat::from_rotation_x(slide * -0.12);
+    rot *= Quat::from_rotation_z(slide * -0.26 + crouch * 0.04);
+    rot *= Quat::from_rotation_x(slide * -0.12);
     // Air / landing
     pos.y += air - land * 0.05;
-    rot = rot * Quat::from_rotation_x(land * 0.09);
+    rot *= Quat::from_rotation_x(land * 0.09);
     // Recoil
     pos.z += rec * (0.05 + g.gun as f32 * 0.02);
     pos.y += rec * 0.01;
@@ -1168,13 +1867,19 @@ pub fn viewmodel(g: &Game, time: f32, cam_pos: Vec3, cam_dir: Vec3, cam_up: Vec3
     pos.z += switch * 0.06;
     rot = rot * Quat::from_rotation_x(-switch * 0.55) * Quat::from_rotation_z(switch * 0.25);
     // Healing lowers the weapon
-    let heal_bend = if heal_t >= 0. { (heal_t * std::f32::consts::PI).sin() } else { 0. };
+    let heal_bend = if heal_t >= 0. {
+        (heal_t * std::f32::consts::PI).sin()
+    } else {
+        0.
+    };
     pos += vec3(-0.05, -0.085, 0.02) * heal_bend;
-    rot = rot
-        * Quat::from_rotation_z(-0.35 * heal_bend)
-        * Quat::from_rotation_x(0.18 * heal_bend);
+    rot = rot * Quat::from_rotation_z(-0.35 * heal_bend) * Quat::from_rotation_x(0.18 * heal_bend);
     // Reload tilt
-    let rl_bend = if reload_t >= 0. { (reload_t * std::f32::consts::PI).sin() } else { 0. };
+    let rl_bend = if reload_t >= 0. {
+        (reload_t * std::f32::consts::PI).sin()
+    } else {
+        0.
+    };
     pos += vec3(-0.03, -0.05, 0.01) * rl_bend;
     rot = rot
         * Quat::from_rotation_z(0.52 * rl_bend)
@@ -1264,7 +1969,7 @@ pub fn viewmodel(g: &Game, time: f32, cam_pos: Vec3, cam_dir: Vec3, cam_up: Vec3
         let t = reload_t;
         let mag_pt = wm.transform_point3(vec3(0.0, -0.21, -0.16) + mag_off);
         let bolt_pt = wm.transform_point3(vec3(0.05, 0.03, -0.01 + bolt_pull * 0.07));
-        if t >= 0.1 && t < 0.6 {
+        if (0.1..0.6).contains(&t) {
             let k = smooth01(((t - 0.1) / 0.1).min(1.)) * smooth01(((0.6 - t) / 0.1).min(1.));
             lh_pos = lh_pos.lerp(mag_pt, k);
         } else if t >= 0.8 {
@@ -1313,18 +2018,8 @@ pub fn viewmodel(g: &Game, time: f32, cam_pos: Vec3, cam_dir: Vec3, cam_up: Vec3
     bones[V_BOLT as usize] = cam * bolt_mat;
 
     VM.with(|cell| {
-        let mut opt = cell.borrow_mut();
-        if opt.is_none() {
-            let models = [vm_model(0), vm_model(1), vm_model(2), vm_model(3)];
-            let skins = [
-                Skin::new(&models[0]),
-                Skin::new(&models[1]),
-                Skin::new(&models[2]),
-                Skin::new(&models[3]),
-            ];
-            *opt = Some(VmCache { models, skins });
-        }
-        let cache = opt.as_mut().unwrap();
+        let mut cache = cell.borrow_mut();
+        let cache = &mut *cache;
         let skin = &mut cache.skins[g.gun];
         skin.spec = 0.34;
         let mut vl = lighting.clone();

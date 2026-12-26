@@ -69,10 +69,12 @@ fn magazines_switch_and_hit_detection() {
     g.guards.truncate(1);
     g.guards[0].p = vec3(0., 0., -2.);
     let gp = g.guards[0].p;
-    g.guards[0].stride.reset(gp,0.);
-    let target=actors::guard_pose(&g.guards[0],g.timer).bones[1].transform_point3(vec3(0.,0.17,0.))-g.cam_pos();
+    g.guards[0].stride.reset(gp, 0.);
+    let target = actors::guard_pose(&g.guards[0], g.timer).bones[1]
+        .transform_point3(vec3(0., 0.17, 0.))
+        - g.cam_pos();
     g.pitch = target.normalize().y.asin();
-    g.yaw=target.x.atan2(-target.z);
+    g.yaw = target.x.atan2(-target.z);
     tick(
         &mut g,
         &Controls {
@@ -168,7 +170,10 @@ fn agent_frame(g: &mut Game, d: Vec3, interact: bool) {
         .guards
         .iter()
         .filter(|e| e.hp > 0.)
-        .map(|e| actors::guard_pose(e,g.timer).bones[1].transform_point3(vec3(0.,0.17,0.))-g.cam_pos())
+        .map(|e| {
+            actors::guard_pose(e, g.timer).bones[1].transform_point3(vec3(0., 0.17, 0.))
+                - g.cam_pos()
+        })
         .filter(|v| {
             g.site
                 .blocks
@@ -177,7 +182,10 @@ fn agent_frame(g: &mut Game, d: Vec3, interact: bool) {
         })
         .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared()));
     let look = if let Some(v) = threat {
-        vec2(v.x.atan2(-v.z) - g.yaw - g.kick_y.value*0.035 - g.flinch.value*0.04, v.normalize().y.asin() - g.pitch-g.kick_p.value*0.035)
+        vec2(
+            v.x.atan2(-v.z) - g.yaw - g.kick_y.value * 0.035 - g.flinch.value * 0.04,
+            v.normalize().y.asin() - g.pitch - g.kick_p.value * 0.035,
+        )
     } else {
         Vec2::ZERO
     };
@@ -190,12 +198,23 @@ fn agent_frame(g: &mut Game, d: Vec3, interact: bool) {
             walk,
             look,
             fire: threat.is_some(),
-            heal: g.hp<50. && g.kits>0,
+            heal: g.hp < 50. && g.kits > 0,
             use_key: interact,
             ..input()
         },
     );
-    assert_ne!(g.mode, Mode::Down,"op {} stage {} time {} shots {} hits {} kills {} pos {:?}",g.op,g.stage,g.timer,g.shots,g.hits,g.kills,g.p);
+    assert_ne!(
+        g.mode,
+        Mode::Down,
+        "op {} stage {} time {} shots {} hits {} kills {} pos {:?}",
+        g.op,
+        g.stage,
+        g.timer,
+        g.shots,
+        g.hits,
+        g.kills,
+        g.p
+    );
 }
 #[test]
 fn walk_and_fight_through_all_missions() {
@@ -321,7 +340,10 @@ fn guard_poses_are_finite_and_grounded() {
             }
         }
         let torso = p.bones[0].w_axis.truncate();
-        assert!(torso.y < 0.75, "death {death} torso should lie low, got {torso:?}");
+        assert!(
+            torso.y < 0.75,
+            "death {death} torso should lie low, got {torso:?}"
+        );
     }
 }
 
@@ -342,8 +364,8 @@ fn knife_melee_kills_and_bodies_despawn() {
     );
     assert_eq!(g.gun, 3);
     frames(&mut g, &input(), 20);
-    g.guards[0].p=g.p-Vec3::Z*1.25;
-    g.guards[0].vel=Vec3::ZERO;
+    g.guards[0].p = g.p - Vec3::Z * 1.25;
+    g.guards[0].vel = Vec3::ZERO;
     let hp = g.guards[0].hp;
     tick(
         &mut g,
@@ -352,8 +374,8 @@ fn knife_melee_kills_and_bodies_despawn() {
             ..input()
         },
     );
-    assert_eq!(g.guards[0].hp,hp);
-    frames(&mut g,&input(),9);
+    assert_eq!(g.guards[0].hp, hp);
+    frames(&mut g, &input(), 9);
     assert!(g.guards[0].hp < hp, "knife should wound a guard in reach");
     assert!(g.melee_t > 0.);
     assert_eq!(g.shots, 0, "melee does not consume ammunition");
@@ -372,13 +394,16 @@ fn knife_melee_kills_and_bodies_despawn() {
             ..input()
         },
     );
-    frames(&mut g,&input(),9);
+    frames(&mut g, &input(), 9);
     assert!(g.guards[0].hp <= 0., "second slash finishes the guard");
     assert_eq!(g.guards.len(), 1);
     frames(&mut g, &input(), 60);
     assert_eq!(g.guards.len(), 1, "body remains during the first seconds");
     frames(&mut g, &input(), 140);
-    assert!(g.guards.is_empty(), "body is removed three seconds after death");
+    assert!(
+        g.guards.is_empty(),
+        "body is removed three seconds after death"
+    );
 }
 
 #[test]
@@ -434,7 +459,10 @@ fn ads_narrows_camera_and_stays_on_the_sight_line() {
     let (_, _, _, _, hip_fov) = g.camera();
     g.aim = 1.;
     let (_, _, _, _, ads_fov) = g.camera();
-    assert!(ads_fov < hip_fov - 15., "ADS should zoom: {hip_fov} -> {ads_fov}");
+    assert!(
+        ads_fov < hip_fov - 15.,
+        "ADS should zoom: {hip_fov} -> {ads_fov}"
+    );
     let eye = g.eye();
     let center = actors::vm_muzzle(&g, eye, g.dir(), Vec3::Y);
     assert!(center.is_finite());
@@ -503,51 +531,86 @@ fn walking_guards_keep_finite_pose_through_full_steps() {
 
 #[test]
 fn descending_player_lands_on_pallet_in_a_long_frame() {
-    let mut g=live(0);g.guards.clear();
-    g.p=vec3(-8.,0.43,-3.);g.vy=-4.;g.grounded=false;
-    tick(&mut g,&Controls{dt:0.045,..input()});
-    assert!((g.p.y-0.38).abs()<0.001 && g.grounded);
-    assert_eq!(g.cues.iter().filter(|&&c|c==Cue::Step).count(),1);
+    let mut g = live(0);
+    g.guards.clear();
+    g.p = vec3(-8., 0.43, -3.);
+    g.vy = -4.;
+    g.grounded = false;
+    tick(
+        &mut g,
+        &Controls {
+            dt: 0.045,
+            ..input()
+        },
+    );
+    assert!((g.p.y - 0.38).abs() < 0.001 && g.grounded);
+    assert_eq!(g.cues.iter().filter(|&&c| c == Cue::Step).count(), 1);
 }
 #[test]
-fn expanded_patrols_spawn_separated_inside_every_site(){
-    for mission in 0..profile::MISSIONS{let g=live(mission);
-        assert_eq!(g.guards.len(),[6,7,8,8,9][mission]);
-        for (i,e) in g.guards.iter().enumerate(){assert!(e.p.x.abs()<18. && e.p.z> -53. && e.p.z<7.);
-            assert!(g.site.blocks.iter().all(|b|!b.hit(e.p,0.4)));
-            assert!(g.guards[..i].iter().all(|a|a.p.distance(e.p)>0.99));}}
+fn expanded_patrols_spawn_separated_inside_every_site() {
+    for mission in 0..profile::MISSIONS {
+        let g = live(mission);
+        assert_eq!(g.guards.len(), [6, 7, 8, 8, 9][mission]);
+        for (i, e) in g.guards.iter().enumerate() {
+            assert!(e.p.x.abs() < 18. && e.p.z > -53. && e.p.z < 7.);
+            assert!(g.site.blocks.iter().all(|b| !b.hit(e.p, 0.4)));
+            assert!(g.guards[..i].iter().all(|a| a.p.distance(e.p) > 0.99));
+        }
+    }
 }
 
 #[test]
-fn melee_sweep_respects_cover_and_never_hits_twice(){
-    let mut g=live(0);
+fn melee_sweep_respects_cover_and_never_hits_twice() {
+    let mut g = live(0);
     g.guards.truncate(1);
-    let enemy=g.p-Vec3::Z*1.35;
-    g.guards[0].p=enemy;
-    g.guards[0].home=enemy;
-    g.guards[0].stride.reset(enemy,0.);
-    g.site.blocks.push(campaign::Block{p:g.p+vec3(0.,1.,-0.65),size:vec3(3.,2.,0.22),kind:0});
-    g.gun=3;
-    let hp=g.guards[0].hp;
-    tick(&mut g,&Controls{fire:true,..input()});
-    frames(&mut g,&input(),24);
-    assert_eq!(g.guards[0].hp,hp);
+    let enemy = g.p - Vec3::Z * 1.35;
+    g.guards[0].p = enemy;
+    g.guards[0].home = enemy;
+    g.guards[0].stride.reset(enemy, 0.);
+    g.site.blocks.push(campaign::Block {
+        p: g.p + vec3(0., 1., -0.65),
+        size: vec3(3., 2., 0.22),
+        kind: 0,
+    });
+    g.gun = 3;
+    let hp = g.guards[0].hp;
+    tick(
+        &mut g,
+        &Controls {
+            fire: true,
+            ..input()
+        },
+    );
+    frames(&mut g, &input(), 24);
+    assert_eq!(g.guards[0].hp, hp);
     g.site.blocks.pop();
-    g.guards[0].hp=300.;
-    g.guards[0].p=enemy;
-    frames(&mut g,&input(),4);
-    tick(&mut g,&Controls{fire:true,..input()});
-    frames(&mut g,&input(),23);
-    assert_eq!(g.guards[0].hp,300.-GUNS[3].3);
+    g.guards[0].hp = 300.;
+    g.guards[0].p = enemy;
+    frames(&mut g, &input(), 4);
+    tick(
+        &mut g,
+        &Controls {
+            fire: true,
+            ..input()
+        },
+    );
+    frames(&mut g, &input(), 23);
+    assert_eq!(g.guards[0].hp, 300. - GUNS[3].3);
 }
 
 #[test]
-fn fps_meter_exceeds_sixty_and_resolution_recovers_after_slow_frames(){
-    let mut stats=FrameStats::default();
-    for _ in 0..120 {stats.sample(1./120.,true);}
-    assert!((stats.fps-120.).abs()<0.1);
-    for _ in 0..48 {stats.sample(0.04,true);}
-    assert_eq!(stats.scale(),0.625);
-    for _ in 0..300 {stats.sample(0.015,true);}
-    assert_eq!(stats.scale(),1.);
+fn fps_meter_exceeds_sixty_and_resolution_recovers_after_slow_frames() {
+    let mut stats = FrameStats::default();
+    for _ in 0..120 {
+        stats.sample(1. / 120., true);
+    }
+    assert!((stats.fps - 120.).abs() < 0.1);
+    for _ in 0..48 {
+        stats.sample(0.04, true);
+    }
+    assert_eq!(stats.scale(), 0.625);
+    for _ in 0..300 {
+        stats.sample(0.015, true);
+    }
+    assert_eq!(stats.scale(), 1.);
 }

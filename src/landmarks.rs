@@ -41,7 +41,11 @@ fn cold_store(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut B
             let dz = *z - 3.6 + j as f32 * 7.2;
             base.brick(vec3(x + 6.34, 2.6, dz), vec3(0.16, 4.0, 4.2), 0x516671);
             for k in 0..6 {
-                trim.brick(vec3(x + 6.44, 0.9 + k as f32 * 0.62, dz), vec3(0.08, 0.1, 4.0), 0x394852);
+                trim.brick(
+                    vec3(x + 6.44, 0.9 + k as f32 * 0.62, dz),
+                    vec3(0.08, 0.1, 4.0),
+                    0x394852,
+                );
             }
             glow.brick(vec3(x + 6.43, 5.3, dz), vec3(0.06, 0.34, 1.6), 0x9fe6ff);
         }
@@ -50,22 +54,62 @@ fn cold_store(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut B
             let cz = *z - 5.4 + j as f32 * 5.4;
             base.brick(vec3(x - 1.5, 9.25, cz), vec3(2.8, 0.9, 2.4), 0x526672);
             trim.brick(vec3(x - 1.5, 9.74, cz), vec3(2.2, 0.12, 2.2), 0x2c3a42);
-            trim.drum(vec3(x - 1.5, 9.8, cz), vec2(0.9, 0.9), 0.14, 1., 12, 0x71868f);
+            trim.drum(
+                vec3(x - 1.5, 9.8, cz),
+                vec2(0.9, 0.9),
+                0.14,
+                1.,
+                12,
+                0x71868f,
+            );
         }
         if i == 0 {
             base.brick(vec3(x - 4.6, 9.8, *z + 3.2), vec3(1.4, 2.4, 1.4), dark);
-            glow.brick(vec3(x - 4.6, 11.08, *z + 3.2), vec3(0.5, 0.16, 0.5), 0x9fe6ff);
+            glow.brick(
+                vec3(x - 4.6, 11.08, *z + 3.2),
+                vec3(0.5, 0.16, 0.5),
+                0x9fe6ff,
+            );
         }
     }
     // Cryo storage tanks on the north-west apron.
-    for (x, z, r, h) in [(-27.5f32, -57.5f32, 2.6f32, 6.4f32), (-35.0, -56.5, 2.2, 5.4)] {
+    for (x, z, r, h) in [
+        (-27.5f32, -57.5f32, 2.6f32, 6.4f32),
+        (-35.0, -56.5, 2.2, 5.4),
+    ] {
         base.drum(vec3(x, 0., z), vec2(r, r), h, 1., 16, 0x9db4be);
-        base.drum(vec3(x, h, z), vec2(r * 0.94, r * 0.94), 0.6, 0.82, 16, 0x738892);
+        base.drum(
+            vec3(x, h, z),
+            vec2(r * 0.94, r * 0.94),
+            0.6,
+            0.82,
+            16,
+            0x738892,
+        );
         for y in [1.2, 3.4, 5.2] {
-            trim.drum(vec3(x, y, z), vec2(r + 0.04, r + 0.04), 0.16, 1., 16, 0x516672);
+            trim.drum(
+                vec3(x, y, z),
+                vec2(r + 0.04, r + 0.04),
+                0.16,
+                1.,
+                16,
+                0x516672,
+            );
         }
-        trim.beam(vec3(x, h + 0.5, z), vec3(x, h + 1.8, z), 0.24, 0.24, 0x44545d);
-        trim.beam(vec3(x - 1.5, h + 1.8, z), vec3(x + 1.5, h + 1.8, z), 0.2, 0.2, 0x44545d);
+        trim.beam(
+            vec3(x, h + 0.5, z),
+            vec3(x, h + 1.8, z),
+            0.24,
+            0.24,
+            0x44545d,
+        );
+        trim.beam(
+            vec3(x - 1.5, h + 1.8, z),
+            vec3(x + 1.5, h + 1.8, z),
+            0.2,
+            0.2,
+            0x44545d,
+        );
         glow.ellipsoid(vec3(x, h + 1.95, z), Vec3::splat(0.16), 8, 4, 0x9fe6ff);
     }
     props::pipe_run(
@@ -86,9 +130,27 @@ fn cold_store(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut B
     base.brick(vec3(sx, 0.85, sz), vec3(8.6, 2.2, 34.0), 0x9c4038);
     base.brick(vec3(sx, 2.05, sz), vec3(9.1, 0.5, 34.6), 0x30414c);
     base.brick(vec3(sx, -0.35, sz), vec3(8.0, 0.5, 33.4), 0x1d2c36);
-    base.cone(vec3(sx, 0.85, sz - 17.0), vec3(sx, 0.85, sz - 24.5), 4.3, 12, 0x9c4038);
-    base.cone(vec3(sx, 2.05, sz - 17.0), vec3(sx, 2.05, sz - 22.2), 4.4, 12, 0x30414c);
-    base.cone(vec3(sx, -0.35, sz - 16.7), vec3(sx, -0.35, sz - 23.4), 3.9, 12, 0x1d2c36);
+    base.cone(
+        vec3(sx, 0.85, sz - 17.0),
+        vec3(sx, 0.85, sz - 24.5),
+        4.3,
+        12,
+        0x9c4038,
+    );
+    base.cone(
+        vec3(sx, 2.05, sz - 17.0),
+        vec3(sx, 2.05, sz - 22.2),
+        4.4,
+        12,
+        0x30414c,
+    );
+    base.cone(
+        vec3(sx, -0.35, sz - 16.7),
+        vec3(sx, -0.35, sz - 23.4),
+        3.9,
+        12,
+        0x1d2c36,
+    );
     // Bridge block near the stern.
     base.brick(vec3(sx, 3.3, sz + 10.4), vec3(6.4, 2.2, 8.2), 0xd5e0e4);
     base.brick(vec3(sx, 3.45, sz + 10.4), vec3(6.6, 0.42, 8.4), 0x496273);
@@ -105,16 +167,64 @@ fn cold_store(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut B
         }
     }
     // Funnel and mast.
-    base.drum(vec3(sx, 5.9, sz + 13.6), vec2(0.64, 0.64), 2.2, 0.92, 12, 0xd5e0e4);
-    base.drum(vec3(sx, 7.7, sz + 13.6), vec2(0.68, 0.68), 0.42, 1., 12, 0x3f6f8b);
-    trim.beam(vec3(sx, 6.3, sz + 8.8), vec3(sx, 11.4, sz + 8.8), 0.1, 0.1, 0x93a2a8);
-    trim.beam(vec3(sx - 1.2, 9.6, sz + 8.8), vec3(sx + 1.2, 9.6, sz + 8.8), 0.06, 0.06, 0x93a2a8);
+    base.drum(
+        vec3(sx, 5.9, sz + 13.6),
+        vec2(0.64, 0.64),
+        2.2,
+        0.92,
+        12,
+        0xd5e0e4,
+    );
+    base.drum(
+        vec3(sx, 7.7, sz + 13.6),
+        vec2(0.68, 0.68),
+        0.42,
+        1.,
+        12,
+        0x3f6f8b,
+    );
+    trim.beam(
+        vec3(sx, 6.3, sz + 8.8),
+        vec3(sx, 11.4, sz + 8.8),
+        0.1,
+        0.1,
+        0x93a2a8,
+    );
+    trim.beam(
+        vec3(sx - 1.2, 9.6, sz + 8.8),
+        vec3(sx + 1.2, 9.6, sz + 8.8),
+        0.06,
+        0.06,
+        0x93a2a8,
+    );
     glow.ellipsoid(vec3(sx, 11.55, sz + 8.8), Vec3::splat(0.18), 8, 4, 0x9fe6ff);
     // Angled deck crane amidships.
-    base.beam(vec3(sx - 2.4, 2.4, sz - 3.0), vec3(sx - 2.4, 7.4, sz - 3.0), 0.34, 0.34, 0xd0a04a);
-    base.beam(vec3(sx - 2.4, 7.2, sz - 3.0), vec3(sx - 1.2, 9.2, sz - 10.5), 0.26, 0.26, 0xd0a04a);
-    trim.beam(vec3(sx - 1.2, 9.2, sz - 10.5), vec3(sx - 1.2, 3.4, sz - 10.5), 0.05, 0.05, 0x262e32);
-    base.brick(vec3(sx - 1.2, 3.2, sz - 10.5), vec3(1.1, 0.7, 0.9), 0x3b464c);
+    base.beam(
+        vec3(sx - 2.4, 2.4, sz - 3.0),
+        vec3(sx - 2.4, 7.4, sz - 3.0),
+        0.34,
+        0.34,
+        0xd0a04a,
+    );
+    base.beam(
+        vec3(sx - 2.4, 7.2, sz - 3.0),
+        vec3(sx - 1.2, 9.2, sz - 10.5),
+        0.26,
+        0.26,
+        0xd0a04a,
+    );
+    trim.beam(
+        vec3(sx - 1.2, 9.2, sz - 10.5),
+        vec3(sx - 1.2, 3.4, sz - 10.5),
+        0.05,
+        0.05,
+        0x262e32,
+    );
+    base.brick(
+        vec3(sx - 1.2, 3.2, sz - 10.5),
+        vec3(1.1, 0.7, 0.9),
+        0x3b464c,
+    );
     // Broken ice sheets and floes in the basin.
     for (x, z, rx, rz) in [
         (24.0f32, -34.0f32, 2.6f32, 3.8f32),
@@ -127,9 +237,21 @@ fn cold_store(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut B
         (42.0, 6.0, 2.2, 2.0),
     ] {
         base.ellipsoid(vec3(x, -0.3, z), vec3(rx, 0.12, rz), 9, 3, frost);
-        trim.ellipsoid(vec3(x + rx * 0.2, -0.26, z - rz * 0.1), vec3(rx * 0.6, 0.06, rz * 0.55), 8, 3, 0xb7d4de);
+        trim.ellipsoid(
+            vec3(x + rx * 0.2, -0.26, z - rz * 0.1),
+            vec3(rx * 0.6, 0.06, rz * 0.55),
+            8,
+            3,
+            0xb7d4de,
+        );
     }
-    halo.ellipsoid_c(vec3(sx, 11.55, sz + 8.8), Vec3::splat(1.2), 10, 5, with_alpha(ink(0x9fe6ff), 0.14));
+    halo.ellipsoid_c(
+        vec3(sx, 11.55, sz + 8.8),
+        Vec3::splat(1.2),
+        10,
+        5,
+        with_alpha(ink(0x9fe6ff), 0.14),
+    );
     let _ = t;
 }
 
@@ -159,9 +281,19 @@ fn relay_hill(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut B
     base.brick(vec3(-1.0, 10.1, -70.2), vec3(7.6, 1.9, 3.8), 0x7d6c70);
     base.brick(vec3(-1.0, 11.14, -70.2), vec3(8.0, 0.28, 4.2), 0x4c4349);
     for j in 0..4 {
-        glow.brick(vec3(-3.6 + j as f32 * 1.8, 10.35, -68.28), vec3(1.1, 0.46, 0.05), 0x7ddbc9);
+        glow.brick(
+            vec3(-3.6 + j as f32 * 1.8, 10.35, -68.28),
+            vec3(1.1, 0.46, 0.05),
+            0x7ddbc9,
+        );
     }
-    trim.beam(vec3(2.8, 11.2, -70.2), vec3(2.8, 15.6, -70.2), 0.1, 0.1, 0x8a8f92);
+    trim.beam(
+        vec3(2.8, 11.2, -70.2),
+        vec3(2.8, 15.6, -70.2),
+        0.1,
+        0.1,
+        0x8a8f92,
+    );
     glow.ellipsoid(vec3(2.8, 15.72, -70.2), Vec3::splat(0.16), 8, 4, 0xff5a45);
     // Radome on a short tower.
     let rx = -5.6;
@@ -217,7 +349,13 @@ fn relay_hill(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut B
     // Antenna bays and a large dish slung on the tower.
     for (i, y) in [14.5f32, 18.8, 23.0].iter().enumerate() {
         let w = 2.6 - i as f32 * 0.5;
-        trim.beam(vec3(tx - w, *y, tz), vec3(tx + w, *y, tz), 0.16, 0.16, 0x9a938c);
+        trim.beam(
+            vec3(tx - w, *y, tz),
+            vec3(tx + w, *y, tz),
+            0.16,
+            0.16,
+            0x9a938c,
+        );
         for k in 0..3 {
             let ax = tx - w + 0.5 + k as f32 * (w * 2. - 1.0) / 2.;
             base.drum(vec3(ax, *y, tz), vec2(0.18, 0.18), 1.5, 0.9, 8, 0xb9b2aa);
@@ -237,18 +375,59 @@ fn relay_hill(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut B
         trim.beam(p0, p1, 0.08, 0.08, 0x9fa4a0);
         trim.beam(dish, dish + (p0 - dish) * 0.85, 0.045, 0.045, 0x8b8f8c);
     }
-    glow.ellipsoid(dish + q * vec3(0., 0., 0.55), Vec3::splat(0.22), 8, 4, 0x7ddbc9);
+    glow.ellipsoid(
+        dish + q * vec3(0., 0., 0.55),
+        Vec3::splat(0.22),
+        8,
+        4,
+        0x7ddbc9,
+    );
     // Tower cap and beacon.
-    base.cone(vec3(tx, top, tz), vec3(tx, top + 4.2, tz), 0.55, 10, 0x8d847e);
+    base.cone(
+        vec3(tx, top, tz),
+        vec3(tx, top + 4.2, tz),
+        0.55,
+        10,
+        0x8d847e,
+    );
     glow.ellipsoid(vec3(tx, top + 4.45, tz), Vec3::splat(0.3), 10, 5, 0xff5a45);
-    halo.ellipsoid_c(vec3(tx, top + 4.45, tz), Vec3::splat(1.3), 10, 5, with_alpha(ink(0xff5a45), 0.16));
+    halo.ellipsoid_c(
+        vec3(tx, top + 4.45, tz),
+        Vec3::splat(1.3),
+        10,
+        5,
+        with_alpha(ink(0xff5a45), 0.16),
+    );
+    props::fence_run(
+        base,
+        trim,
+        vec3(-12., 1., -60.),
+        vec3(12., 1., -60.),
+        1.8,
+        0x69787c,
+    );
+    props::horn(base, trim, vec3(-17., 9., -64.5), 0.4, 0x8c9795);
     // Secondary masts flanking the ridge.
     props::mast(base, trim, glow, vec3(-17.0, 2.2, -64.5), 16.0, 0);
     props::mast(base, trim, glow, vec3(19.0, 2.0, -65.5), 19.0, 0);
     props::mast(base, trim, glow, vec3(31.0, 1.2, -68.0), 13.0, 0);
     // Cables down the ridge toward the yard.
-    trim.cable(vec3(tx - 1.0, 13.8, tz + 1.4), vec3(19.0, 12.0, -65.5), 3.2, 0.06, 0x2c2a30, 10);
-    trim.cable(vec3(tx - 1.0, 18.0, tz + 1.4), vec3(-17.0, 10.5, -64.5), 3.6, 0.06, 0x2c2a30, 10);
+    trim.cable(
+        vec3(tx - 1.0, 13.8, tz + 1.4),
+        vec3(19.0, 12.0, -65.5),
+        3.2,
+        0.06,
+        0x2c2a30,
+        10,
+    );
+    trim.cable(
+        vec3(tx - 1.0, 18.0, tz + 1.4),
+        vec3(-17.0, 10.5, -64.5),
+        3.6,
+        0.06,
+        0x2c2a30,
+        10,
+    );
     let _ = t;
 }
 
@@ -292,10 +471,28 @@ fn quay(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut Batch, 
             0xffcf86,
         );
     }
-    base.brick(vec3(sx + 1.5, 7.7, sz + 11.0), vec3(1.5, 2.2, 1.7), 0x3b464c);
-    base.brick(vec3(sx + 1.5, 8.88, sz + 11.0), vec3(1.6, 0.16, 1.8), 0x232b2f);
-    trim.beam(vec3(sx + 1.5, 8.9, sz + 11.0), vec3(sx + 1.5, 11.2, sz + 11.0), 0.12, 0.12, 0x6b7477);
-    glow.brick(vec3(sx + 1.5, 11.28, sz + 11.0), vec3(0.16, 0.16, 0.16), 0xff6a4d);
+    base.brick(
+        vec3(sx + 1.5, 7.7, sz + 11.0),
+        vec3(1.5, 2.2, 1.7),
+        0x3b464c,
+    );
+    base.brick(
+        vec3(sx + 1.5, 8.88, sz + 11.0),
+        vec3(1.6, 0.16, 1.8),
+        0x232b2f,
+    );
+    trim.beam(
+        vec3(sx + 1.5, 8.9, sz + 11.0),
+        vec3(sx + 1.5, 11.2, sz + 11.0),
+        0.12,
+        0.12,
+        0x6b7477,
+    );
+    glow.brick(
+        vec3(sx + 1.5, 11.28, sz + 11.0),
+        vec3(0.16, 0.16, 0.16),
+        0xff6a4d,
+    );
     // Deck container rows
     let cols = [0x9b5847, 0x466f7a, 0x8a7a4e, 0x5a6f55];
     for row in 0..2 {
@@ -304,10 +501,18 @@ fn quay(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut Batch, 
             let cz = sz - 16.0 + j as f32 * 5.2;
             for lvl in 0..2 {
                 let c = cols[(row + j + lvl) % cols.len()];
-                base.brick(vec3(cx, 2.95 + lvl as f32 * 2.62, cz), vec3(4.2, 2.5, 4.9), c);
+                base.brick(
+                    vec3(cx, 2.95 + lvl as f32 * 2.62, cz),
+                    vec3(4.2, 2.5, 4.9),
+                    c,
+                );
                 for k in 0..7 {
                     trim.brick(
-                        vec3(cx - 1.9 + k as f32 * 0.63, 2.95 + lvl as f32 * 2.62, cz + 2.47),
+                        vec3(
+                            cx - 1.9 + k as f32 * 0.63,
+                            2.95 + lvl as f32 * 2.62,
+                            cz + 2.47,
+                        ),
                         vec3(0.16, 2.3, 0.05),
                         props::shade_u32(c, 0.78),
                     );
@@ -317,7 +522,14 @@ fn quay(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut Batch, 
     }
     // Mooring lines to the quay bollards.
     for z in [-34.0, -10.0] {
-        base.cable(vec3(20.0, 0.85, z), vec3(sx - 4.6, 2.35, z + 2.5), 0.5, 0.045, 0x9d8d6c, 8);
+        base.cable(
+            vec3(20.0, 0.85, z),
+            vec3(sx - 4.6, 2.35, z + 2.5),
+            0.5,
+            0.045,
+            0x9d8d6c,
+            8,
+        );
     }
     // Warehouse roofs along the west side.
     for (i, z) in [-44.0f32, -20.0, 2.0].iter().enumerate() {
@@ -337,7 +549,11 @@ fn quay(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut Batch, 
             }
         }
         for j in 0..3 {
-            glow.brick(vec3(x + 6.03, 3.4, *z - 4.2 + j as f32 * 4.2), vec3(0.04, 0.7, 1.6), 0xf0c684);
+            glow.brick(
+                vec3(x + 6.03, 3.4, *z - 4.2 + j as f32 * 4.2),
+                vec3(0.04, 0.7, 1.6),
+                0xf0c684,
+            );
         }
     }
     // Lighthouse on the breakwater.
@@ -345,19 +561,54 @@ fn quay(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut Batch, 
     let lz = -68.0;
     base.drum(vec3(lx, -0.4, lz), vec2(1.7, 1.7), 9.0, 0.72, 14, 0xe4dfd0);
     for i in 0..4 {
-        trim.drum(vec3(lx, 0.4 + i as f32 * 2.3, lz), vec2(1.72 - i as f32 * 0.12, 1.72 - i as f32 * 0.12), 1.0, 0.86, 14, 0xa8503f);
+        trim.drum(
+            vec3(lx, 0.4 + i as f32 * 2.3, lz),
+            vec2(1.72 - i as f32 * 0.12, 1.72 - i as f32 * 0.12),
+            1.0,
+            0.86,
+            14,
+            0xa8503f,
+        );
     }
     glow.drum(vec3(lx, 8.6, lz), vec2(1.15, 1.15), 1.1, 1., 12, 0xffe6a8);
     base.cone(vec3(lx, 9.7, lz), vec3(lx, 11.4, lz), 1.5, 12, 0x3a474d);
-    halo.cone_c(vec3(lx, 9.2, lz), vec3(lx + 26.0, 7.5, lz + 10.0), 3.4, 12, with_alpha(ink(0xffe2a8), 0.07));
-    halo.ellipsoid_c(vec3(lx, 9.15, lz), vec3(1.9, 1.9, 1.9), 10, 5, with_alpha(ink(0xffe2a8), 0.14));
+    halo.cone_c(
+        vec3(lx, 9.2, lz),
+        vec3(lx + 26.0, 7.5, lz + 10.0),
+        3.4,
+        12,
+        with_alpha(ink(0xffe2a8), 0.07),
+    );
+    halo.ellipsoid_c(
+        vec3(lx, 9.15, lz),
+        vec3(1.9, 1.9, 1.9),
+        10,
+        5,
+        with_alpha(ink(0xffe2a8), 0.14),
+    );
 }
 
 fn array(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut Batch, t: &Theme) {
     // Three large relay dishes outside the perimeter.
-    for (i, (x, z, r)) in [(-27.0f32, -58.0f32, 3.6f32), (-2.0, -62.0, 4.0), (24.0, -59.0, 3.4)].iter().enumerate() {
+    for (i, (x, z, r)) in [
+        (-27.0f32, -58.0f32, 3.6f32),
+        (-2.0, -62.0, 4.0),
+        (24.0, -59.0, 3.4),
+    ]
+    .iter()
+    .enumerate()
+    {
         let yaw = [-0.5f32, 0.15, 0.65][i];
-        static_dish(base, trim, glow, vec3(*x, 0., *z), 9.5, *r, yaw, 0.72 + i as f32 * 0.05);
+        static_dish(
+            base,
+            trim,
+            glow,
+            vec3(*x, 0., *z),
+            9.5,
+            *r,
+            yaw,
+            0.72 + i as f32 * 0.05,
+        );
     }
     // Communications mast with red beacon.
     props::mast(base, trim, glow, vec3(-23.5, 0., -40.0), 23.0, 0);
@@ -365,13 +616,43 @@ fn array(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut Batch,
     // Fuel storage tanks.
     for (x, z, r, h) in [(-27.0, -14.0, 3.6, 5.4), (-28.0, -3.0, 2.8, 4.4)] {
         base.drum(vec3(x, 0., z), vec2(r, r), h, 1., 16, 0xb9ad93);
-        base.drum(vec3(x, h, z), vec2(r * 1.02, r * 1.02), 0.28, 0.86, 16, 0x8e8168);
+        base.drum(
+            vec3(x, h, z),
+            vec2(r * 1.02, r * 1.02),
+            0.28,
+            0.86,
+            16,
+            0x8e8168,
+        );
         for j in 0..3 {
-            trim.drum(vec3(x, 0.6 + j as f32 * 1.5, z), vec2(r + 0.04, r + 0.04), 0.12, 1., 16, 0x6f6a5c);
+            trim.drum(
+                vec3(x, 0.6 + j as f32 * 1.5, z),
+                vec2(r + 0.04, r + 0.04),
+                0.12,
+                1.,
+                16,
+                0x6f6a5c,
+            );
         }
-        trim.beam(vec3(x, h + 0.2, z), vec3(x, h + 0.9, z), 0.16, 0.16, 0x5a6468);
+        trim.beam(
+            vec3(x, h + 0.2, z),
+            vec3(x, h + 0.9, z),
+            0.16,
+            0.16,
+            0x5a6468,
+        );
     }
-    props::pipe_run(base, trim, &[vec3(-26.4, 0.8, -14.0), vec3(-22.5, 0.8, -14.0), vec3(-22.5, 0.8, -10.0)], 0.16, 0x8b7a5e);
+    props::pipe_run(
+        base,
+        trim,
+        &[
+            vec3(-26.4, 0.8, -14.0),
+            vec3(-22.5, 0.8, -14.0),
+            vec3(-22.5, 0.8, -10.0),
+        ],
+        0.16,
+        0x8b7a5e,
+    );
     // Solar field to the east beyond the wall.
     for i in 0..7 {
         props::solar_panel(base, trim, vec3(24.0, 0., 2.0 - i as f32 * 5.4), 0.1);
@@ -382,6 +663,7 @@ fn array(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut Batch,
     let _ = t;
 }
 
+#[allow(clippy::too_many_arguments)]
 fn static_dish(
     base: &mut Batch,
     trim: &mut Batch,
@@ -437,7 +719,12 @@ fn static_dish(
             let point = |rad: f32, zz: f32, a: f32| {
                 center + dir * zz + right * (a.cos() * rad) + down * (a.sin() * rad)
             };
-            let pts = [point(rad0, z0, a0), point(rad1, z1, a0), point(rad1, z1, a1), point(rad0, z0, a1)];
+            let pts = [
+                point(rad0, z0, a0),
+                point(rad1, z1, a0),
+                point(rad1, z1, a1),
+                point(rad0, z0, a1),
+            ];
             let c = if (r + j) % 2 == 0 { 0x9fabb0 } else { 0x8d999f };
             let mid = (pts[0] + pts[1] + pts[2] + pts[3]) * 0.25;
             let radial = (right * a0.cos() + down * a0.sin()) * (0.25 + t0 * 0.4);
@@ -455,12 +742,30 @@ fn static_dish(
         trim.beam(p0, p1, 0.16, 0.16, 0x59646a);
     }
     // Hub and back ribs.
-    trim.ellipsoid(center - dir * 0.12, Vec3::splat(radius * 0.16), 10, 5, 0x5c6462);
+    trim.ellipsoid(
+        center - dir * 0.12,
+        Vec3::splat(radius * 0.16),
+        10,
+        5,
+        0x5c6462,
+    );
     // Feed horn on three struts.
     let feed = center + dir * (radius * 1.02);
-    base.cone(center + dir * (radius * 0.26), feed, radius * 0.16, 10, 0x6a6f6c);
+    base.cone(
+        center + dir * (radius * 0.26),
+        feed,
+        radius * 0.16,
+        10,
+        0x6a6f6c,
+    );
     trim.ellipsoid(feed, Vec3::splat(radius * 0.1), 8, 4, 0x4b5352);
-    glow.ellipsoid(feed + dir * 0.06, Vec3::splat(radius * 0.055), 8, 4, 0x7ddbc9);
+    glow.ellipsoid(
+        feed + dir * 0.06,
+        Vec3::splat(radius * 0.055),
+        8,
+        4,
+        0x7ddbc9,
+    );
     for j in 0..3 {
         let a = j as f32 * std::f32::consts::TAU / 3. + 0.4;
         let rim = center + dir * (radius * 0.34) + (right * a.cos() + down * a.sin()) * radius;
@@ -478,7 +783,11 @@ fn floodgate(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut Ba
         base.brick(vec3(x, 14.3, z), vec3(7.6, 0.6, 8.6), dark);
         base.brick(vec3(x, 2.0, z + 4.2), vec3(5.2, 4.0, 0.8), 0x4a565e);
         for j in 0..5 {
-            trim.brick(vec3(x, 2.2 + j as f32 * 2.4, z + 4.05), vec3(6.4, 0.12, 0.1), dark);
+            trim.brick(
+                vec3(x, 2.2 + j as f32 * 2.4, z + 4.05),
+                vec3(6.4, 0.12, 0.1),
+                dark,
+            );
         }
         // Gate slot guides
         for side in [-1., 1.] {
@@ -492,12 +801,28 @@ fn floodgate(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut Ba
         }
         // Counterweight and chain
         trim.brick(vec3(x, 11.4, z + 5.0), vec3(1.5, 2.2, 0.9), 0x343e45);
-        trim.beam(vec3(x, 12.5, z + 5.0), vec3(x, 14.2, z + 5.0), 0.14, 0.14, 0x707a7d);
+        trim.beam(
+            vec3(x, 12.5, z + 5.0),
+            vec3(x, 14.2, z + 5.0),
+            0.14,
+            0.14,
+            0x707a7d,
+        );
         glow.ellipsoid(vec3(x, 15.0, z + 3.6), Vec3::splat(0.3), 10, 5, 0xff5a45);
-        halo.ellipsoid_c(vec3(x, 15.0, z + 3.6), Vec3::splat(1.1), 10, 5, with_alpha(ink(0xff5a45), 0.16));
+        halo.ellipsoid_c(
+            vec3(x, 15.0, z + 3.6),
+            Vec3::splat(1.1),
+            10,
+            5,
+            with_alpha(ink(0xff5a45), 0.16),
+        );
         // Lit control cabin window
         glow.brick(vec3(x + 1.4, 9.0, z + 4.07), vec3(1.8, 1.1, 0.05), 0xffd28a);
-        trim.brick(vec3(x + 1.4, 9.0, z + 4.09), vec3(0.08, 1.1, 0.04), 0x2a3338);
+        trim.brick(
+            vec3(x + 1.4, 9.0, z + 4.09),
+            vec3(0.08, 1.1, 0.04),
+            0x2a3338,
+        );
     }
     // Sluice gate panel between the towers
     let gx = -3.0;
@@ -519,23 +844,53 @@ fn floodgate(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut Ba
     trim.brick(vec3(gx, 14.75, z + 1.4), vec3(24.0, 0.12, 0.12), 0x7d8a8e);
     trim.brick(vec3(gx, 15.25, z + 1.4), vec3(24.0, 0.1, 0.1), 0x7d8a8e);
     for j in 0..11 {
-        trim.brick(vec3(gx - 11.5 + j as f32 * 2.3, 15.0, z + 1.4), vec3(0.12, 1.0, 0.12), 0x6c7a80);
+        trim.brick(
+            vec3(gx - 11.5 + j as f32 * 2.3, 15.0, z + 1.4),
+            vec3(0.12, 1.0, 0.12),
+            0x6c7a80,
+        );
     }
     // Portal crane on the bridge
     for side in [-1., 1.] {
-        base.beam(vec3(gx + side * 2.2, 14.7, z), vec3(gx + side * 1.2, 20.0, z), 0.3, 0.3, 0xc08d55);
+        base.beam(
+            vec3(gx + side * 2.2, 14.7, z),
+            vec3(gx + side * 1.2, 20.0, z),
+            0.3,
+            0.3,
+            0xc08d55,
+        );
     }
-    base.beam(vec3(gx - 1.4, 20.0, z), vec3(gx + 12.0, 21.6, z), 0.24, 0.34, 0xc08d55);
-    trim.beam(vec3(gx + 6.0, 20.8, z), vec3(gx + 6.0, 12.5, z), 0.06, 0.06, 0x262e32);
+    base.beam(
+        vec3(gx - 1.4, 20.0, z),
+        vec3(gx + 12.0, 21.6, z),
+        0.24,
+        0.34,
+        0xc08d55,
+    );
+    trim.beam(
+        vec3(gx + 6.0, 20.8, z),
+        vec3(gx + 6.0, 12.5, z),
+        0.06,
+        0.06,
+        0x262e32,
+    );
     trim.brick(vec3(gx + 6.0, 12.4, z), vec3(1.4, 0.7, 1.0), 0x4a4238);
     // Stair tower and pipes on the left tower
     for j in 0..10 {
-        trim.brick(vec3(-17.6, 0.8 + j as f32 * 1.35, z + 3.0), vec3(1.3, 0.12, 1.1), 0x6a777d);
+        trim.brick(
+            vec3(-17.6, 0.8 + j as f32 * 1.35, z + 3.0),
+            vec3(1.3, 0.12, 1.1),
+            0x6a777d,
+        );
     }
     props::pipe_run(
         base,
         trim,
-        &[vec3(-19.0, 2.6, z + 4.4), vec3(-13.0, 2.6, z + 4.4), vec3(-13.0, 2.6, z + 9.0)],
+        &[
+            vec3(-19.0, 2.6, z + 4.4),
+            vec3(-13.0, 2.6, z + 4.4),
+            vec3(-13.0, 2.6, z + 9.0),
+        ],
         0.28,
         0x58676e,
     );
@@ -548,7 +903,11 @@ fn floodgate(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut Ba
     );
     // Distant floodgate spillway walls
     for side in [-1., 1.] {
-        base.brick(vec3(-3.0 + side * 26.0, 3.0, z - 6.0), vec3(2.4, 6.0, 30.0), 0x3d4a56);
+        base.brick(
+            vec3(-3.0 + side * 26.0, 3.0, z - 6.0),
+            vec3(2.4, 6.0, 30.0),
+            0x3d4a56,
+        );
     }
     // Giant storage tanks west
     for (x, z) in [(-30.0f32, -30.0f32), (-32.0, -47.0)] {
@@ -556,7 +915,17 @@ fn floodgate(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut Ba
         base.drum(vec3(x, 8.5, z), vec2(4.75, 4.75), 0.45, 0.82, 18, 0x44525b);
         glow.ellipsoid(vec3(x, 9.2, z), Vec3::splat(0.16), 6, 4, 0xff5a45);
     }
-    props::pipe_run(base, trim, &[vec3(-26.0, 3.0, -30.0), vec3(-22.5, 3.0, -30.0), vec3(-22.5, 3.0, -52.0)], 0.34, 0x4d5b63);
+    props::pipe_run(
+        base,
+        trim,
+        &[
+            vec3(-26.0, 3.0, -30.0),
+            vec3(-22.5, 3.0, -30.0),
+            vec3(-22.5, 3.0, -52.0),
+        ],
+        0.34,
+        0x4d5b63,
+    );
     let _ = halo;
     let _ = t;
 }
@@ -576,7 +945,12 @@ pub fn animate(id: usize, time: f32, detail: bool, t: &Theme) {
         2 => {
             ferry(time, t);
             for (i, x) in [-13.5f32, 7.5].iter().enumerate() {
-                pulse_lamp(vec3(*x, 15.0, -62.4), 0xff5a45, time * 1.6 + i as f32 * 0.9, 0.85);
+                pulse_lamp(
+                    vec3(*x, 15.0, -62.4),
+                    0xff5a45,
+                    time * 1.6 + i as f32 * 0.9,
+                    0.85,
+                );
             }
             gulls(time * 0.6 + 20., detail);
         }
@@ -602,7 +976,13 @@ fn pulse_lamp(p: Vec3, color: u32, time: f32, speed: f32) {
     let a = 0.12 + k * 0.5;
     let mut halo = Batch::new();
     halo.unlit = true;
-    halo.ellipsoid_c(p, Vec3::splat(0.4 + k * 0.8), 10, 5, with_alpha(ink(color), a));
+    halo.ellipsoid_c(
+        p,
+        Vec3::splat(0.4 + k * 0.8),
+        10,
+        5,
+        with_alpha(ink(color), a),
+    );
     halo.draw();
 }
 
@@ -614,7 +994,11 @@ fn gulls(time: f32, detail: bool) {
         let ph = i as f32 * 1.7;
         let r = 15.0 + i as f32 * 3.5;
         let a = time * (0.14 + i as f32 * 0.025) + ph;
-        let c = vec3(a.cos() * r - 4., 9.5 + (time * 0.5 + ph).sin() * 1.2, a.sin() * r - 24.);
+        let c = vec3(
+            a.cos() * r - 4.,
+            9.5 + (time * 0.5 + ph).sin() * 1.2,
+            a.sin() * r - 24.,
+        );
         let dir = vec3(-a.sin(), 0., a.cos());
         let flap = (time * 5.2 + ph * 2.).sin() * 0.55;
         let side = dir.cross(Vec3::Y);
@@ -679,9 +1063,8 @@ fn rotating_dish(time: f32, detail: bool, t: &Theme) {
     let yaw = time * 0.16 + 0.8;
     let tilt = 0.52 + (time * 0.11).sin() * 0.08;
     let base = vec3(17.0, 6.2, -49.5);
-    let rot = Mat4::from_translation(base)
-        * Mat4::from_rotation_y(-yaw)
-        * Mat4::from_rotation_x(-tilt);
+    let rot =
+        Mat4::from_translation(base) * Mat4::from_rotation_y(-yaw) * Mat4::from_rotation_x(-tilt);
     thread_local! {
         static PED: Batch = {
             let mut ped = Batch::new();
@@ -705,7 +1088,14 @@ fn ferry_mesh() -> (Batch, Batch) {
         vec3(0., 0.7, 7.6),
         vec3(0., 0.7, -8.4),
         vec2(2.45, 1.1),
-        &[(0., 0.5), (0.05, 0.85), (0.3, 1.), (0.7, 1.), (0.93, 0.8), (1., 0.04)],
+        &[
+            (0., 0.5),
+            (0.05, 0.85),
+            (0.3, 1.),
+            (0.7, 1.),
+            (0.93, 0.8),
+            (1., 0.04),
+        ],
         14,
         0x2f4550,
     );
@@ -718,11 +1108,37 @@ fn ferry_mesh() -> (Batch, Batch) {
     b.brick(vec3(0., 4.82, -1.2), vec3(3.25, 0.14, 3.75), 0x44575e);
     b.brick(vec3(0., 4.24, -2.95), vec3(2.4, 0.56, 0.05), 0x2c4a58);
     // Funnel
-    b.drum(vec3(0., 4.85, 1.2), vec2(0.42, 0.42), 1.4, 0.9, 12, 0xc9c3ab);
-    b.drum(vec3(0., 5.75, 1.2), vec2(0.44, 0.44), 0.38, 1., 12, 0xa84e3f);
+    b.drum(
+        vec3(0., 4.85, 1.2),
+        vec2(0.42, 0.42),
+        1.4,
+        0.9,
+        12,
+        0xc9c3ab,
+    );
+    b.drum(
+        vec3(0., 5.75, 1.2),
+        vec2(0.44, 0.44),
+        0.38,
+        1.,
+        12,
+        0xa84e3f,
+    );
     // Mast
-    b.beam(vec3(0., 4.9, -2.4), vec3(0., 7.4, -2.4), 0.09, 0.09, 0x8b8f84);
-    b.beam(vec3(-0.75, 6.5, -2.4), vec3(0.75, 6.5, -2.4), 0.06, 0.06, 0x8b8f84);
+    b.beam(
+        vec3(0., 4.9, -2.4),
+        vec3(0., 7.4, -2.4),
+        0.09,
+        0.09,
+        0x8b8f84,
+    );
+    b.beam(
+        vec3(-0.75, 6.5, -2.4),
+        vec3(0.75, 6.5, -2.4),
+        0.06,
+        0.06,
+        0x8b8f84,
+    );
     // Side windows (lit)
     for side in [-1., 1.] {
         for j in 0..6 {
@@ -738,7 +1154,13 @@ fn ferry_mesh() -> (Batch, Batch) {
             );
         }
         // Railings
-        b.beam(vec3(side * 2.0, 2.1, -5.0), vec3(side * 2.0, 2.1, 5.4), 0.06, 0.06, 0xd7d2c2);
+        b.beam(
+            vec3(side * 2.0, 2.1, -5.0),
+            vec3(side * 2.0, 2.1, 5.4),
+            0.06,
+            0.06,
+            0xd7d2c2,
+        );
         for j in 0..8 {
             b.beam(
                 vec3(side * 2.0, 1.55, -5.0 + j as f32 * 1.48),
@@ -751,7 +1173,11 @@ fn ferry_mesh() -> (Batch, Batch) {
     }
     // Front wheelhouse windows
     for j in 0..3 {
-        g.brick(vec3(-0.85 + j as f32 * 0.85, 4.26, -2.98), vec3(0.62, 0.5, 0.04), 0xffe2a8);
+        g.brick(
+            vec3(-0.85 + j as f32 * 0.85, 4.26, -2.98),
+            vec3(0.62, 0.5, 0.04),
+            0xffe2a8,
+        );
     }
     // Navigation lights
     g.ellipsoid(vec3(0., 7.5, -2.4), Vec3::splat(0.13), 8, 4, 0xfff2c4);

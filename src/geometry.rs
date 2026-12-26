@@ -3,9 +3,6 @@ use macroquad::prelude::*;
 pub fn ink(hex: u32) -> Color {
     Color::from_hex(hex)
 }
-pub fn shade(c: Color, f: f32) -> Color {
-    Color::new((c.r * f).min(1.), (c.g * f).min(1.), (c.b * f).min(1.), c.a)
-}
 pub fn mixc(a: Color, b: Color, t: f32) -> Color {
     let t = t.clamp(0., 1.);
     Color::new(
@@ -178,7 +175,11 @@ impl Batch {
         let m = self.chunks.last_mut().unwrap();
         let start = m.vertices.len() as u16;
         for i in 0..pts.len() {
-            m.vertices.push(Vertex::new2(pts[i], [Vec2::ZERO,Vec2::X,Vec2::ONE,Vec2::Y][i], colors[i]));
+            m.vertices.push(Vertex::new2(
+                pts[i],
+                [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y][i],
+                colors[i],
+            ));
         }
         for i in 1..pts.len() - 1 {
             m.indices
@@ -245,11 +246,8 @@ impl Batch {
                 } else {
                     self.lighting.shade(color, pos, n)
                 };
-                mesh.vertices.push(Vertex::new2(
-                    pos,
-                    vec2(j as f32 / sides as f32, t),
-                    lit,
-                ));
+                mesh.vertices
+                    .push(Vertex::new2(pos, vec2(j as f32 / sides as f32, t), lit));
                 if row > 0 {
                     let k = (row * sides + j) as u16;
                     let next = (row * sides + (j + 1) % sides) as u16;
@@ -301,9 +299,6 @@ impl Batch {
     }
     pub fn brick(&mut self, p: Vec3, s: Vec3, c: u32) {
         self.obox(p, s, Quat::IDENTITY, c);
-    }
-    pub fn brick_c(&mut self, p: Vec3, s: Vec3, c: Color) {
-        self.obox_c(p, s, Quat::IDENTITY, c);
     }
     pub fn obox(&mut self, p: Vec3, s: Vec3, q: Quat, c: u32) {
         self.obox_c(p, s, q, ink(c));
@@ -376,12 +371,12 @@ impl Batch {
                 base + (u * a.cos() + v * a.sin()) * radius
             })
             .collect();
-        let tip_c = if self.unlit { c } else { c };
+
         for j in 0..sides {
             let p0 = ring[j];
             let p1 = ring[(j + 1) % sides];
             if self.unlit {
-                self.push(&[p0, tip, p1], &[Vec3::Y; 3], &[c, tip_c, c]);
+                self.push(&[p0, tip, p1], &[Vec3::Y; 3], &[c; 3]);
             } else {
                 let n = ((p0 - base).normalize_or_zero() * 0.4 + Vec3::Y * 0.6).normalize();
                 let col = self.lighting.shade(c, (p0 + tip) * 0.5, n);
@@ -393,7 +388,14 @@ impl Batch {
     pub fn ellipsoid(&mut self, center: Vec3, radii: Vec3, sides: usize, stacks: usize, c: u32) {
         self.ellipsoid_c(center, radii, sides, stacks, ink(c));
     }
-    pub fn ellipsoid_c(&mut self, center: Vec3, radii: Vec3, sides: usize, stacks: usize, c: Color) {
+    pub fn ellipsoid_c(
+        &mut self,
+        center: Vec3,
+        radii: Vec3,
+        sides: usize,
+        stacks: usize,
+        c: Color,
+    ) {
         let col = c;
         for i in 0..stacks {
             let t0 = i as f32 / stacks as f32;
@@ -478,6 +480,7 @@ impl Model {
                 .extend_from_slice(&[base, base + i as u16, base + i as u16 + 1]);
         }
     }
+    #[allow(clippy::too_many_arguments)]
     pub fn shell(
         &mut self,
         bone: u8,
@@ -509,7 +512,7 @@ impl Model {
                 self.col.push(c);
                 self.bone.push(bone);
                 if row > 0 {
-                    let k = (base + (row * sides + j) as u16) as u16;
+                    let k = base + (row * sides + j) as u16;
                     let next = base + (row * sides + (j + 1) % sides) as u16;
                     let gap = sides as u16;
                     self.idx
@@ -528,24 +531,6 @@ impl Model {
                 end + j as u16 + 1,
             ]);
         }
-    }
-    pub fn soft(&mut self, bone: u8, a: Vec3, b: Vec3, r: Vec2, c: u32) {
-        self.shell(
-            bone,
-            a,
-            b,
-            r,
-            &[
-                (0., 0.04),
-                (0.09, 0.75),
-                (0.28, 1.),
-                (0.66, 0.96),
-                (0.91, 0.67),
-                (1., 0.03),
-            ],
-            10,
-            c,
-        );
     }
     pub fn obox(&mut self, bone: u8, p: Vec3, s: Vec3, q: Quat, c: u32) {
         let corners = [
@@ -575,7 +560,15 @@ impl Model {
     pub fn boxc(&mut self, bone: u8, p: Vec3, s: Vec3, c: u32) {
         self.obox(bone, p, s, Quat::IDENTITY, c);
     }
-    pub fn ellipsoid(&mut self, bone: u8, center: Vec3, radii: Vec3, sides: usize, stacks: usize, c: u32) {
+    pub fn ellipsoid(
+        &mut self,
+        bone: u8,
+        center: Vec3,
+        radii: Vec3,
+        sides: usize,
+        stacks: usize,
+        c: u32,
+    ) {
         let col = ink(c);
         for i in 0..stacks {
             let t0 = i as f32 / stacks as f32;
@@ -593,28 +586,13 @@ impl Model {
                 let (p01, n01) = p(a0, b1);
                 let (p11, n11) = p(a1, b1);
                 let (p10, n10) = p(a1, b0);
-                self.push(bone, &[p00, p01, p11, p10], &[n00, n01, n11, n10], &[col; 4]);
+                self.push(
+                    bone,
+                    &[p00, p01, p11, p10],
+                    &[n00, n01, n11, n10],
+                    &[col; 4],
+                );
             }
-        }
-    }
-    pub fn cone(&mut self, bone: u8, base: Vec3, tip: Vec3, radius: f32, sides: usize, c: u32) {
-        let axis = (tip - base).normalize_or_zero();
-        let tangent = if axis.x.abs() < 0.8 { Vec3::X } else { Vec3::Z };
-        let u = (tangent - axis * axis.dot(tangent)).normalize();
-        let v = axis.cross(u);
-        let ring: Vec<Vec3> = (0..sides)
-            .map(|j| {
-                let a = std::f32::consts::TAU * j as f32 / sides as f32;
-                base + (u * a.cos() + v * a.sin()) * radius
-            })
-            .collect();
-        let col = ink(c);
-        for j in 0..sides {
-            let p0 = ring[j];
-            let p1 = ring[(j + 1) % sides];
-            let n = (p0 - base).normalize_or_zero() * 0.35 + Vec3::Y * 0.65;
-            let n = n.normalize();
-            self.push(bone, &[p0, tip, p1], &[n, n, n], &[col; 3]);
         }
     }
 }

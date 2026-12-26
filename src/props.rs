@@ -12,6 +12,7 @@ fn h1(i: i32) -> f32 {
 }
 
 /// Street lamp with a real baked light pool, emissive lens and soft halo cone.
+#[allow(clippy::too_many_arguments)]
 pub fn lamp_post(
     base: &mut Batch,
     trim: &mut Batch,
@@ -26,14 +27,33 @@ pub fn lamp_post(
 ) -> PointLight {
     let pole = 0x2f383d;
     base.drum(p, vec2(0.19, 0.19), 0.22, 0.72, 10, 0x3b4448);
-    base.drum(p + Vec3::Y * 0.22, vec2(0.115, 0.115), height - 0.22, 0.72, 10, pole);
+    base.drum(
+        p + Vec3::Y * 0.22,
+        vec2(0.115, 0.115),
+        height - 0.22,
+        0.72,
+        10,
+        pole,
+    );
     let top = p + Vec3::Y * height;
     let dx = dir.cos();
     let dz = dir.sin();
     let arm = top + vec3(dx * 1.55, 0.38, dz * 1.55);
-    base.beam(top - Vec3::Y * 0.05, top + vec3(dx * 0.55, 0.34, dz * 0.55), 0.075, 0.075, pole);
+    base.beam(
+        top - Vec3::Y * 0.05,
+        top + vec3(dx * 0.55, 0.34, dz * 0.55),
+        0.075,
+        0.075,
+        pole,
+    );
     base.beam(top + vec3(dx * 0.5, 0.34, dz * 0.5), arm, 0.07, 0.07, pole);
-    base.beam(top, top + vec3(dx * 0.62, 0.06, dz * 0.62), 0.05, 0.05, 0x272f33);
+    base.beam(
+        top,
+        top + vec3(dx * 0.62, 0.06, dz * 0.62),
+        0.05,
+        0.05,
+        0x272f33,
+    );
     trim.obox(
         arm + vec3(dx * 0.12, -0.05, dz * 0.12),
         vec3(0.62, 0.14, 0.34),
@@ -43,12 +63,29 @@ pub fn lamp_post(
     let lens = arm + vec3(dx * 0.2, -0.13, dz * 0.2);
     let c = if lit { color } else { 0x4a5054 };
     if lit {
-        glow.obox(lens, vec3(0.48, 0.045, 0.24), Quat::from_rotation_y(-dir), c);
+        glow.obox(
+            lens,
+            vec3(0.48, 0.045, 0.24),
+            Quat::from_rotation_y(-dir),
+            c,
+        );
         // Volumetric cone and halo shell (translucent, drawn last).
         let cone_col = crate::geometry::with_alpha(mixc(ink(color), WHITE, 0.2), 0.042);
         let core_col = crate::geometry::with_alpha(mixc(ink(color), WHITE, 0.3), 0.08);
-        halo.cone_c(lens - Vec3::Y * 0.02, lens - Vec3::Y * 3.1, 1.55, 16, cone_col);
-        halo.ellipsoid_c(lens - Vec3::Y * 0.04, vec3(0.44, 0.24, 0.32), 10, 5, core_col);
+        halo.cone_c(
+            lens - Vec3::Y * 0.02,
+            lens - Vec3::Y * 3.1,
+            1.55,
+            16,
+            cone_col,
+        );
+        halo.ellipsoid_c(
+            lens - Vec3::Y * 0.04,
+            vec3(0.44, 0.24, 0.32),
+            10,
+            5,
+            core_col,
+        );
     }
     PointLight {
         p: lens,
@@ -59,6 +96,7 @@ pub fn lamp_post(
 }
 
 /// Corrugated freight container or site shed.
+#[allow(clippy::too_many_arguments)]
 pub fn container(
     base: &mut Batch,
     trim: &mut Batch,
@@ -78,7 +116,11 @@ pub fn container(
     for sx in [-1., 1.] {
         for sz in [-1., 1.] {
             trim.brick(
-                vec3(p.x + sx * (s.x * 0.5 - 0.07), p.y, p.z + sz * (s.z * 0.5 - 0.07)),
+                vec3(
+                    p.x + sx * (s.x * 0.5 - 0.07),
+                    p.y,
+                    p.z + sz * (s.z * 0.5 - 0.07),
+                ),
                 vec3(0.17, s.y + 0.06, 0.17),
                 dark,
             );
@@ -86,10 +128,26 @@ pub fn container(
     }
     for sy in [-1., 1.] {
         let y = p.y + sy * (s.y * 0.5 - 0.07);
-        base.brick(vec3(p.x, y, p.z + s.z * 0.5 + 0.035), vec3(s.x + 0.04, 0.16, 0.09), dark);
-        base.brick(vec3(p.x, y, p.z - s.z * 0.5 - 0.035), vec3(s.x + 0.04, 0.16, 0.09), dark);
-        base.brick(vec3(p.x + s.x * 0.5 + 0.035, y, p.z), vec3(0.09, 0.16, s.z + 0.04), dark);
-        base.brick(vec3(p.x - s.x * 0.5 - 0.035, y, p.z), vec3(0.09, 0.16, s.z + 0.04), dark);
+        base.brick(
+            vec3(p.x, y, p.z + s.z * 0.5 + 0.035),
+            vec3(s.x + 0.04, 0.16, 0.09),
+            dark,
+        );
+        base.brick(
+            vec3(p.x, y, p.z - s.z * 0.5 - 0.035),
+            vec3(s.x + 0.04, 0.16, 0.09),
+            dark,
+        );
+        base.brick(
+            vec3(p.x + s.x * 0.5 + 0.035, y, p.z),
+            vec3(0.09, 0.16, s.z + 0.04),
+            dark,
+        );
+        base.brick(
+            vec3(p.x - s.x * 0.5 - 0.035, y, p.z),
+            vec3(0.09, 0.16, s.z + 0.04),
+            dark,
+        );
     }
     let wide = s.x > 9.5;
     if wide {
@@ -106,7 +164,11 @@ pub fn container(
                     if j % 2 == 0 { 0x3a464d } else { 0x333f45 },
                 );
             }
-            trim.brick(vec3(dx, 2.9, face + side * 0.06), vec3(door_w + 0.3, 0.16, 0.12), 0x1f272b);
+            trim.brick(
+                vec3(dx, 2.9, face + side * 0.06),
+                vec3(door_w + 0.3, 0.16, 0.12),
+                0x1f272b,
+            );
             // Hazard stripe on door edge
             for j in 0..6 {
                 trim.brick(
@@ -119,9 +181,17 @@ pub fn container(
             let wx = p.x + if side > 0. { s.x * 0.26 } else { -s.x * 0.26 };
             base.brick(vec3(wx, 2.0, face), vec3(2.6, 0.85, 0.06), 0x1d272d);
             if lit {
-                glow.brick(vec3(wx, 2.0, face + side * 0.04), vec3(2.36, 0.64, 0.03), 0xd9c08a);
+                glow.brick(
+                    vec3(wx, 2.0, face + side * 0.04),
+                    vec3(2.36, 0.64, 0.03),
+                    0xd9c08a,
+                );
             } else {
-                trim.brick(vec3(wx, 2.0, face + side * 0.04), vec3(2.36, 0.64, 0.03), 0x3e4c55);
+                trim.brick(
+                    vec3(wx, 2.0, face + side * 0.04),
+                    vec3(2.36, 0.64, 0.03),
+                    0x3e4c55,
+                );
             }
             for j in 0..3 {
                 trim.brick(
@@ -131,7 +201,11 @@ pub fn container(
                 );
             }
         }
-        base.brick(p + Vec3::Y * (s.y * 0.5 + 0.05), vec3(s.x + 0.2, 0.14, s.z + 0.2), dark);
+        base.brick(
+            p + Vec3::Y * (s.y * 0.5 + 0.05),
+            vec3(s.x + 0.2, 0.14, s.z + 0.2),
+            dark,
+        );
         // Roof ribs
         for i in 0..(s.x / 0.9) as usize {
             trim.brick(
@@ -164,7 +238,11 @@ pub fn container(
         for side in [-1., 1.] {
             let face = p.z + side * (s.z * 0.5 + 0.075);
             let door_w = s.x.min(2.5) * 0.82;
-            trim.brick(vec3(p.x, p.y, face - side * 0.02), vec3(door_w, s.y - 0.42, 0.05), shade_u32(color, 0.9));
+            trim.brick(
+                vec3(p.x, p.y, face - side * 0.02),
+                vec3(door_w, s.y - 0.42, 0.05),
+                shade_u32(color, 0.9),
+            );
             trim.brick(vec3(p.x, p.y, face), vec3(0.05, s.y - 0.46, 0.05), dark);
             for sx in [-0.32, 0.32] {
                 let x = p.x + sx * door_w;
@@ -176,7 +254,11 @@ pub fn container(
                     0x9aa3a2,
                 );
                 for y in [-0.55, 0., 0.55] {
-                    trim.brick(vec3(x, p.y + y * s.y * 0.5, face + side * 0.05), vec3(0.13, 0.07, 0.05), 0x2a3235);
+                    trim.brick(
+                        vec3(x, p.y + y * s.y * 0.5, face + side * 0.05),
+                        vec3(0.13, 0.07, 0.05),
+                        0x2a3235,
+                    );
                 }
             }
             trim.brick(
@@ -187,9 +269,21 @@ pub fn container(
         }
         // Painted label block
         let lx = p.x - s.x * 0.22;
-        trim.brick(vec3(lx, p.y + 0.42, p.z + s.z * 0.5 + 0.075), vec3(1.25, 0.42, 0.02), 0xd9d2bd);
-        trim.brick(vec3(lx, p.y + 0.42, p.z + s.z * 0.5 + 0.088), vec3(0.86, 0.11, 0.015), accent);
-        trim.brick(vec3(lx, p.y + 0.3, p.z + s.z * 0.5 + 0.088), vec3(0.56, 0.07, 0.015), 0x3b4548);
+        trim.brick(
+            vec3(lx, p.y + 0.42, p.z + s.z * 0.5 + 0.075),
+            vec3(1.25, 0.42, 0.02),
+            0xd9d2bd,
+        );
+        trim.brick(
+            vec3(lx, p.y + 0.42, p.z + s.z * 0.5 + 0.088),
+            vec3(0.86, 0.11, 0.015),
+            accent,
+        );
+        trim.brick(
+            vec3(lx, p.y + 0.3, p.z + s.z * 0.5 + 0.088),
+            vec3(0.56, 0.07, 0.015),
+            0x3b4548,
+        );
         // Rust and grime near the sill.
         for j in 0..4 {
             let x = p.x - s.x * 0.4 + h1(seed + j) * s.x * 0.8;
@@ -212,6 +306,7 @@ pub fn container(
 }
 
 /// Service building / relay shelter with lit windows, roof gear and lamps.
+#[allow(clippy::too_many_arguments)]
 pub fn building(
     base: &mut Batch,
     trim: &mut Batch,
@@ -226,10 +321,18 @@ pub fn building(
     let trim_c = shade_u32(wall, 0.72);
     let light_c = shade_u32(wall, 1.12);
     // Plinth and main volume
-    base.brick(p - Vec3::Y * 0.03, vec3(s.x + 0.14, s.y - 0.02, s.z + 0.14), trim_c);
+    base.brick(
+        p - Vec3::Y * 0.03,
+        vec3(s.x + 0.14, s.y - 0.02, s.z + 0.14),
+        trim_c,
+    );
     base.brick(p + Vec3::Y * 0.05, s - vec3(0.1, 0.16, 0.1), wall);
     // Roof slab + parapet
-    base.brick(p + Vec3::Y * (s.y * 0.5 + 0.05), vec3(s.x + 0.24, 0.16, s.z + 0.24), trim_c);
+    base.brick(
+        p + Vec3::Y * (s.y * 0.5 + 0.05),
+        vec3(s.x + 0.24, 0.16, s.z + 0.24),
+        trim_c,
+    );
     for side in [-1., 1.] {
         base.brick(
             p + vec3(0., s.y * 0.5 + 0.22, side * (s.z * 0.5 - 0.06)),
@@ -256,11 +359,15 @@ pub fn building(
         let face = p.z + side * (s.z * 0.5 + 0.035);
         // Panel seams
         for j in 1..((s.x / 2.2) as usize).max(1) {
-            let x = p.x - s.x * 0.5 + j as f32 * (s.x / ((s.x / 2.2).max(1.) as f32));
-            trim.brick(vec3(x, p.y + 0.05, face), vec3(0.055, s.y - 0.2, 0.04), trim_c);
+            let x = p.x - s.x * 0.5 + j as f32 * (s.x / (s.x / 2.2).max(1.));
+            trim.brick(
+                vec3(x, p.y + 0.05, face),
+                vec3(0.055, s.y - 0.2, 0.04),
+                trim_c,
+            );
         }
         // Windows
-        let wins = ((s.x / 3.4) as usize).max(2).min(4);
+        let wins = ((s.x / 3.4) as usize).clamp(2, 4);
         let span = s.x * 0.78;
         let ww = (span / wins as f32 - 0.45).clamp(0.9, 1.9);
         for j in 0..wins {
@@ -269,28 +376,80 @@ pub fn building(
             trim.brick(vec3(x, wy, face), vec3(ww + 0.22, 1.1, 0.07), trim_c);
             let on = lit && h1(seed * 7 + j as i32 * 13 + side as i32 * 3) > 0.22;
             if on {
-                glow.brick(vec3(x, wy, face + side * 0.05), vec3(ww, 0.86, 0.03), 0xffd89a);
+                glow.brick(
+                    vec3(x, wy, face + side * 0.05),
+                    vec3(ww, 0.86, 0.03),
+                    0xffd89a,
+                );
             } else {
-                trim.brick(vec3(x, wy, face + side * 0.05), vec3(ww, 0.86, 0.03), 0x2c3d49);
+                trim.brick(
+                    vec3(x, wy, face + side * 0.05),
+                    vec3(ww, 0.86, 0.03),
+                    0x2c3d49,
+                );
             }
             // mullions & sill
-            trim.brick(vec3(x, wy, face + side * 0.07), vec3(0.06, 0.9, 0.035), 0x1f282c);
-            trim.brick(vec3(x, wy, face + side * 0.07), vec3(ww, 0.06, 0.035), 0x1f282c);
-            trim.brick(vec3(x, wy - 0.6, face + side * 0.06), vec3(ww + 0.28, 0.09, 0.14), light_c);
-            trim.brick(vec3(x, wy + 0.6, face + side * 0.05), vec3(ww + 0.2, 0.07, 0.1), trim_c);
+            trim.brick(
+                vec3(x, wy, face + side * 0.07),
+                vec3(0.06, 0.9, 0.035),
+                0x1f282c,
+            );
+            trim.brick(
+                vec3(x, wy, face + side * 0.07),
+                vec3(ww, 0.06, 0.035),
+                0x1f282c,
+            );
+            trim.brick(
+                vec3(x, wy - 0.6, face + side * 0.06),
+                vec3(ww + 0.28, 0.09, 0.14),
+                light_c,
+            );
+            trim.brick(
+                vec3(x, wy + 0.6, face + side * 0.05),
+                vec3(ww + 0.2, 0.07, 0.1),
+                trim_c,
+            );
         }
         // Door with canopy and bulkhead light
         let dx = p.x + side * s.x * 0.22;
-        trim.brick(vec3(dx, p.y - s.y * 0.5 + 1.12, face + side * 0.01), vec3(1.12, 2.24, 0.09), trim_c);
-        base.brick(vec3(dx, p.y - s.y * 0.5 + 1.1, face + side * 0.05), vec3(0.92, 2.08, 0.06), shade_u32(wall, 0.62));
-        trim.brick(vec3(dx, p.y - s.y * 0.5 + 1.95, face + side * 0.09), vec3(0.66, 0.5, 0.03), 0x2b3c48);
-        trim.brick(vec3(dx + 0.32, p.y - s.y * 0.5 + 1.02, face + side * 0.1), vec3(0.06, 0.22, 0.05), 0xb7b09b);
-        trim.brick(vec3(dx, p.y - s.y * 0.5 + 2.34, face + side * 0.16), vec3(1.5, 0.1, 0.42), trim_c);
+        trim.brick(
+            vec3(dx, p.y - s.y * 0.5 + 1.12, face + side * 0.01),
+            vec3(1.12, 2.24, 0.09),
+            trim_c,
+        );
+        base.brick(
+            vec3(dx, p.y - s.y * 0.5 + 1.1, face + side * 0.05),
+            vec3(0.92, 2.08, 0.06),
+            shade_u32(wall, 0.62),
+        );
+        trim.brick(
+            vec3(dx, p.y - s.y * 0.5 + 1.95, face + side * 0.09),
+            vec3(0.66, 0.5, 0.03),
+            0x2b3c48,
+        );
+        trim.brick(
+            vec3(dx + 0.32, p.y - s.y * 0.5 + 1.02, face + side * 0.1),
+            vec3(0.06, 0.22, 0.05),
+            0xb7b09b,
+        );
+        trim.brick(
+            vec3(dx, p.y - s.y * 0.5 + 2.34, face + side * 0.16),
+            vec3(1.5, 0.1, 0.42),
+            trim_c,
+        );
         if lit {
-            glow.brick(vec3(dx, p.y - s.y * 0.5 + 2.24, face + side * 0.1), vec3(0.28, 0.09, 0.14), 0xffd489);
+            glow.brick(
+                vec3(dx, p.y - s.y * 0.5 + 2.24, face + side * 0.1),
+                vec3(0.28, 0.09, 0.14),
+                0xffd489,
+            );
         }
         // Accent stripe
-        trim.brick(vec3(p.x, p.y + s.y * 0.5 - 0.24, face + side * 0.035), vec3(s.x * 0.94, 0.12, 0.03), t.accent);
+        trim.brick(
+            vec3(p.x, p.y + s.y * 0.5 - 0.24, face + side * 0.035),
+            vec3(s.x * 0.94, 0.12, 0.03),
+            t.accent,
+        );
     }
     // Side conduits
     for side in [-1., 1.] {
@@ -323,8 +482,22 @@ pub fn building(
             0x2b3438,
         );
     }
-    base.drum(vec3(p.x + s.x * 0.18, roof, p.z + s.z * 0.18), vec2(0.16, 0.16), 0.72, 1., 10, 0x59666b);
-    base.drum(vec3(p.x + s.x * 0.18, roof + 0.72, p.z + s.z * 0.18), vec2(0.24, 0.24), 0.12, 0.9, 10, 0x3c474c);
+    base.drum(
+        vec3(p.x + s.x * 0.18, roof, p.z + s.z * 0.18),
+        vec2(0.16, 0.16),
+        0.72,
+        1.,
+        10,
+        0x59666b,
+    );
+    base.drum(
+        vec3(p.x + s.x * 0.18, roof + 0.72, p.z + s.z * 0.18),
+        vec2(0.24, 0.24),
+        0.12,
+        0.9,
+        10,
+        0x3c474c,
+    );
     base.beam(
         vec3(p.x + s.x * 0.3, roof, p.z - s.z * 0.2),
         vec3(p.x + s.x * 0.3, roof + 2.6, p.z - s.z * 0.2),
@@ -340,14 +513,26 @@ pub fn building(
         0x596468,
     );
     if lit {
-        glow.brick(vec3(p.x + s.x * 0.3, roof + 2.66, p.z - s.z * 0.2), vec3(0.1, 0.1, 0.1), 0xff5a4a);
+        glow.brick(
+            vec3(p.x + s.x * 0.3, roof + 2.66, p.z - s.z * 0.2),
+            vec3(0.1, 0.1, 0.1),
+            0xff5a4a,
+        );
     }
     // Wall-mounted floodlight
     for side in [-1., 1.] {
         let face = p.z + side * (s.z * 0.5 + 0.12);
-        trim.brick(vec3(p.x - s.x * 0.32, p.y + s.y * 0.5 - 0.42, face), vec3(0.34, 0.14, 0.2), 0x2c3539);
+        trim.brick(
+            vec3(p.x - s.x * 0.32, p.y + s.y * 0.5 - 0.42, face),
+            vec3(0.34, 0.14, 0.2),
+            0x2c3539,
+        );
         if lit {
-            glow.brick(vec3(p.x - s.x * 0.32, p.y + s.y * 0.5 - 0.52, face + side * 0.05), vec3(0.26, 0.05, 0.14), 0xffe0aa);
+            glow.brick(
+                vec3(p.x - s.x * 0.32, p.y + s.y * 0.5 - 0.52, face + side * 0.05),
+                vec3(0.26, 0.05, 0.14),
+                0xffe0aa,
+            );
         }
     }
 }
@@ -361,19 +546,16 @@ pub fn shade_u32(c: u32, f: f32) -> u32 {
 }
 
 /// Wooden / metal crate with planks, braces and a stencilled band.
-pub fn crate_stack(
-    base: &mut Batch,
-    trim: &mut Batch,
-    p: Vec3,
-    s: Vec3,
-    t: &Theme,
-    seed: i32,
-) {
+pub fn crate_stack(base: &mut Batch, trim: &mut Batch, p: Vec3, s: Vec3, t: &Theme, seed: i32) {
     let wood = [0x8a6c48, 0x7d6142, 0x94764f][(seed.unsigned_abs() as usize) % 3];
     let dark = shade_u32(wood, 0.7);
     let lite = shade_u32(wood, 1.12);
     // Pallet base
-    base.brick(vec3(p.x, 0.07, p.z), vec3(s.x * 0.94, 0.14, s.z * 0.94), dark);
+    base.brick(
+        vec3(p.x, 0.07, p.z),
+        vec3(s.x * 0.94, 0.14, s.z * 0.94),
+        dark,
+    );
     for sx in [-0.38, 0., 0.38] {
         trim.brick(
             vec3(p.x + sx * s.x, 0.055, p.z),
@@ -391,20 +573,32 @@ pub fn crate_stack(
         for j in 0..rows {
             let y = by - bh * 0.5 + (j as f32 + 0.5) * bh / rows as f32;
             let c = if j % 2 == 0 { lite } else { wood };
-            trim.brick(vec3(p.x, y, fz), vec3(s.x - 0.04, bh / rows as f32 - 0.025, 0.045), c);
+            trim.brick(
+                vec3(p.x, y, fz),
+                vec3(s.x - 0.04, bh / rows as f32 - 0.025, 0.045),
+                c,
+            );
         }
         let fx = p.x + side * (s.x * 0.5 - 0.02);
         for j in 0..rows {
             let y = by - bh * 0.5 + (j as f32 + 0.5) * bh / rows as f32;
             let c = if j % 2 == 0 { lite } else { wood };
-            trim.brick(vec3(fx, y, p.z), vec3(0.045, bh / rows as f32 - 0.025, s.z - 0.04), c);
+            trim.brick(
+                vec3(fx, y, p.z),
+                vec3(0.045, bh / rows as f32 - 0.025, s.z - 0.04),
+                c,
+            );
         }
     }
     // Corner irons
     for sx in [-1., 1.] {
         for sz in [-1., 1.] {
             trim.brick(
-                vec3(p.x + sx * (s.x * 0.5 - 0.055), by, p.z + sz * (s.z * 0.5 - 0.055)),
+                vec3(
+                    p.x + sx * (s.x * 0.5 - 0.055),
+                    by,
+                    p.z + sz * (s.z * 0.5 - 0.055),
+                ),
                 vec3(0.13, bh + 0.04, 0.13),
                 0x4a4f4e,
             );
@@ -422,7 +616,11 @@ pub fn crate_stack(
         );
     }
     // Stencil band and metal straps
-    trim.brick(vec3(p.x, by + bh * 0.18, p.z + s.z * 0.5 + 0.015), vec3(s.x * 0.62, 0.14, 0.025), t.accent);
+    trim.brick(
+        vec3(p.x, by + bh * 0.18, p.z + s.z * 0.5 + 0.015),
+        vec3(s.x * 0.62, 0.14, 0.025),
+        t.accent,
+    );
     for sx in [-0.26, 0.26] {
         trim.brick(
             vec3(p.x + sx * s.x, by, p.z + s.z * 0.5 + 0.02),
@@ -431,7 +629,11 @@ pub fn crate_stack(
         );
     }
     // Top lid rim
-    base.brick(vec3(p.x, by + bh * 0.5 + 0.025, p.z), vec3(s.x - 0.02, 0.07, s.z - 0.02), lite);
+    base.brick(
+        vec3(p.x, by + bh * 0.5 + 0.025, p.z),
+        vec3(s.x - 0.02, 0.07, s.z - 0.02),
+        lite,
+    );
 }
 
 /// Perimeter wall, concrete barrier or low quay parapet.
@@ -449,8 +651,16 @@ pub fn wall_section(
     let lite = shade_u32(t.wall, 1.12);
     base.brick(p, s, concrete);
     // Base plinth and cap
-    base.brick(p - Vec3::Y * (s.y * 0.5 - 0.14), vec3(s.x + 0.08, 0.28, s.z + 0.08), dark);
-    base.brick(p + Vec3::Y * (s.y * 0.5), vec3(s.x + 0.14, 0.14, s.z + 0.14), lite);
+    base.brick(
+        p - Vec3::Y * (s.y * 0.5 - 0.14),
+        vec3(s.x + 0.08, 0.28, s.z + 0.08),
+        dark,
+    );
+    base.brick(
+        p + Vec3::Y * (s.y * 0.5),
+        vec3(s.x + 0.14, 0.14, s.z + 0.14),
+        lite,
+    );
     let long_x = s.x > s.z;
     let len = if long_x { s.x } else { s.z };
     let thick = if long_x { s.z } else { s.x };
@@ -458,9 +668,17 @@ pub fn wall_section(
     for i in 0..=count {
         let along = -len * 0.5 + i as f32 * len / count as f32;
         let q = if long_x {
-            vec3(p.x + along.clamp(-len * 0.5 + 0.1, len * 0.5 - 0.1), p.y, p.z)
+            vec3(
+                p.x + along.clamp(-len * 0.5 + 0.1, len * 0.5 - 0.1),
+                p.y,
+                p.z,
+            )
         } else {
-            vec3(p.x, p.y, p.z + along.clamp(-len * 0.5 + 0.1, len * 0.5 - 0.1))
+            vec3(
+                p.x,
+                p.y,
+                p.z + along.clamp(-len * 0.5 + 0.1, len * 0.5 - 0.1),
+            )
         };
         let sz = if long_x {
             vec3(0.28, s.y + 0.04, thick + 0.1)
@@ -490,20 +708,40 @@ pub fn wall_section(
         let pipe_c = 0x3b464b;
         if long_x {
             trim.beam(
-                vec3(p.x - s.x * 0.46, p.y + s.y * 0.5 - 0.36, p.z + s.z * 0.5 + 0.1),
-                vec3(p.x + s.x * 0.46, p.y + s.y * 0.5 - 0.36, p.z + s.z * 0.5 + 0.1),
+                vec3(
+                    p.x - s.x * 0.46,
+                    p.y + s.y * 0.5 - 0.36,
+                    p.z + s.z * 0.5 + 0.1,
+                ),
+                vec3(
+                    p.x + s.x * 0.46,
+                    p.y + s.y * 0.5 - 0.36,
+                    p.z + s.z * 0.5 + 0.1,
+                ),
                 0.09,
                 0.09,
                 pipe_c,
             );
             for j in 0..((s.x / 2.4) as usize).max(1) {
                 let x = p.x - s.x * 0.5 + 1.2 + j as f32 * 2.4;
-                trim.brick(vec3(x, p.y + s.y * 0.5 - 0.36, p.z + s.z * 0.5 + 0.07), vec3(0.1, 0.2, 0.12), 0x2c3539);
+                trim.brick(
+                    vec3(x, p.y + s.y * 0.5 - 0.36, p.z + s.z * 0.5 + 0.07),
+                    vec3(0.1, 0.2, 0.12),
+                    0x2c3539,
+                );
             }
         } else {
             trim.beam(
-                vec3(p.x + s.x * 0.5 + 0.1, p.y + s.y * 0.5 - 0.36, p.z - s.z * 0.46),
-                vec3(p.x + s.x * 0.5 + 0.1, p.y + s.y * 0.5 - 0.36, p.z + s.z * 0.46),
+                vec3(
+                    p.x + s.x * 0.5 + 0.1,
+                    p.y + s.y * 0.5 - 0.36,
+                    p.z - s.z * 0.46,
+                ),
+                vec3(
+                    p.x + s.x * 0.5 + 0.1,
+                    p.y + s.y * 0.5 - 0.36,
+                    p.z + s.z * 0.46,
+                ),
                 0.09,
                 0.09,
                 pipe_c,
@@ -528,8 +766,16 @@ pub fn wall_section(
             let x = p.x + (h1(seed + 3) - 0.5) * s.x * 0.6;
             let fz = p.z + s.z * 0.5 + 0.035;
             trim.brick(vec3(x, p.y + 0.2, fz), vec3(1.1, 0.72, 0.03), 0xc9c3ad);
-            trim.brick(vec3(x, p.y + 0.2, fz + 0.02), vec3(0.86, 0.1, 0.02), t.accent);
-            trim.brick(vec3(x, p.y + 0.05, fz + 0.02), vec3(0.6, 0.08, 0.02), 0x343e42);
+            trim.brick(
+                vec3(x, p.y + 0.2, fz + 0.02),
+                vec3(0.86, 0.1, 0.02),
+                t.accent,
+            );
+            trim.brick(
+                vec3(x, p.y + 0.05, fz + 0.02),
+                vec3(0.6, 0.08, 0.02),
+                0x343e42,
+            );
         }
     } else {
         // Low barrier: hazard band and pipe rail.
@@ -540,9 +786,17 @@ pub fn wall_section(
             let c = if j % 2 == 0 { 0xd8b04e } else { 0x252a2c };
             let along = -len * 0.5 + 0.35 + j as f32 * 0.7;
             if long_x {
-                trim.brick(vec3(p.x + along, p.y - s.y * 0.5 + 0.3, fz), vec3(0.34, 0.2, 0.035), c);
+                trim.brick(
+                    vec3(p.x + along, p.y - s.y * 0.5 + 0.3, fz),
+                    vec3(0.34, 0.2, 0.035),
+                    c,
+                );
             } else {
-                trim.brick(vec3(fx, p.y - s.y * 0.5 + 0.3, p.z + along), vec3(0.035, 0.2, 0.34), c);
+                trim.brick(
+                    vec3(fx, p.y - s.y * 0.5 + 0.3, p.z + along),
+                    vec3(0.035, 0.2, 0.34),
+                    c,
+                );
             }
         }
         // Steel rail on top
@@ -589,7 +843,14 @@ pub fn barrel(base: &mut Batch, trim: &mut Batch, p: Vec3, color: u32) {
     for y in [0.24, 0.58] {
         trim.drum(p + Vec3::Y * y, vec2(0.305, 0.305), 0.055, 1., 12, dark);
     }
-    trim.drum(p + Vec3::Y * 0.86, vec2(0.26, 0.26), 0.04, 1., 12, shade_u32(color, 0.62));
+    trim.drum(
+        p + Vec3::Y * 0.86,
+        vec2(0.26, 0.26),
+        0.04,
+        1.,
+        12,
+        shade_u32(color, 0.62),
+    );
     trim.brick(p + vec3(0.1, 0.88, 0.05), vec3(0.1, 0.03, 0.1), 0x30383b);
 }
 
@@ -609,7 +870,11 @@ pub fn pallet(base: &mut Batch, p: Vec3, yaw: f32) {
             p + q * vec3(0., 0.14, -0.45 + j as f32 * 0.18),
             vec3(1.15, 0.045, 0.14),
             q,
-            if j % 2 == 0 { wood } else { shade_u32(wood, 1.1) },
+            if j % 2 == 0 {
+                wood
+            } else {
+                shade_u32(wood, 1.1)
+            },
         );
     }
 }
@@ -621,20 +886,33 @@ pub fn crate_small(base: &mut Batch, trim: &mut Batch, p: Vec3, s: f32, yaw: f32
     for sx in [-1., 1.] {
         for sz in [-1., 1.] {
             trim.obox(
-                p + Vec3::Y * (s * 0.5) + q * vec3(sx * (s * 0.5 - 0.03), 0., sz * (s * 0.5 - 0.03)),
+                p + Vec3::Y * (s * 0.5)
+                    + q * vec3(sx * (s * 0.5 - 0.03), 0., sz * (s * 0.5 - 0.03)),
                 vec3(0.07, s + 0.04, 0.07),
                 q,
                 dark,
             );
         }
     }
-    trim.obox(p + Vec3::Y * (s * 0.5 + 0.01), vec3(s + 0.04, 0.05, s + 0.04), q, shade_u32(color, 1.12));
+    trim.obox(
+        p + Vec3::Y * (s * 0.5 + 0.01),
+        vec3(s + 0.04, 0.05, s + 0.04),
+        q,
+        shade_u32(color, 1.12),
+    );
 }
 
 pub fn traffic_cone(base: &mut Batch, trim: &mut Batch, p: Vec3) {
     base.brick(p + Vec3::Y * 0.025, vec3(0.42, 0.05, 0.42), 0x2c2f30);
     base.cone(p + Vec3::Y * 0.05, p + Vec3::Y * 0.72, 0.17, 10, 0xe06a34);
-    trim.drum(p + Vec3::Y * 0.34, vec2(0.125, 0.125), 0.12, 0.72, 10, 0xe8e2d0);
+    trim.drum(
+        p + Vec3::Y * 0.34,
+        vec2(0.125, 0.125),
+        0.12,
+        0.72,
+        10,
+        0xe8e2d0,
+    );
 }
 
 pub fn bollard(base: &mut Batch, trim: &mut Batch, p: Vec3) {
@@ -643,7 +921,13 @@ pub fn bollard(base: &mut Batch, trim: &mut Batch, p: Vec3) {
     trim.drum(p + Vec3::Y * 0.64, vec2(0.28, 0.28), 0.14, 1., 12, 0x394346);
     trim.ellipsoid(p + Vec3::Y * 0.82, vec3(0.2, 0.12, 0.2), 10, 4, 0x505b5d);
     // rope loop
-    trim.ellipsoid(p + vec3(0.28, 0.24, 0.05), vec3(0.2, 0.26, 0.12), 9, 4, 0x9a8968);
+    trim.ellipsoid(
+        p + vec3(0.28, 0.24, 0.05),
+        vec3(0.2, 0.26, 0.12),
+        9,
+        4,
+        0x9a8968,
+    );
 }
 
 pub fn fence_run(base: &mut Batch, trim: &mut Batch, a: Vec3, b: Vec3, h: f32, color: u32) {
@@ -657,7 +941,14 @@ pub fn fence_run(base: &mut Batch, trim: &mut Batch, a: Vec3, b: Vec3, h: f32, c
     for i in 0..=n {
         let p = a + dir * (len * i as f32 / n as f32);
         base.drum(p, vec2(0.075, 0.075), h + 0.1, 0.7, 8, color);
-        trim.drum(p + Vec3::Y * (h + 0.1), vec2(0.1, 0.1), 0.06, 0.6, 8, shade_u32(color, 0.7));
+        trim.drum(
+            p + Vec3::Y * (h + 0.1),
+            vec2(0.1, 0.1),
+            0.06,
+            0.6,
+            8,
+            shade_u32(color, 0.7),
+        );
     }
     for y in [0.12, h * 0.52, h] {
         trim.beam(a + Vec3::Y * y, b + Vec3::Y * y, 0.045, 0.045, color);
@@ -669,15 +960,33 @@ pub fn fence_run(base: &mut Batch, trim: &mut Batch, a: Vec3, b: Vec3, h: f32, c
         let p0 = a + dir * (len * t0);
         let t1 = ((i + 1) as f32 / wires as f32).min(1.);
         let p1 = a + dir * (len * t1);
-        trim.beam(p0 + Vec3::Y * 0.14, p1 + Vec3::Y * h, 0.014, 0.014, shade_u32(color, 0.78));
-        trim.beam(p0 + Vec3::Y * h, p1 + Vec3::Y * 0.14, 0.014, 0.014, shade_u32(color, 0.78));
+        trim.beam(
+            p0 + Vec3::Y * 0.14,
+            p1 + Vec3::Y * h,
+            0.014,
+            0.014,
+            shade_u32(color, 0.78),
+        );
+        trim.beam(
+            p0 + Vec3::Y * h,
+            p1 + Vec3::Y * 0.14,
+            0.014,
+            0.014,
+            shade_u32(color, 0.78),
+        );
     }
 }
 
 pub fn pipe_run(base: &mut Batch, trim: &mut Batch, pts: &[Vec3], radius: f32, color: u32) {
     for w in pts.windows(2) {
         base.soft(w[0], w[1], vec2(radius, radius), color);
-        trim.ellipsoid(w[1], Vec3::splat(radius * 1.25), 8, 4, shade_u32(color, 0.72));
+        trim.ellipsoid(
+            w[1],
+            Vec3::splat(radius * 1.25),
+            8,
+            4,
+            shade_u32(color, 0.72),
+        );
     }
     let a = pts[0];
     let b = *pts.last().unwrap();
@@ -686,10 +995,15 @@ pub fn pipe_run(base: &mut Batch, trim: &mut Batch, pts: &[Vec3], radius: f32, c
     let dir = (b - a).normalize_or_zero();
     for i in 0..=n {
         let p = a + dir * (len * i as f32 / n as f32);
-        trim.brick(p - Vec3::Y * (radius + 0.07), vec3(0.1, radius + 0.16, 0.34), 0x394347);
+        trim.brick(
+            p - Vec3::Y * (radius + 0.07),
+            vec3(0.1, radius + 0.16, 0.34),
+            0x394347,
+        );
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn sign_board(
     base: &mut Batch,
     trim: &mut Batch,
@@ -705,18 +1019,43 @@ pub fn sign_board(
     let board = p + Vec3::Y * 2.05;
     trim.obox(board, vec3(1.45, 0.95, 0.07), q, 0x2e383c);
     if lit {
-        glow.obox(board + q * vec3(0., 0., 0.045), vec3(1.28, 0.78, 0.02), q, color);
+        glow.obox(
+            board + q * vec3(0., 0., 0.045),
+            vec3(1.28, 0.78, 0.02),
+            q,
+            color,
+        );
     } else {
-        trim.obox(board + q * vec3(0., 0., 0.045), vec3(1.28, 0.78, 0.02), q, color);
+        trim.obox(
+            board + q * vec3(0., 0., 0.045),
+            vec3(1.28, 0.78, 0.02),
+            q,
+            color,
+        );
     }
-    trim.obox(board + q * vec3(0., -0.1, 0.06), vec3(0.95, 0.13, 0.02), q, accent);
-    trim.obox(board + q * vec3(0., 0.14, 0.06), vec3(0.62, 0.07, 0.02), q, 0x283236);
+    trim.obox(
+        board + q * vec3(0., -0.1, 0.06),
+        vec3(0.95, 0.13, 0.02),
+        q,
+        accent,
+    );
+    trim.obox(
+        board + q * vec3(0., 0.14, 0.06),
+        vec3(0.62, 0.07, 0.02),
+        q,
+        0x283236,
+    );
 }
 
 pub fn ac_unit(base: &mut Batch, trim: &mut Batch, p: Vec3, yaw: f32, color: u32) {
     let q = Quat::from_rotation_y(yaw);
     base.obox(p + Vec3::Y * 0.4, vec3(1.05, 0.75, 0.5), q, color);
-    trim.obox(p + Vec3::Y * 0.79, vec3(1.12, 0.08, 0.56), q, shade_u32(color, 0.72));
+    trim.obox(
+        p + Vec3::Y * 0.79,
+        vec3(1.12, 0.08, 0.56),
+        q,
+        shade_u32(color, 0.72),
+    );
     for j in 0..5 {
         trim.obox(
             p + Vec3::Y * (0.18 + j as f32 * 0.12) + q * vec3(0., 0., 0.26),
@@ -725,25 +1064,55 @@ pub fn ac_unit(base: &mut Batch, trim: &mut Batch, p: Vec3, yaw: f32, color: u32
             0x323c40,
         );
     }
-    base.drum(p + vec3(0.2, 0.9, 0.), vec2(0.09, 0.09), 0.5, 1., 8, 0x4b5559);
+    base.drum(
+        p + vec3(0.2, 0.9, 0.),
+        vec2(0.09, 0.09),
+        0.5,
+        1.,
+        8,
+        0x4b5559,
+    );
 }
 
 pub fn dumpster(base: &mut Batch, trim: &mut Batch, p: Vec3, yaw: f32, color: u32) {
     let q = Quat::from_rotation_y(yaw);
     base.obox(p + Vec3::Y * 0.55, vec3(1.85, 1.0, 1.05), q, color);
-    trim.obox(p + Vec3::Y * 1.09, vec3(1.95, 0.1, 1.15), q, shade_u32(color, 0.68));
-    trim.obox(p + Vec3::Y * 1.16, vec3(1.8, 0.05, 1.0), q, shade_u32(color, 0.88));
+    trim.obox(
+        p + Vec3::Y * 1.09,
+        vec3(1.95, 0.1, 1.15),
+        q,
+        shade_u32(color, 0.68),
+    );
+    trim.obox(
+        p + Vec3::Y * 1.16,
+        vec3(1.8, 0.05, 1.0),
+        q,
+        shade_u32(color, 0.88),
+    );
     for sx in [-0.7, 0.7] {
-        trim.obox(p + q * vec3(sx, 0.78, 0.53), vec3(0.2, 0.12, 0.06), q, 0x2c3538);
+        trim.obox(
+            p + q * vec3(sx, 0.78, 0.53),
+            vec3(0.2, 0.12, 0.06),
+            q,
+            0x2c3538,
+        );
     }
     for sx in [-0.78, 0.78] {
         for sz in [-0.42, 0.42] {
-            base.drum(p + q * vec3(sx, 0., sz), vec2(0.07, 0.07), 0.1, 1., 8, 0x252c2f);
+            base.drum(
+                p + q * vec3(sx, 0., sz),
+                vec2(0.07, 0.07),
+                0.1,
+                1.,
+                8,
+                0x252c2f,
+            );
         }
     }
 }
 
 /// Steel lattice gantry crane used on the quay and floodgate sites.
+#[allow(clippy::too_many_arguments)]
 pub fn crane(
     base: &mut Batch,
     trim: &mut Batch,
@@ -765,8 +1134,20 @@ pub fn crane(
             let lz = z + along * 1.5 * scale;
             base.beam(vec3(lx, 0., lz), vec3(lx, leg_h, lz), w, w, steel);
             // diagonal braces
-            trim.beam(vec3(lx, 0.3, lz), vec3(lx, leg_h * 0.5, z), 0.12 * scale, 0.12 * scale, dark);
-            trim.beam(vec3(lx, leg_h * 0.5, z), vec3(lx, leg_h, lz), 0.12 * scale, 0.12 * scale, dark);
+            trim.beam(
+                vec3(lx, 0.3, lz),
+                vec3(lx, leg_h * 0.5, z),
+                0.12 * scale,
+                0.12 * scale,
+                dark,
+            );
+            trim.beam(
+                vec3(lx, leg_h * 0.5, z),
+                vec3(lx, leg_h, lz),
+                0.12 * scale,
+                0.12 * scale,
+                dark,
+            );
         }
         // side cross beam
         base.beam(
@@ -824,12 +1205,24 @@ pub fn crane(
         0.16 * scale,
         steel,
     );
-    base.brick(vec3(x - 5.6 * scale, leg_h + 0.55 * scale, z), vec3(2.0, 1.2, 1.6) * scale, 0x8b755a);
+    base.brick(
+        vec3(x - 5.6 * scale, leg_h + 0.55 * scale, z),
+        vec3(2.0, 1.2, 1.6) * scale,
+        0x8b755a,
+    );
     // Trolley, cab and hoist
     let tx = x + (4.0 + h1(seed) * 4.0) * scale;
     let ty = leg_h + 4.0 * scale + (tx - x) * 0.16;
-    trim.brick(vec3(tx, ty - 0.25 * scale, z), vec3(1.5, 0.42, 1.4) * scale, 0x5c4b3a);
-    base.brick(vec3(tx + 0.7 * scale, ty - 1.25 * scale, z + 0.95 * scale), vec3(1.25, 1.35, 1.0) * scale, 0xd8c39b);
+    trim.brick(
+        vec3(tx, ty - 0.25 * scale, z),
+        vec3(1.5, 0.42, 1.4) * scale,
+        0x5c4b3a,
+    );
+    base.brick(
+        vec3(tx + 0.7 * scale, ty - 1.25 * scale, z + 0.95 * scale),
+        vec3(1.25, 1.35, 1.0) * scale,
+        0xd8c39b,
+    );
     if seed % 2 == 0 {
         glow.brick(
             vec3(tx + 0.7 * scale, ty - 1.15 * scale, z + 1.46 * scale),
@@ -847,8 +1240,18 @@ pub fn crane(
             0x2e3639,
         );
     }
-    trim.brick(vec3(tx, hook_y + 0.4 * scale, z), vec3(0.9, 0.35, 0.5) * scale, 0x4a4238);
-    trim.beam(vec3(tx, hook_y + 0.3 * scale, z), vec3(tx, hook_y - 0.4 * scale, z), 0.1 * scale, 0.1 * scale, 0x30383b);
+    trim.brick(
+        vec3(tx, hook_y + 0.4 * scale, z),
+        vec3(0.9, 0.35, 0.5) * scale,
+        0x4a4238,
+    );
+    trim.beam(
+        vec3(tx, hook_y + 0.3 * scale, z),
+        vec3(tx, hook_y - 0.4 * scale, z),
+        0.1 * scale,
+        0.1 * scale,
+        0x30383b,
+    );
     // Hanging container on some cranes
     if seed % 3 != 0 {
         let cw = 4.6 * scale;
@@ -858,7 +1261,11 @@ pub fn crane(
         base.brick(vec3(tx, cy, z), vec3(cw, ch, 2.2 * scale), col);
         for j in 0..6 {
             trim.brick(
-                vec3(tx - cw * 0.5 + 0.3 + j as f32 * cw / 6.2, cy, z + 1.12 * scale),
+                vec3(
+                    tx - cw * 0.5 + 0.3 + j as f32 * cw / 6.2,
+                    cy,
+                    z + 1.12 * scale,
+                ),
                 vec3(0.14 * scale, ch * 0.9, 0.06 * scale),
                 shade_u32(col, 0.78),
             );
@@ -888,7 +1295,13 @@ pub fn crane(
 /// Low-poly rock for desert and shoreline dressing.
 pub fn rock(base: &mut Batch, p: Vec3, size: f32, color: u32, seed: i32) {
     let dark = shade_u32(color, 0.8);
-    base.ellipsoid(p + vec3(0., size * 0.28, 0.), vec3(size, size * 0.55, size * 0.8), 7, 4, color);
+    base.ellipsoid(
+        p + vec3(0., size * 0.28, 0.),
+        vec3(size, size * 0.55, size * 0.8),
+        7,
+        4,
+        color,
+    );
     base.ellipsoid(
         p + vec3(size * 0.55, size * 0.16, size * 0.2),
         vec3(size * 0.5, size * 0.34, size * 0.5),
@@ -931,7 +1344,13 @@ pub fn shrub(base: &mut Batch, p: Vec3, size: f32, color: u32) {
         let d = vec3(a.cos(), 0., a.sin());
         let tip = p + d * size + Vec3::Y * size * (0.55 + 0.25 * (i as f32).sin());
         base.beam(p + Vec3::Y * 0.05, tip, 0.07 * size, 0.045 * size, color);
-        base.beam(tip, tip + d * size * 0.3 - Vec3::Y * 0.08, 0.04 * size, 0.035 * size, shade_u32(color, 0.82));
+        base.beam(
+            tip,
+            tip + d * size * 0.3 - Vec3::Y * 0.08,
+            0.04 * size,
+            0.035 * size,
+            shade_u32(color, 0.82),
+        );
     }
 }
 
@@ -939,12 +1358,29 @@ pub fn shrub(base: &mut Batch, p: Vec3, size: f32, color: u32) {
 pub fn solar_panel(_base: &mut Batch, trim: &mut Batch, p: Vec3, yaw: f32) {
     let q = Quat::from_rotation_y(yaw);
     for sx in [-1.2, 1.2] {
-        trim.beam(p + q * vec3(sx, 0., -0.5), p + q * vec3(sx, 1.1, -0.5), 0.08, 0.08, 0x5a6468);
-        trim.beam(p + q * vec3(sx, 0., 0.5), p + q * vec3(sx, 0.55, 0.5), 0.08, 0.08, 0x5a6468);
+        trim.beam(
+            p + q * vec3(sx, 0., -0.5),
+            p + q * vec3(sx, 1.1, -0.5),
+            0.08,
+            0.08,
+            0x5a6468,
+        );
+        trim.beam(
+            p + q * vec3(sx, 0., 0.5),
+            p + q * vec3(sx, 0.55, 0.5),
+            0.08,
+            0.08,
+            0x5a6468,
+        );
     }
     let tilt = Quat::from_rotation_x(0.42);
     let qq = q * tilt;
-    trim.obox(p + q * vec3(0., 1.0, 0.), vec3(3.1, 0.09, 1.9), qq, 0x232d38);
+    trim.obox(
+        p + q * vec3(0., 1.0, 0.),
+        vec3(3.1, 0.09, 1.9),
+        qq,
+        0x232d38,
+    );
     for i in 0..5 {
         for j in 0..3 {
             trim.obox(
@@ -958,14 +1394,7 @@ pub fn solar_panel(_base: &mut Batch, trim: &mut Batch, p: Vec3, yaw: f32) {
 }
 
 /// Tall antenna mast with cross arms and a red obstruction beacon.
-pub fn mast(
-    base: &mut Batch,
-    trim: &mut Batch,
-    glow: &mut Batch,
-    p: Vec3,
-    h: f32,
-    color: u32,
-) {
+pub fn mast(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, p: Vec3, h: f32, color: u32) {
     let red = 0xb4533f;
     let white = 0xd7d2c2;
     let seg = 8;
@@ -973,13 +1402,31 @@ pub fn mast(
         let y0 = h * i as f32 / seg as f32;
         let y1 = h * (i + 1) as f32 / seg as f32;
         let w = 0.34 - 0.2 * i as f32 / seg as f32;
-        base.beam(p + Vec3::Y * y0, p + Vec3::Y * y1, w, w, if i % 2 == 0 { red } else { white });
+        base.beam(
+            p + Vec3::Y * y0,
+            p + Vec3::Y * y1,
+            w,
+            w,
+            if i % 2 == 0 { red } else { white },
+        );
     }
     for i in 1..4 {
         let y = h * i as f32 / 4.2;
         let span = 1.5 - i as f32 * 0.25;
-        trim.beam(p + vec3(-span, y, 0.), p + vec3(span, y, 0.), 0.07, 0.07, 0x8a8f8c);
-        trim.beam(p + vec3(0., y, -span), p + vec3(0., y, span), 0.07, 0.07, 0x8a8f8c);
+        trim.beam(
+            p + vec3(-span, y, 0.),
+            p + vec3(span, y, 0.),
+            0.07,
+            0.07,
+            0x8a8f8c,
+        );
+        trim.beam(
+            p + vec3(0., y, -span),
+            p + vec3(0., y, span),
+            0.07,
+            0.07,
+            0x8a8f8c,
+        );
     }
     glow.ellipsoid(p + Vec3::Y * (h + 0.18), Vec3::splat(0.22), 8, 5, 0xff5a45);
     let _ = color;
@@ -989,6 +1436,18 @@ pub fn mast(
 pub fn horn(base: &mut Batch, trim: &mut Batch, p: Vec3, yaw: f32, color: u32) {
     let q = Quat::from_rotation_y(yaw);
     trim.beam(p, p + q * vec3(0., 0.25, 0.), 0.06, 0.06, 0x3c4548);
-    base.cone(p + q * vec3(0., 0.25, 0.), p + q * vec3(0., 0.32, 0.55), 0.26, 10, color);
-    trim.ellipsoid(p + q * vec3(0., 0.32, 0.5), vec3(0.16, 0.16, 0.06), 8, 4, 0x2a3337);
+    base.cone(
+        p + q * vec3(0., 0.25, 0.),
+        p + q * vec3(0., 0.32, 0.55),
+        0.26,
+        10,
+        color,
+    );
+    trim.ellipsoid(
+        p + q * vec3(0., 0.32, 0.5),
+        vec3(0.16, 0.16, 0.06),
+        8,
+        4,
+        0x2a3337,
+    );
 }

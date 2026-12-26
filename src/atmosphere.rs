@@ -316,7 +316,8 @@ pub fn sky_texture(id: usize) -> Texture2D {
                 let dens = smoothstep(0.5, 0.74, n * 0.75 + n2 * 0.25);
                 let dens = dens * band * if id == 2 { 0.72 } else { 0.88 };
                 if dens > 0.002 {
-                    let lit = (sd.powf(2.) * 0.85 + (1. - dens) * 0.45 + sky_t * 0.25).clamp(0., 1.);
+                    let lit =
+                        (sd.powf(2.) * 0.85 + (1. - dens) * 0.45 + sky_t * 0.25).clamp(0., 1.);
                     let cc = mixc(cloud_s, cloud_c, lit);
                     c = mixc(c, cc, dens);
                 }
@@ -331,7 +332,11 @@ pub fn sky_texture(id: usize) -> Texture2D {
                 if s > 0.9972 {
                     let tw = 0.55 + 0.45 * hash2(x as i32, y as i32, seed + 19);
                     let b = ((s - 0.9972) / 0.0028).min(1.) * tw;
-                    c = mixc(c, mixc(WHITE, sun_c, 0.3), (b * t.stars * smoothstep(0.1, 0.34, sky_t)).min(1.));
+                    c = mixc(
+                        c,
+                        mixc(WHITE, sun_c, 0.3),
+                        (b * t.stars * smoothstep(0.1, 0.34, sky_t)).min(1.),
+                    );
                 }
             }
             // Mountain ridges near the horizon with aerial perspective.
@@ -350,7 +355,11 @@ pub fn sky_texture(id: usize) -> Texture2D {
             }
             if sky_t < ridge2 {
                 let depth = (ridge2 - sky_t) * 22.;
-                let m = mixc(near, scale_col(near, 0.55), smoothstep(0., 0.9, depth).min(1.));
+                let m = mixc(
+                    near,
+                    scale_col(near, 0.55),
+                    smoothstep(0., 0.9, depth).min(1.),
+                );
                 c = mixc(c, m, 0.94);
             }
             // Horizon haze.
@@ -410,11 +419,13 @@ pub fn patina() -> Texture2D {
             let fy = y as f32 / n as f32;
             let grain = hash2(x as i32, y as i32, 77);
             let coarse = pnoise(fx * 6., fy * 6., 6, 31);
-            let mid = pnoise(fx * 22., fy *22., 22, 53);
+            let mid = pnoise(fx * 22., fy * 22., 22, 53);
             let streak = (fy * 90. + pnoise(fx * 9., fy * 2., 9, 11) * 4.).sin() * 0.5 + 0.5;
             let edge = (x.min(n - 1 - x).min(y.min(n - 1 - y)) as f32) / 26.;
             let border = smoothstep(0., 1., edge);
-            let v = 0.93 + (grain - 0.5) * 0.07 + (coarse - 0.5) * 0.1
+            let v = 0.93
+                + (grain - 0.5) * 0.07
+                + (coarse - 0.5) * 0.1
                 + (mid - 0.5) * 0.05
                 + (streak - 0.5) * 0.035
                 - (1. - border) * 0.09;
@@ -500,7 +511,8 @@ impl Water {
         let shallow = ink(t.water);
         let deep = ink(t.water_deep);
         let sun = ink(t.sun_color);
-        let (x0, x1, z0, z1, y, nx, nz) = (self.x0, self.x1, self.z0, self.z1, self.y, self.nx, self.nz);
+        let (x0, x1, z0, z1, y, nx, nz) =
+            (self.x0, self.x1, self.z0, self.z1, self.y, self.nx, self.nz);
         let mut k = 0;
         for j in 0..=nz {
             let wz = j as f32 / nz as f32;

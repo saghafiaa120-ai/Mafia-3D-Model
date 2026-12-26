@@ -3,9 +3,6 @@ use macroquad::prelude::*;
 
 /// Collision radius of a person capsule against the world blocks.
 pub const RADIUS: f32 = 0.34;
-/// Thigh and shin length used by the procedural two-bone leg IK.
-pub const LEG_LINK: f32 = 0.446;
-
 fn overlaps(b: &Block, p: Vec3, r: f32) -> bool {
     let q = ((p - b.p).abs() - b.size * 0.5).max(Vec3::ZERO);
     q.x * q.x + q.z * q.z < r * r
@@ -76,11 +73,6 @@ pub fn two_bone_ik(root: Vec3, target: Vec3, l1: f32, l2: f32, pole: Vec3) -> Ve
     root + dir * along + bend * height
 }
 
-/// Two equal leg links with the knee bending toward the local forward axis.
-pub fn knee(hip: Vec3, ankle: Vec3) -> Vec3 {
-    two_bone_ik(hip, ankle, LEG_LINK, LEG_LINK, Vec3::NEG_Z)
-}
-
 fn smooth(t: f32) -> f32 {
     let t = t.clamp(0., 1.);
     t * t * (3. - 2. * t)
@@ -149,15 +141,6 @@ impl Stride {
 
     pub fn reset(&mut self, p: Vec3, yaw: f32) {
         *self = Self::new(p, yaw);
-    }
-
-    /// Swing progress of one leg (0 when planted, 0..1 while in the air).
-    pub fn leg_progress(&self, leg: usize) -> f32 {
-        if self.active == leg && self.progress < 1. {
-            self.progress
-        } else {
-            1.
-        }
     }
 
     pub fn leg_lift(&self, leg: usize) -> f32 {

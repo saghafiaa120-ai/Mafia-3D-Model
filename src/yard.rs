@@ -78,23 +78,28 @@ pub fn paving(site: &Site, id: usize, theme: &Theme, lights: &[PointLight]) -> M
             let jx = (wx.rem_euclid(3.2)) < 0.055;
             let jz = (wz.rem_euclid(3.6)) < 0.055;
             let joint = jx || jz;
-            let edge = (wx.rem_euclid(3.2)).min(3.2 - wx.rem_euclid(3.2))
-                .min(wz.rem_euclid(3.6)).min(3.6 - wz.rem_euclid(3.6));
+            let edge = (wx.rem_euclid(3.2))
+                .min(3.2 - wx.rem_euclid(3.2))
+                .min(wz.rem_euclid(3.6))
+                .min(3.6 - wz.rem_euclid(3.6));
             let bevel = smoothstep(0.0, 0.12, edge);
             let grit = hash2(x as i32, y as i32, 3);
             let coarse = fbm(wx * 0.35, wz * 0.35, 11 + id as u32);
             let mid = fbm(wx * 1.6, wz * 1.6, 29 + id as u32);
             let crack_n = fbm(wx * 0.9 + 5., wz * 0.9, 47 + id as u32);
-            let crack = (1. - (crack_n - 0.5).abs() * 42.).clamp(0., 1.) * smoothstep(0.52, 0.62, crack_n);
-            let stain = smoothstep(0.56, 0.78, fbm(wx * 0.22 + 3., wz * 0.22 + 7., 71 + id as u32));
+            let crack =
+                (1. - (crack_n - 0.5).abs() * 42.).clamp(0., 1.) * smoothstep(0.52, 0.62, crack_n);
+            let stain = smoothstep(
+                0.56,
+                0.78,
+                fbm(wx * 0.22 + 3., wz * 0.22 + 7., 71 + id as u32),
+            );
             // Painted lane markings and bay lines.
             let lane = ((wx - 5.0).abs() < 0.11 || (wx + 4.4).abs() < 0.11)
                 && wz.rem_euclid(6.) < 3.6
                 && wz < 6.;
-            let bay = wz > 0.4
-                && wz < 6.2
-                && (wx - 9.4).abs() < 0.07
-                && (wz - 0.4).rem_euclid(2.9) < 2.2;
+            let bay =
+                wz > 0.4 && wz < 6.2 && (wx - 9.4).abs() < 0.07 && (wz - 0.4).rem_euclid(2.9) < 2.2;
             let chevron = (wz + 44.).abs() < 2.6
                 && (wx * 1.1 + (wz + 44.).abs() * 0.9).rem_euclid(1.3) < 0.34
                 && wx.abs() < 5.5;
@@ -118,22 +123,22 @@ pub fn paving(site: &Site, id: usize, theme: &Theme, lights: &[PointLight]) -> M
                 }
             }
             if stain > 0.01 {
-                for k in 0..3 {
-                    col[k] *= 1. - stain * 0.16;
+                for channel in &mut col {
+                    *channel *= 1. - stain * 0.16;
                 }
             }
             if crack > 0.01 {
-                for k in 0..3 {
-                    col[k] *= 1. - crack * 0.45;
+                for channel in &mut col {
+                    *channel *= 1. - crack * 0.45;
                 }
             }
             if joint {
-                for k in 0..3 {
-                    col[k] *= 0.66;
+                for channel in &mut col {
+                    *channel *= 0.66;
                 }
             } else if bevel < 1. {
-                for k in 0..3 {
-                    col[k] *= 0.9 + bevel * 0.1;
+                for channel in &mut col {
+                    *channel *= 0.9 + bevel * 0.1;
                 }
             }
             // Puddles with sky reflection and lamp streaks.

@@ -38,7 +38,10 @@ fn window() -> macroquad::conf::Conf {
             window_height: 720,
             sample_count: 1,
             high_dpi: true,
-            platform: macroquad::miniquad::conf::Platform {swap_interval: Some(0),..Default::default()},
+            platform: macroquad::miniquad::conf::Platform {
+                swap_interval: Some(0),
+                ..Default::default()
+            },
             ..Default::default()
         },
         draw_call_vertex_capacity: 65536,
@@ -48,29 +51,52 @@ fn window() -> macroquad::conf::Conf {
 }
 #[derive(Default)]
 struct FrameStats {
-    seconds:f32,
-    frames:u32,
-    slow:u8,
-    fast:u8,
-    reduction:u8,
-    fps:f32,
+    seconds: f32,
+    frames: u32,
+    slow: u8,
+    fast: u8,
+    reduction: u8,
+    fps: f32,
 }
 impl FrameStats {
-    fn sample(&mut self,dt:f32,adaptive:bool){
-        if !dt.is_finite() || dt<=0. {return;}
-        self.seconds+=dt;
-        self.frames+=1;
-        if self.seconds>=0.4 {
-            self.fps=self.frames as f32/self.seconds;
-            self.frames=0;
-            self.seconds=0.;
+    fn sample(&mut self, dt: f32, adaptive: bool) {
+        if !dt.is_finite() || dt <= 0. {
+            return;
         }
-        if !adaptive {self.slow=0;self.fast=0;return;}
-        if dt>0.030 {self.slow+=1;self.fast=0;} else if dt<0.020 {self.fast+=1;self.slow=self.slow.saturating_sub(1);}else{self.fast=0;self.slow=self.slow.saturating_sub(1);}
-        if self.slow>=12 {self.reduction=(self.reduction+1).min(3);self.slow=0;}
-        if self.fast>=90 {self.reduction=self.reduction.saturating_sub(1);self.fast=0;}
+        self.seconds += dt;
+        self.frames += 1;
+        if self.seconds >= 0.4 {
+            self.fps = self.frames as f32 / self.seconds;
+            self.frames = 0;
+            self.seconds = 0.;
+        }
+        if !adaptive {
+            self.slow = 0;
+            self.fast = 0;
+            return;
+        }
+        if dt > 0.030 {
+            self.slow += 1;
+            self.fast = 0;
+        } else if dt < 0.020 {
+            self.fast += 1;
+            self.slow = self.slow.saturating_sub(1);
+        } else {
+            self.fast = 0;
+            self.slow = self.slow.saturating_sub(1);
+        }
+        if self.slow >= 12 {
+            self.reduction = (self.reduction + 1).min(3);
+            self.slow = 0;
+        }
+        if self.fast >= 90 {
+            self.reduction = self.reduction.saturating_sub(1);
+            self.fast = 0;
+        }
     }
-    fn scale(&self)->f32{[1.,0.875,0.75,0.625][self.reduction as usize]}
+    fn scale(&self) -> f32 {
+        [1., 0.875, 0.75, 0.625][self.reduction as usize]
+    }
 }
 fn controls(p: &Profile, skip_look: bool) -> Controls {
     let on = |k| is_key_down(k) as u8 as f32;
@@ -247,8 +273,22 @@ fn plinth_mesh() -> Batch {
         fog: Color::new(0.1, 0.15, 0.18, 1.),
         fog_density: 0.,
     };
-    b.drum(vec3(0., 0., 2.05), vec2(0.73, 0.73), 0.065, 1., 36, 0x3a4c52);
-    b.drum(vec3(0., 0.065, 2.05), vec2(0.68, 0.68), 0.012, 1., 36, 0x2b3a40);
+    b.drum(
+        vec3(0., 0., 2.05),
+        vec2(0.73, 0.73),
+        0.065,
+        1.,
+        36,
+        0x3a4c52,
+    );
+    b.drum(
+        vec3(0., 0.065, 2.05),
+        vec2(0.68, 0.68),
+        0.012,
+        1.,
+        36,
+        0x2b3a40,
+    );
     b
 }
 
@@ -304,9 +344,7 @@ fn render(
         clear_background(ink(op.sky));
         set_camera(&camera);
         clear_background(ink(op.sky));
-        transformed(Mat4::from_translation(cam_pos), || {
-            draw_mesh(&scene.sky)
-        });
+        transformed(Mat4::from_translation(cam_pos), || draw_mesh(&scene.sky));
         scene.base.draw();
         if let Some(w) = &scene.water {
             w.draw();
@@ -324,9 +362,13 @@ fn render(
             scene.halo.draw();
         }
         for e in &g.guards {
-            let d=e.p+Vec3::Y*0.9-cam_pos;let depth=d.dot(cam_dir);
-            let half=depth.max(0.)*(fov*0.5).tan();
-            if depth> -1.5 && d.dot(cam_dir.cross(cam_up)).abs()<half*rw/rh+1.6 && d.dot(cam_up).abs()<half+1.6 {
+            let d = e.p + Vec3::Y * 0.9 - cam_pos;
+            let depth = d.dot(cam_dir);
+            let half = depth.max(0.) * (fov * 0.5).tan();
+            if depth > -1.5
+                && d.dot(cam_dir.cross(cam_up)).abs() < half * rw / rh + 1.6
+                && d.dot(cam_up).abs() < half + 1.6
+            {
                 actors::guard(e, g.timer, cam_pos, &scene.lighting);
             }
         }
@@ -479,9 +521,9 @@ async fn main() {
         .insert_resource(Controls::default())
         .add_systems(Update, sim::update);
     let hero = operator();
-    let (w,h)=macroquad::miniquad::window::screen_size();
-    let mut post=Post::new(w.max(1.) as u32,h.max(1.) as u32);
-    let mut pacing=FrameStats::default();
+    let (w, h) = macroquad::miniquad::window::screen_size();
+    let mut post = Post::new(w.max(1.) as u32, h.max(1.) as u32);
+    let mut pacing = FrameStats::default();
     let mut scene_id = p.op.min(MISSIONS - 1);
     let mut scene = scenery::build(scene_id, &campaign::site(scene_id));
     let audio = sound::Audio::new().await;
@@ -528,11 +570,14 @@ async fn main() {
             scene_id = g.op;
             scene = scenery::build(g.op, &g.site);
         }
-        let adaptive=!p.detail && g.mode==Mode::Live;
-        pacing.sample(get_frame_time(),adaptive);
-        let (w,h)=macroquad::miniquad::window::screen_size();
-        let scale=if adaptive {pacing.scale()}else{1.};
-        post.resize((w*scale).round().max(1.) as u32,(h*scale).round().max(1.) as u32);
+        let adaptive = !p.detail && g.mode == Mode::Live;
+        pacing.sample(get_frame_time(), adaptive);
+        let (w, h) = macroquad::miniquad::window::screen_size();
+        let scale = if adaptive { pacing.scale() } else { 1. };
+        post.resize(
+            (w * scale).round().max(1.) as u32,
+            (h * scale).round().max(1.) as u32,
+        );
         render(&g, &mut scene, &hero, &post, p.detail);
         hud.resize();
         let mut a = hud.overlay(&g, &p, pacing.fps);
@@ -575,10 +620,12 @@ async fn main() {
             Action::OpenSelect => g.mode = Mode::Select,
             Action::Mission(i) => {
                 let i = i.min(MISSIONS - 1);
+                if i != p.op {
+                    p.stage = 0;
+                }
                 p.op = i;
-                p.stage = 0;
                 p.started = true;
-                *g = Game::new_with(i, 0, p.difficulty);
+                *g = Game::new_with(i, p.stage, p.difficulty);
                 save_error = p.write(&path).is_err();
             }
             Action::Difficulty(d) => {
@@ -590,11 +637,6 @@ async fn main() {
                     g.set_difficulty(p.difficulty);
                 }
                 save_error = p.write(&path).is_err();
-            }
-            Action::Deploy => {
-                let op = if p.op >= MISSIONS { 0 } else { p.op };
-                *g = Game::new_with(op, p.stage, p.difficulty);
-                g.mode = Mode::Brief;
             }
             Action::Advance => {
                 if g.op + 1 >= MISSIONS {
@@ -673,9 +715,12 @@ async fn main() {
                     .export_png(dir.join(format!("site-{}.png", g.op + 1)).to_str().unwrap());
             }
             // Sample settled gameplay only. Readbacks and site loads belong to separate frames.
-            if (60..110).contains(&frame) || (146..173).contains(&frame)
-                || (207..230).contains(&frame) || (325..375).contains(&frame)
-                || (400..450).contains(&frame) {
+            if (60..110).contains(&frame)
+                || (146..173).contains(&frame)
+                || (207..230).contains(&frame)
+                || (325..375).contains(&frame)
+                || (400..450).contains(&frame)
+            {
                 times.push(get_frame_time() * 1000.);
             }
             if frame == 230 {
@@ -708,7 +753,11 @@ async fn main() {
                 g.yaw = 1.66;
                 g.guards[1].alert = 5.;
                 g.guards[1].look = vec2(0., 0.);
-                g.debug_cam = Some((g.guards[1].p+vec3(-2.2, 1.55, -0.75), g.guards[1].p+Vec3::Y*1.35, 38.));
+                g.debug_cam = Some((
+                    g.guards[1].p + vec3(-2.2, 1.55, -0.75),
+                    g.guards[1].p + Vec3::Y * 1.35,
+                    38.,
+                ));
             }
             if frame == 256 {
                 get_screen_data().export_png(dir.join("guard-aim.png").to_str().unwrap());
@@ -787,9 +836,9 @@ async fn main() {
             if frame == 453 {
                 get_screen_data().export_png(dir.join("site-5.png").to_str().unwrap());
                 times.sort_by(f32::total_cmp);
-                let mean=times.iter().sum::<f32>()/times.len() as f32;
-                let percentile=|pct:usize|times[(times.len()-1)*pct/100];
-                let slow=times.iter().filter(|&&ms|ms>1000./30.).count();
+                let mean = times.iter().sum::<f32>() / times.len() as f32;
+                let percentile = |pct: usize| times[(times.len() - 1) * pct / 100];
+                let slow = times.iter().filter(|&&ms| ms > 1000. / 30.).count();
                 std::fs::write(dir.join("frames.txt"),format!("{}x{}, {} detail, {} frames across five sites\nmean {:.1} FPS\nmedian {:.2} ms\np95 {:.2} ms\np99 {:.2} ms\nframes below 30 FPS {}\n",screen_width(),screen_height(),if p.detail{"full"}else{"reduced"},times.len(),1000./mean,percentile(50),percentile(95),percentile(99),slow)).unwrap();
                 break;
             }

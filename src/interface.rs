@@ -10,8 +10,8 @@ pub struct Hud {
     f: Option<Font>,
     mono: Option<Font>,
     plates: Texture2D,
-    board_cursor:std::cell::Cell<usize>,
-    desk_cursor:std::cell::Cell<usize>,
+    board_cursor: std::cell::Cell<usize>,
+    desk_cursor: std::cell::Cell<usize>,
     s: f32,
     x: f32,
     y: f32,
@@ -26,7 +26,6 @@ const RED: u32 = 0xf07a62;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Action {
     None,
-    Deploy,
     Desk,
     Play,
     Settings,
@@ -66,8 +65,12 @@ impl Hud {
         Self {
             f: font("bahnschrift.ttf"),
             mono: font("consola.ttf"),
-            plates:Texture2D::from_file_with_format(include_bytes!("../assets/sites.png"),Some(ImageFormat::Png)),
-            board_cursor:0.into(),desk_cursor:0.into(),
+            plates: Texture2D::from_file_with_format(
+                include_bytes!("../assets/sites.png"),
+                Some(ImageFormat::Png),
+            ),
+            board_cursor: 0.into(),
+            desk_cursor: 0.into(),
             s: 1.,
             x: 0.,
             y: 0.,
@@ -89,6 +92,7 @@ impl Hud {
             color,
         );
     }
+    #[allow(clippy::too_many_arguments)]
     fn frame(&self, x: f32, y: f32, w: f32, h: f32, c: u32, a: f32, t: f32) {
         self.rect(x, y, w, t, c, a);
         self.rect(x, y + h - t, w, t, c, a);
@@ -217,8 +221,8 @@ impl Hud {
 
     pub fn overlay(&self, g: &Game, p: &Profile, fps: f32) -> Action {
         let op = &OPS[g.op.min(OPS.len() - 1)];
-        let action=match g.mode {
-            Mode::Live=>self.live(g,op),
+        let action = match g.mode {
+            Mode::Live => self.live(g, op),
             Mode::Desk => self.desk(p),
             Mode::Select => self.select(p),
             Mode::Brief => self.brief(g, p, op),
@@ -226,13 +230,33 @@ impl Hud {
             Mode::Settings => self.settings(p),
             Mode::Report | Mode::End => self.report(g, p, op),
         };
-        let label=if fps>0.{format!("{fps:.1} FPS")}else{"… FPS".into()};
-        let size=(15.*self.s).max(8.).round() as u16;
-        let width=measure_text(&label,self.mono.as_ref(),size,1.).width;
-        let right=screen_width()-10.*self.s;
-        let y=4.*self.s;
-        draw_rectangle(right-width-12.*self.s,y,width+12.*self.s,21.*self.s,Color::new(0.027,0.07,0.09,0.88));
-        draw_text_ex(&label,right-width-6.*self.s,y+16.*self.s,TextParams{font:self.mono.as_ref(),font_size:size,color:ink(WHITE_INK),..Default::default()});
+        let label = if fps > 0. {
+            format!("{fps:.1} FPS")
+        } else {
+            "… FPS".into()
+        };
+        let size = (15. * self.s).max(8.).round() as u16;
+        let width = measure_text(&label, self.mono.as_ref(), size, 1.).width;
+        let right = screen_width() - 10. * self.s;
+        let y = 4. * self.s;
+        draw_rectangle(
+            right - width - 12. * self.s,
+            y,
+            width + 12. * self.s,
+            21. * self.s,
+            Color::new(0.027, 0.07, 0.09, 0.88),
+        );
+        draw_text_ex(
+            &label,
+            right - width - 6. * self.s,
+            y + 16. * self.s,
+            TextParams {
+                font: self.mono.as_ref(),
+                font_size: size,
+                color: ink(WHITE_INK),
+                ..Default::default()
+            },
+        );
         action
     }
 
@@ -242,7 +266,12 @@ impl Hud {
         self.small(
             49.,
             52.,
-            &format!("FIELD ORDER  0{} / 0{}  /  {}", g.op + 1, OPS.len(), op.site),
+            &format!(
+                "FIELD ORDER  0{} / 0{}  /  {}",
+                g.op + 1,
+                OPS.len(),
+                op.site
+            ),
         );
         self.txt(49., 82., 25., g.objective(), WHITE_INK, false);
         let dst = g.destination() - g.p;
@@ -279,14 +308,7 @@ impl Hud {
             self.txt(630., 370., 30., "×", GOLD, false);
         }
         self.rect(32., 629., 246., 60., PANEL, 0.86);
-        self.rect(
-            32.,
-            629.,
-            4.,
-            60.,
-            if g.hp < 30. { RED } else { TEAL },
-            1.,
-        );
+        self.rect(32., 629., 4., 60., if g.hp < 30. { RED } else { TEAL }, 1.);
         self.small(
             48.,
             652.,
@@ -380,37 +402,71 @@ impl Hud {
         Action::None
     }
 
-    fn plate(&self,id:usize,x:f32,y:f32,w:f32,h:f32,brightness:f32){
-        draw_texture_ex(&self.plates,self.x+x*self.s,self.y+y*self.s,Color::new(brightness,brightness,brightness,1.),DrawTextureParams{
-            dest_size:Some(vec2(w*self.s,h*self.s)),source:Some(Rect::new(0.,id as f32*180.,640.,180.)),..Default::default()
-        });
+    fn plate(&self, id: usize, x: f32, y: f32, w: f32, h: f32, brightness: f32) {
+        draw_texture_ex(
+            &self.plates,
+            self.x + x * self.s,
+            self.y + y * self.s,
+            Color::new(brightness, brightness, brightness, 1.),
+            DrawTextureParams {
+                dest_size: Some(vec2(w * self.s, h * self.s)),
+                source: Some(Rect::new(0., id as f32 * 180., 640., 180.)),
+                ..Default::default()
+            },
+        );
     }
     fn desk(&self, p: &Profile) -> Action {
         self.rect(-300., -300., 895., 1320., 0x0b161b, 0.99);
-        self.rect(594.,0.,2.,720.,0x304346,1.);
-        self.rect(48.,41.,29.,4.,GOLD,1.);
-        self.small(90.,49.,"SIGNAL SECTION   /   OPERATIONS");
-        self.txt(44.,155.,93.,"NIGHT",WHITE_INK,false);
-        self.txt(45.,229.,80.,"FREQUENCY",GOLD,false);
-        let id=p.op.min(MISSIONS-1);
-        self.plate(id,50.,259.,476.,105.,0.93);
-        self.rect(50.,364.,476.,56.,0x1e3238,1.);
-        self.txt(65.,399.,26.,OPS[id].title,WHITE_INK,false);
-        self.txt(309.,398.,15.,OPS[id].site,MUTED,true);
-        let cleared=p.best.iter().filter(|&&b|b>0).count();
-        let labels=[if cleared>=MISSIONS{"Replay campaign"}else if p.started{"Continue campaign"}else{"Open campaign"},"Field settings","Exit to desktop"];
-        let mut cursor=self.desk_cursor.get();
-        if is_key_pressed(KeyCode::Down){cursor=(cursor+1)%3;}
-        if is_key_pressed(KeyCode::Up){cursor=(cursor+2)%3;}
+        self.rect(594., 0., 2., 720., 0x304346, 1.);
+        self.rect(48., 41., 29., 4., GOLD, 1.);
+        self.small(90., 49., "SIGNAL SECTION   /   OPERATIONS");
+        self.txt(44., 155., 93., "NIGHT", WHITE_INK, false);
+        self.txt(45., 229., 80., "FREQUENCY", GOLD, false);
+        let id = p.op.min(MISSIONS - 1);
+        self.plate(id, 50., 259., 476., 105., 0.93);
+        self.rect(50., 364., 476., 56., 0x1e3238, 1.);
+        self.txt(65., 399., 26., OPS[id].title, WHITE_INK, false);
+        self.txt(309., 398., 15., OPS[id].site, MUTED, true);
+        let cleared = p.best.iter().filter(|&&b| b > 0).count();
+        let labels = [
+            if cleared >= MISSIONS {
+                "Replay campaign"
+            } else if p.started {
+                "Continue campaign"
+            } else {
+                "Open campaign"
+            },
+            "Field settings",
+            "Exit to desktop",
+        ];
+        let mut cursor = self.desk_cursor.get();
+        if is_key_pressed(KeyCode::Down) {
+            cursor = (cursor + 1) % 3;
+        }
+        if is_key_pressed(KeyCode::Up) {
+            cursor = (cursor + 2) % 3;
+        }
         self.desk_cursor.set(cursor);
-        for (i,label) in labels.iter().enumerate(){
-            let act=[Action::OpenSelect,Action::Settings,Action::Quit][i];
-            if self.button(50.,448.+53.*i as f32,476.,label,["ENTER","F2","ESC"][i],cursor==i) || (cursor==i && is_key_pressed(KeyCode::Enter)){
-                if act==Action::OpenSelect{self.board_cursor.set(id);}
+        for (i, label) in labels.iter().enumerate() {
+            let act = [Action::OpenSelect, Action::Settings, Action::Quit][i];
+            if self.button(
+                50.,
+                448. + 53. * i as f32,
+                476.,
+                label,
+                ["ENTER", "F2", "ESC"][i],
+                cursor == i,
+            ) || (cursor == i && is_key_pressed(KeyCode::Enter))
+            {
+                if act == Action::OpenSelect {
+                    self.board_cursor.set(id);
+                }
                 return act;
             }
         }
-        if is_key_pressed(KeyCode::F2){return Action::Settings;}
+        if is_key_pressed(KeyCode::F2) {
+            return Action::Settings;
+        }
         // Operator service record card
         self.rect(610., 610., 651., 93., PANEL, 0.96);
         self.rect(610., 610., 4., 93., GOLD, 1.);
@@ -439,10 +495,17 @@ impl Hud {
         self.txt(46., 108., 46., "Choose your operation", WHITE_INK, false);
         self.level_bar(p, 900., 66., 300.);
         let mut result = Action::None;
-        let last=(0..MISSIONS).take_while(|&i|p.unlocked(i)).count().saturating_sub(1);
-        let mut cursor=self.board_cursor.get().min(last);
-        if is_key_pressed(KeyCode::Down){cursor=(cursor+1)%(last+1);}
-        if is_key_pressed(KeyCode::Up){cursor=(cursor+last)%(last+1);}
+        let last = (0..MISSIONS)
+            .take_while(|&i| p.unlocked(i))
+            .count()
+            .saturating_sub(1);
+        let mut cursor = self.board_cursor.get().min(last);
+        if is_key_pressed(KeyCode::Down) {
+            cursor = (cursor + 1) % (last + 1);
+        }
+        if is_key_pressed(KeyCode::Up) {
+            cursor = (cursor + last) % (last + 1);
+        }
         self.board_cursor.set(cursor);
         for i in 0..MISSIONS {
             let y = 160. + i as f32 * 92.;
@@ -471,10 +534,17 @@ impl Hud {
                 },
                 1.,
             );
-            if hover || cursor==i {
+            if hover || cursor == i {
                 self.frame(48., y, 1184., 82., GOLD, 0.9, 2.);
             }
-            self.plate(i,775.,y+5.,190.,72.,if unlocked{0.95}else{0.5});
+            self.plate(
+                i,
+                775.,
+                y + 5.,
+                190.,
+                72.,
+                if unlocked { 0.95 } else { 0.5 },
+            );
             let o = &OPS[i];
             self.txt(
                 72.,
@@ -507,14 +577,21 @@ impl Hud {
             } else if cleared {
                 let b = p.best[i];
                 self.txt(980., y + 36., 16., "CLEARED", GOLD, true);
-                self.txt(980., y + 62., 24., &format!("{:05} PTS", b), WHITE_INK, true);
+                self.txt(
+                    980.,
+                    y + 62.,
+                    24.,
+                    &format!("{:05} PTS", b),
+                    WHITE_INK,
+                    true,
+                );
                 let gr = grade_of(b);
                 self.rect(1130., y + 16., 52., 50., GOLD, 0.95);
                 self.txt(1145., y + 54., 36., &gr.to_string(), PANEL, false);
             } else {
                 self.txt(1000., y + 48., 18., "READY", TEAL, true);
             }
-            if (hover && self.clicked()) || (cursor==i && is_key_pressed(KeyCode::Enter)) {
+            if (hover && self.clicked()) || (cursor == i && is_key_pressed(KeyCode::Enter)) {
                 result = Action::Mission(i);
             }
         }
@@ -545,8 +622,7 @@ impl Hud {
             ),
         );
         self.small(640., dy + 34., "UP / DOWN   •   ENTER TO OPEN");
-        if self.button(1000., 660., 232., "Return", "ESC", false)
-            || is_key_pressed(KeyCode::Escape)
+        if self.button(1000., 660., 232., "Return", "ESC", false) || is_key_pressed(KeyCode::Escape)
         {
             return Action::Desk;
         }
@@ -563,7 +639,12 @@ impl Hud {
         self.small(
             50.,
             145.,
-            &format!("MISSION  0{} / 0{}     {} LOCAL", g.op + 1, OPS.len(), op.time),
+            &format!(
+                "MISSION  0{} / 0{}     {} LOCAL",
+                g.op + 1,
+                OPS.len(),
+                op.time
+            ),
         );
         self.txt(48., 220., 60., op.title, WHITE_INK, false);
         self.txt(51., 262., 23., op.site, GOLD, true);
@@ -785,16 +866,18 @@ impl Hud {
             };
             self.rect(50., 366., 620., 132., PANEL, 0.95);
             self.rect(50., 366., 4., 132., GOLD, 1.);
-            self.small(70., 392., &format!("OPERATION 0{}  /  {}", g.op + 1, op.site));
+            self.small(
+                70.,
+                392.,
+                &format!("OPERATION 0{}  /  {}", g.op + 1, op.site),
+            );
             for (i, (k, v)) in [
                 ("ENGAGEMENTS", format!("{:02}", g.kills)),
                 ("FIELD TIME", format!("{:.0}s", g.timer)),
                 ("ACCURACY", format!("{:.0}%", acc)),
                 (
                     "THREAT",
-                    DIFFICULTY[p.difficulty.min(2) as usize]
-                        .0
-                        .to_uppercase(),
+                    DIFFICULTY[p.difficulty.min(2) as usize].0.to_uppercase(),
                 ),
             ]
             .iter()

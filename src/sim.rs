@@ -233,17 +233,17 @@ impl Game {
         let mut spots = if stage == 0 {
             g.site.guards.clone()
         } else {
-            vec![vec3(6., 0., -29.), vec3(-7., 0., -16.),vec3(12.,0.,-33.),vec3(-12.,0.,-12.)]
+            vec![
+                vec3(6., 0., -29.),
+                vec3(-7., 0., -16.),
+                vec3(12., 0., -33.),
+                vec3(-12., 0., -12.),
+            ]
         };
         if extra > 0 {
-            for &(x, z) in [
-                (-15.5, -49.5),
-                (15.5, -8.0),
-                (0.5, -39.5),
-                (-14.5, -19.0),
-            ]
-            .iter()
-            .take(extra as usize)
+            for &(x, z) in [(-15.5, -49.5), (15.5, -8.0), (0.5, -39.5), (-14.5, -19.0)]
+                .iter()
+                .take(extra as usize)
             {
                 spots.push(vec3(x, 0., z));
             }
@@ -256,18 +256,34 @@ impl Game {
         g
     }
     pub fn rand(&mut self) -> f32 {
-        self.rng = self
-            .rng
-            .wrapping_mul(1664525)
-            .wrapping_add(1013904223);
+        self.rng = self.rng.wrapping_mul(1664525).wrapping_add(1013904223);
         (self.rng >> 8) as f32 / 16777216.
     }
     fn deploy(&mut self, origin: Vec3) {
-        let cap=(self.site.guards.len() as i32+DIFFICULTY[self.difficulty as usize].3).clamp(3,10) as usize;
-        if self.guards.iter().filter(|e|e.hp>0.).count()>=cap{return;}
-        let open=|p:Vec3|p.x.abs()<18. && p.z> -53. && p.z<7. &&
-            self.site.blocks.iter().all(|b|!b.hit(p,0.48)) && self.guards.iter().all(|g|g.p.distance_squared(p)>1.);
-        let Some(p)=(0..=8).flat_map(|ring|(-ring..=ring).flat_map(move |dx:i32|(-ring..=ring).filter(move |dz|dx.abs().max(dz.abs())==ring).map(move |dz|origin+vec3(dx as f32,0.,dz as f32)))).find(|&p|open(p)) else{return;};
+        let cap = (self.site.guards.len() as i32 + DIFFICULTY[self.difficulty as usize].3)
+            .clamp(3, 10) as usize;
+        if self.guards.iter().filter(|e| e.hp > 0.).count() >= cap {
+            return;
+        }
+        let open = |p: Vec3| {
+            p.x.abs() < 18.
+                && p.z > -53.
+                && p.z < 7.
+                && self.site.blocks.iter().all(|b| !b.hit(p, 0.48))
+                && self.guards.iter().all(|g| g.p.distance_squared(p) > 1.)
+        };
+        let Some(p) = (0..=8)
+            .flat_map(|ring| {
+                (-ring..=ring).flat_map(move |dx: i32| {
+                    (-ring..=ring)
+                        .filter(move |dz| dx.abs().max(dz.abs()) == ring)
+                        .map(move |dz| origin + vec3(dx as f32, 0., dz as f32))
+                })
+            })
+            .find(|&p| open(p))
+        else {
+            return;
+        };
         let i = self.guards.len();
         let yaw = std::f32::consts::PI;
         let hp_mult = DIFFICULTY[self.difficulty as usize].2;
@@ -330,7 +346,11 @@ impl Game {
     pub fn view_dir(&self) -> Vec3 {
         let yaw = self.yaw + self.kick_y.value * 0.035 + self.flinch.value * 0.04;
         let pitch = (self.pitch + self.kick_p.value * 0.035).clamp(-1.45, 1.45);
-        vec3(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos())
+        vec3(
+            yaw.sin() * pitch.cos(),
+            pitch.sin(),
+            -yaw.cos() * pitch.cos(),
+        )
     }
     /// First-person camera position including head bob, crouch dip and landing.
     pub fn cam_pos(&self) -> Vec3 {
@@ -339,7 +359,8 @@ impl Game {
         let bob_y = (phase * 2.).sin() * 0.024 * amp * if self.grounded { 1. } else { 0. };
         let bob_x = phase.sin() * 0.014 * amp * if self.grounded { 1. } else { 0. };
         let side = vec3(self.yaw.cos(), 0., self.yaw.sin());
-        self.eye() + Vec3::Y * (bob_y - self.land * 0.13 - self.slide_f * 0.08 - self.crouch_f * 0.02)
+        self.eye()
+            + Vec3::Y * (bob_y - self.land * 0.13 - self.slide_f * 0.08 - self.crouch_f * 0.02)
             + side * bob_x
     }
     /// Camera basis: position, forward, rolled-up vector, roll angle and FOV.
@@ -387,6 +408,7 @@ pub fn update(mut game: ResMut<Game>, input: Res<Controls>) {
         tick(&mut game, &input)
     }
 }
+#[allow(clippy::too_many_arguments)]
 fn pfx_to(
     parts: &mut Vec<Particle>,
     p: Vec3,
@@ -413,6 +435,7 @@ fn pfx_to(
         spin,
     });
 }
+#[allow(clippy::too_many_arguments)]
 fn pfx(
     g: &mut Game,
     p: Vec3,
@@ -429,7 +452,7 @@ fn pfx(
 
 pub fn tick(g: &mut Game, c: &Controls) {
     let dt = c.dt.clamp(0., 0.05);
-    let previous_swing=g.melee_t;
+    let previous_swing = g.melee_t;
     g.timer += dt;
     g.quiet += dt;
     for t in [
@@ -510,7 +533,11 @@ pub fn tick(g: &mut Game, c: &Controls) {
         let target = g.slide_dir * (6.4 + 1.9 * k.powf(0.7));
         g.vel = motion::accelerate(g.vel, target, 26. * dt);
     } else if grounded {
-        let accel = if wish.length_squared() > 0.01 { 40. } else { 36. };
+        let accel = if wish.length_squared() > 0.01 {
+            40.
+        } else {
+            36.
+        };
         g.vel = motion::accelerate(g.vel, wish * speed, accel * dt);
     } else {
         g.vel = motion::accelerate(g.vel, wish * speed, 9. * dt);
@@ -519,9 +546,13 @@ pub fn tick(g: &mut Game, c: &Controls) {
     let delta = g.vel * dt;
     motion::travel(&g.site.blocks, &mut g.p, vec3(delta.x, 0., delta.z));
     let moved = vec3(g.p.x - before.x, 0., g.p.z - before.z);
-    if dt>0. {
-        if (moved.x-delta.x).abs()>1e-5 {g.vel.x=moved.x/dt;}
-        if (moved.z-delta.z).abs()>1e-5 {g.vel.z=moved.z/dt;}
+    if dt > 0. {
+        if (moved.x - delta.x).abs() > 1e-5 {
+            g.vel.x = moved.x / dt;
+        }
+        if (moved.z - delta.z).abs() > 1e-5 {
+            g.vel.z = moved.z / dt;
+        }
     }
     // Jump with coyote time, buffering, variable height and slide-jump boost.
     if g.jump_buf > 0. && (grounded || g.coyote > 0.) {
@@ -541,7 +572,11 @@ pub fn tick(g: &mut Game, c: &Controls) {
     if !grounded || g.vy > 0. {
         g.p.y += g.vy * dt;
     }
-    let floor = motion::support(&g.site.blocks, vec3(g.p.x,before.y.max(g.p.y),g.p.z), RADIUS);
+    let floor = motion::support(
+        &g.site.blocks,
+        vec3(g.p.x, before.y.max(g.p.y), g.p.z),
+        RADIUS,
+    );
     if g.p.y <= floor && g.vy <= 0. {
         let impact = -g.vy;
         g.p.y = floor;
@@ -573,10 +608,12 @@ pub fn tick(g: &mut Game, c: &Controls) {
     } else {
         g.grounded = false;
     }
-    g.crouch_f += ((if c.duck || g.slide > 0. { 1. } else { 0. }) - g.crouch_f) * (dt * 12.).min(1.);
+    g.crouch_f +=
+        ((if c.duck || g.slide > 0. { 1. } else { 0. }) - g.crouch_f) * (dt * 12.).min(1.);
     g.slide_f += ((if g.slide > 0. { 1. } else { 0. }) - g.slide_f) * (dt * 14.).min(1.);
     let planar_speed = vec2(g.vel.x, g.vel.z).length();
-    g.sprint_f += ((if fast && planar_speed > 5. { 1. } else { 0. }) - g.sprint_f) * (dt * 8.).min(1.);
+    g.sprint_f +=
+        ((if fast && planar_speed > 5. { 1. } else { 0. }) - g.sprint_f) * (dt * 8.).min(1.);
     g.height += ((if g.slide > 0. {
         0.68
     } else if c.duck {
@@ -593,7 +630,13 @@ pub fn tick(g: &mut Game, c: &Controls) {
         g.step_side = !g.step_side;
         let s = if g.step_side { 0.11 } else { -0.11 };
         let at = g.p + Quat::from_rotation_y(-g.yaw) * vec3(s, 0.04, 0.05);
-        let col = if g.op == 1 { ink(0xb59a76) } else if g.op == 2 { ink(0x8fa4b8) } else { ink(0x9aa8a8) };
+        let col = if g.op == 1 {
+            ink(0xb59a76)
+        } else if g.op == 2 {
+            ink(0x8fa4b8)
+        } else {
+            ink(0x9aa8a8)
+        };
         for _ in 0..2 {
             let a = g.rand() * std::f32::consts::TAU;
             let h = g.rand();
@@ -645,7 +688,7 @@ pub fn tick(g: &mut Game, c: &Controls) {
             g.recoil = 0.04;
             g.cues.push(Cue::Return);
         }
-        if previous_swing>0.22 && g.melee_t<=0.22 && g.melee_t>0. {
+        if previous_swing > 0.22 && g.melee_t <= 0.22 && g.melee_t > 0. {
             let eye = g.cam_pos();
             let dir = g.view_dir();
             let mut best: Option<(usize, f32)> = None;
@@ -655,7 +698,7 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 }
                 let to = (e.p + Vec3::Y * 1.05) - eye;
                 let dist = to.length();
-                if dist > 2.35 || ray_wall(&g.site.blocks,eye,to.normalize_or_zero()) < dist {
+                if dist > 2.35 || ray_wall(&g.site.blocks, eye, to.normalize_or_zero()) < dist {
                     continue;
                 }
                 if to.normalize_or_zero().dot(dir) < 0.5 {
@@ -730,9 +773,15 @@ pub fn tick(g: &mut Game, c: &Controls) {
         g.flash = 0.065;
         g.heat = (g.heat + 1.).min(7.);
         g.shots += 1;
-        let kick = if g.gun == 2 { 2.4 } else if g.gun == 1 { 1.3 } else { 1.0 };
+        let kick = if g.gun == 2 {
+            2.4
+        } else if g.gun == 1 {
+            1.3
+        } else {
+            1.0
+        };
         g.kick_p.impulse((13. + g.heat * 2.1 + g.aim * -3.) * kick);
-        let alt = if g.shot_n % 2 == 0 { 1. } else { -1. };
+        let alt = if g.shot_n.is_multiple_of(2) { 1. } else { -1. };
         let side_kick = alt * (2.6 + g.heat * 0.7) * (0.6 + g.rand() * 0.7) * kick;
         g.kick_y.impulse(side_kick);
         g.shot_n = g.shot_n.wrapping_add(1);
@@ -744,10 +793,9 @@ pub fn tick(g: &mut Game, c: &Controls) {
         let spread = ((0.0012 + planar * 0.0009 + g.heat * 0.0022) * (1. - g.aim * 0.75)
             + if g.grounded { 0. } else { 0.0035 })
             * if g.gun == 2 { 1.35 } else { 1. };
-        let dir = (base_dir
-            + side * ((g.rand() - 0.5) * spread)
-            + Vec3::Y * ((g.rand() - 0.5) * spread))
-            .normalize();
+        let dir =
+            (base_dir + side * ((g.rand() - 0.5) * spread) + Vec3::Y * ((g.rand() - 0.5) * spread))
+                .normalize();
         let mut nearest = ray_wall(&g.site.blocks, eye, dir);
         let mut target = None;
         for (i, e) in g.guards.iter_mut().enumerate() {
@@ -759,9 +807,12 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 e.last = g.p;
                 e.bark = 0.8;
             }
-            if sphere(eye,dir,e.p+Vec3::Y*0.9,1.15).is_some(){
-                if let Some((dist,mult))=crate::actors::hit_pose(e,g.timer,eye,dir){
-                    if dist<nearest{nearest=dist;target=Some((i,mult));}
+            if sphere(eye, dir, e.p + Vec3::Y * 0.9, 1.15).is_some() {
+                if let Some((dist, mult)) = crate::actors::hit_pose(e, g.timer, eye, dir) {
+                    if dist < nearest {
+                        nearest = dist;
+                        target = Some((i, mult));
+                    }
                 }
             }
         }
@@ -896,8 +947,7 @@ pub fn tick(g: &mut Game, c: &Controls) {
         let dmg_mult = DIFFICULTY[difficulty.min(2) as usize].1;
         let guards = &mut g.guards;
         let spots: Vec<(Vec3, bool)> = guards.iter().map(|g| (g.p, g.hp > 0.)).collect();
-        for i in 0..guards.len() {
-            let e = &mut guards[i];
+        for (i, e) in guards.iter_mut().enumerate() {
             if e.hp <= 0. {
                 e.dead_t += dt;
                 e.fallen = (e.fallen + dt * 3.2).min(1.);
@@ -914,15 +964,17 @@ pub fn tick(g: &mut Game, c: &Controls) {
             e.hit_t = (e.hit_t - dt).max(0.);
             e.bark = (e.bark - dt).max(0.);
             e.cd -= dt;
-            let stride_drift = e.stride.feet[0].distance(e.p).max(e.stride.feet[1].distance(e.p));
+            let stride_drift = e.stride.feet[0]
+                .distance(e.p)
+                .max(e.stride.feet[1].distance(e.p));
             if !stride_drift.is_finite() || stride_drift > 3. {
                 e.stride.reset(e.p, e.yaw);
             }
             let head = e.p + Vec3::Y * 1.45;
             let diff = eye - head;
             let dist = diff.length();
-            let visible = dist < 27. + op * 3.
-                && ray_wall(blocks, head, diff.normalize_or_zero()) >= dist;
+            let visible =
+                dist < 27. + op * 3. && ray_wall(blocks, head, diff.normalize_or_zero()) >= dist;
             if visible {
                 e.alert = 5.;
                 e.last = player;
@@ -934,26 +986,34 @@ pub fn tick(g: &mut Game, c: &Controls) {
             let face = towards.normalize_or_zero();
             let alert = e.alert > 0.;
             // Steering target and gait speed.
-            let mut target_speed;
-            let desired;
-            if !alert {
+
+            let (desired, target_speed) = if !alert {
                 let pt = e.home + vec3(t.sin() * 2.2, 0., t.cos() * 1.1);
                 let v = (pt - e.p) * vec3(1., 0., 1.);
-                desired = v.normalize_or_zero();
-                target_speed = if v.length() > 0.35 { 0.95 } else { 0. };
+                (
+                    v.normalize_or_zero(),
+                    if v.length() > 0.35 { 0.95 } else { 0. },
+                )
             } else if !visible && dist > 1.2 {
-                desired = face;
-                target_speed = 2.55;
+                (face, 2.55)
             } else if dist > 12. {
-                desired = face;
-                target_speed = 2.3;
+                (face, 2.3)
             } else {
                 // Combat strafe with a gentle stand-off ring.
-                let tangent = vec3(face.z, 0., -face.x) * (t * 1.9).sin() * if i % 2 == 0 { 1. } else { -1. };
-                let ring = if dist < 5. { -face * 0.6 } else if dist > 9. { face * 0.4 } else { Vec3::ZERO };
-                desired = (tangent * 0.85 + ring).normalize_or_zero();
-                target_speed = if dist < 5. { 1.9 } else { 1.45 };
-            }
+                let tangent =
+                    vec3(face.z, 0., -face.x) * (t * 1.9).sin() * if i % 2 == 0 { 1. } else { -1. };
+                let ring = if dist < 5. {
+                    -face * 0.6
+                } else if dist > 9. {
+                    face * 0.4
+                } else {
+                    Vec3::ZERO
+                };
+                (
+                    (tangent * 0.85 + ring).normalize_or_zero(),
+                    if dist < 5. { 1.9 } else { 1.45 },
+                )
+            };
             // Separation from other guards and the player.
             let mut push = Vec3::ZERO;
             for (j, &(opos, alive)) in spots.iter().enumerate() {
@@ -986,7 +1046,11 @@ pub fn tick(g: &mut Game, c: &Controls) {
             let actual = before.distance(e.p) / dt.max(0.001);
             e.speed += (actual - e.speed) * (dt * 10.).min(1.);
             // Yaw: face player while engaged, otherwise face travel direction.
-            let f = if alert && (visible || dist < 9.) { face } else { desired };
+            let f = if alert && (visible || dist < 9.) {
+                face
+            } else {
+                desired
+            };
             if f.length_squared() > 0.01 {
                 let wanted_yaw = f.x.atan2(-f.z);
                 let dyaw = wanted_yaw - e.yaw;
@@ -995,35 +1059,43 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 e.turn += (turn / dt.max(0.001) - e.turn) * (dt * 8.).min(1.);
             }
             e.phase += actual * dt * 3.4;
-            e.stride.update(e.p, e.yaw, (e.p-before)/dt.max(0.001), dt);
+            e.stride
+                .update(e.p, e.yaw, (e.p - before) / dt.max(0.001), dt);
             e.aim += ((if alert { 1. } else { 0. }) - e.aim) * (dt * 5.5).min(1.);
             // Head look: track the player when alert, scan slowly when idle.
             let (want_yaw, want_pitch) = if alert && visible {
                 let local = Quat::from_rotation_y(e.yaw) * (eye - (e.p + Vec3::Y * 1.55));
-                (local.x.atan2(-local.z).clamp(-1.0, 1.0), local.y.atan2(local.x.hypot(local.z)).clamp(-0.55, 0.55))
+                (
+                    local.x.atan2(-local.z).clamp(-1.0, 1.0),
+                    local.y.atan2(local.x.hypot(local.z)).clamp(-0.55, 0.55),
+                )
             } else {
                 let s = (timer * 0.55 + e.idle_seed).sin();
                 (s * 0.55, (timer * 0.3 + e.idle_seed * 2.).sin() * 0.08)
             };
             e.look.x += (want_yaw - e.look.x) * (dt * 4.5).min(1.);
             e.look.y += (want_pitch - e.look.y) * (dt * 4.5).min(1.);
-            if visible && e.cd <= 0. && e.aim > 0.45 && vec3(e.yaw.sin(),0.,-e.yaw.cos()).dot(face)>0.88 {
+            if visible
+                && e.cd <= 0.
+                && e.aim > 0.45
+                && vec3(e.yaw.sin(), 0., -e.yaw.cos()).dot(face) > 0.88
+            {
                 e.flash = 0.12;
                 e.kick = 1.;
                 let pace = if difficulty == 2 { 0.78 } else { 1. };
                 e.cd = ((1.5 + (i as f32 + t).sin().abs() * 0.9 - op * 0.16) * pace).max(0.55);
                 cues.push(Cue::Return);
                 let evasion = if fast_evade(c) { 0.58 } else { 1. };
-                let accuracy = (0.91 - dist * 0.014 + difficulty as f32 * 0.035).clamp(0.35,0.96);
+                let accuracy = (0.91 - dist * 0.014 + difficulty as f32 * 0.035).clamp(0.35, 0.96);
                 if next_rand() < accuracy * e.aim * evasion {
-                g.hp -= ((9. + op * 1.3) - dist * 0.17).max(1.5) * dmg_mult;
-                g.quiet = 0.;
-                if g.hurt <= 0. {
-                    cues.push(Cue::Hurt);
-                }
-                g.hurt = 0.34;
-                g.flinch.impulse(-3.2);
-                g.kick_y.impulse((next_rand() - 0.5) * 6.);
+                    g.hp -= ((9. + op * 1.3) - dist * 0.17).max(1.5) * dmg_mult;
+                    g.quiet = 0.;
+                    if g.hurt <= 0. {
+                        cues.push(Cue::Hurt);
+                    }
+                    g.hurt = 0.34;
+                    g.flinch.impulse(-3.2);
+                    g.kick_y.impulse((next_rand() - 0.5) * 6.);
                 }
                 // Muzzle flash spark at the guard rifle.
                 let fw = vec3(e.yaw.sin(), 0., -e.yaw.cos());

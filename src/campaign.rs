@@ -15,9 +15,6 @@ pub struct Brief {
     pub action: &'static str,
     pub radio: &'static str,
     pub sky: u32,
-    pub ground: u32,
-    pub structure: u32,
-    pub accent: u32,
 }
 pub const OPS: [Brief; 5] = [
     Brief {
@@ -28,9 +25,9 @@ pub const OPS: [Brief; 5] = [
         action: "Recover dock recorder",
         radio: "Kite: The missing crew signed on at Meridian. Take the recording to the launch.",
         sky: 0x7897a4,
-        ground: 0x526266,
-        structure: 0x576a73,
-        accent: 0xe9a65a,
+
+
+
     },
     Brief {
         title: "Second Voice",
@@ -40,9 +37,9 @@ pub const OPS: [Brief; 5] = [
         action: "Align relay uplink",
         radio: "Kite: Keep the array online. We need the origin of that second voice.",
         sky: 0xd9ad86,
-        ground: 0xb89c77,
-        structure: 0x997e66,
-        accent: 0x7ddbc9,
+
+
+
     },
     Brief {
         title: "The Last Ferry",
@@ -52,9 +49,9 @@ pub const OPS: [Brief; 5] = [
         action: "Release floodgate override",
         radio: "Kite: Gate is moving. Get to the lamp and bring them home.",
         sky: 0x435a75,
-        ground: 0x455462,
-        structure: 0x566774,
-        accent: 0xff9d60,
+
+
+
     },
     Brief {
         title: "Cold Store",
@@ -64,9 +61,9 @@ pub const OPS: [Brief; 5] = [
         action: "Secure depot ledger",
         radio: "Kite: Ledger first, then the transmitter. Keep the depot quiet.",
         sky: 0x93a6b4,
-        ground: 0x5a6a70,
-        structure: 0x647880,
-        accent: 0x6fd0e0,
+
+
+
     },
     Brief {
         title: "Signal Hill",
@@ -76,9 +73,9 @@ pub const OPS: [Brief; 5] = [
         action: "Cut false carrier",
         radio: "Kite: Carrier is live. Cut it before the next sweep.",
         sky: 0x6b5478,
-        ground: 0x7a5f58,
-        structure: 0x7d5e66,
-        accent: 0x7ddbc9,
+
+
+
     },
 ];
 #[derive(Clone, Copy)]
@@ -201,13 +198,15 @@ pub fn site(id: usize) -> Site {
         (8., -38.),
         (-2., -33.),
         (13., -5.),
-        (7.,-45.),(-15.,-16.),(2.,-27.),
+        (7., -45.),
+        (-15., -16.),
+        (2., -27.),
     ];
     Site {
         blocks,
         console: vec3([-5., 5., -2., 4., -3.][id], 0., -49.),
         exit: vec3(13., 0., 3.),
-        guards: spots[..[6,7,8,8,9][id]]
+        guards: spots[..[6, 7, 8, 8, 9][id]]
             .iter()
             .map(|&(x, z)| vec3(x, 0., z))
             .collect(),

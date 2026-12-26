@@ -1,5 +1,9 @@
-use macroquad::material::{gl_use_default_material, gl_use_material, load_material, MaterialParams};
-use macroquad::miniquad::{BlendFactor, BlendState, Comparison, Equation, PipelineParams, UniformDesc, UniformType};
+use macroquad::material::{
+    gl_use_default_material, gl_use_material, load_material, MaterialParams,
+};
+use macroquad::miniquad::{
+    BlendFactor, BlendState, Comparison, Equation, PipelineParams, UniformDesc, UniformType,
+};
 use macroquad::prelude::*;
 
 pub struct PostParams {
@@ -121,7 +125,7 @@ pub struct Post {
 
 impl Post {
     pub fn new(w: u32, h: u32) -> Self {
-        let rt = Self::target(w,h);
+        let rt = Self::target(w, h);
         let mat = load_material(
             ShaderSource::Glsl {
                 vertex: VERTEX,
@@ -155,7 +159,7 @@ impl Post {
         .ok();
         Self { rt, mat, w, h }
     }
-    fn target(w:u32,h:u32)->RenderTarget{
+    fn target(w: u32, h: u32) -> RenderTarget {
         let rt = render_target_ex(
             w,
             h,
@@ -167,11 +171,11 @@ impl Post {
         rt.texture.set_filter(FilterMode::Linear);
         rt
     }
-    pub fn resize(&mut self,w:u32,h:u32){
-        if (w,h)!=(self.w,self.h){
-            self.rt=Self::target(w,h);
-            self.w=w;
-            self.h=h;
+    pub fn resize(&mut self, w: u32, h: u32) {
+        if (w, h) != (self.w, self.h) {
+            self.rt = Self::target(w, h);
+            self.w = w;
+            self.h = h;
         }
     }
     pub fn size(&self) -> (f32, f32) {

@@ -68,9 +68,9 @@ impl Profile {
         };
         if version == "NF2" {
             p.difficulty = n()?;
-            for i in 0..MISSIONS {
+            for best in &mut p.best {
                 let v = a.next()?.parse::<u32>().ok()?;
-                p.best[i] = v.min(99999);
+                *best = v.min(99999);
             }
             p.xp = a.next()?.parse::<u32>().ok()?.min(999999);
         }
