@@ -308,7 +308,9 @@ impl Hud {
         }
         // Tiny centre pip for the braced sight picture.
         if g.aim > 0.5 {
-            self.rect(639.25, 359.25, 1.5, 1.5, GOLD, (g.aim - 0.5) * 1.4);
+            let opacity = (g.aim - 0.5) * 2.;
+            self.rect(638., 358., 4., 4., 0x191410, opacity * 0.85);
+            self.rect(639., 359., 2., 2., GOLD, opacity);
         }
         if g.impact > 0. {
             self.txt(630., 370., 30., "×", GOLD, false);

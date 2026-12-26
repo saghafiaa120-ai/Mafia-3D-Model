@@ -1173,17 +1173,53 @@ fn gun_into(m: &mut Model, id: usize) {
             vec3(0.018, 0.012, 0.075),
             dark,
         );
+        // A notched rear sight, fibre inserts, stepped rear plate and slide cuts.
+        for side in [-1., 1.] {
+            m.boxc(
+                V_WEAPON,
+                vec3(side * 0.013, 0.08, 0.018),
+                vec3(0.012, 0.018, 0.021),
+                dark,
+            );
+            m.boxc(
+                V_WEAPON,
+                vec3(side * 0.012, 0.085, 0.029),
+                vec3(0.0035, 0.0035, 0.002),
+                0x92f2dc,
+            );
+            for j in 0..7 {
+                m.obox(
+                    V_WEAPON,
+                    vec3(side * 0.021, 0.048, 0.009 - j as f32 * 0.008),
+                    vec3(0.003, 0.036, 0.004),
+                    Quat::from_rotation_x(0.24),
+                    0x20272c,
+                );
+            }
+        }
         m.boxc(
             V_WEAPON,
-            vec3(0., 0.078, 0.02),
-            vec3(0.022, 0.02, 0.02),
+            vec3(0., 0.046, 0.021),
+            vec3(0.031, 0.037, 0.004),
             dark,
         );
         m.boxc(
             V_WEAPON,
+            vec3(0., 0.046, 0.024),
+            vec3(0.024, 0.031, 0.003),
+            0x566268,
+        );
+        m.boxc(
+            V_WEAPON,
             vec3(0., 0.078, -0.2),
-            vec3(0.012, 0.02, 0.018),
+            vec3(0.007, 0.018, 0.018),
             dark,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.084, -0.19),
+            vec3(0.004, 0.005, 0.003),
+            0xffbd54,
         );
         m.boxc(
             V_WEAPON,
@@ -1272,6 +1308,34 @@ fn gun_into(m: &mut Model, id: usize) {
             vec3(0.02, 0.012, 0.09),
             dark,
         );
+        // Graduated elevation turret and windage knob.
+        for axis in [Vec3::Y, -Vec3::X] {
+            let at = vec3(0., 0.125, -0.143);
+            m.shell(
+                V_WEAPON,
+                at + axis * 0.028,
+                at + axis * 0.056,
+                vec2(0.019, 0.019),
+                &[(0., 0.75), (0.4, 0.75), (0.48, 1.), (0.92, 1.), (1., 0.9)],
+                12,
+                0x41494b,
+            );
+            m.shell(
+                V_WEAPON,
+                at + axis * 0.039,
+                at + axis * 0.041,
+                vec2(0.0195, 0.0195),
+                &[(0., 1.), (1., 1.)],
+                12,
+                0xb49260,
+            );
+            m.boxc(
+                V_WEAPON,
+                at + axis * 0.049 + Vec3::Z * 0.019,
+                vec3(0.003, 0.003, 0.002),
+                0xeee2cb,
+            );
+        }
         // Scope: an open tube of ring segments with no end caps, so the
         // centre stays transparent while aiming down sights.
         let scope_r = 0.03f32;
@@ -1510,10 +1574,88 @@ fn gun_into(m: &mut Model, id: usize) {
         );
         m.boxc(
             V_WEAPON,
-            vec3(0., 0.08, -0.02),
-            vec3(0.03, 0.02, 0.03),
+            vec3(0., 0.065, -0.02),
+            vec3(0.03, 0.01, 0.03),
             rail,
         );
+        // Reinforced optic corners, thin witness marks and a knurled dial.
+        for side in [-1., 1.] {
+            for sign in [-1., 1.] {
+                m.obox(
+                    V_WEAPON,
+                    vec3(side * 0.019, 0.09 + sign * 0.025, -0.045),
+                    vec3(0.009, 0.013, 0.015),
+                    Quat::from_rotation_z(side * sign * std::f32::consts::FRAC_PI_4),
+                    0x505c61,
+                );
+            }
+            m.boxc(
+                V_WEAPON,
+                vec3(side * 0.022, 0.09, -0.0375),
+                vec3(0.005, 0.002, 0.002),
+                0x84f2cc,
+            );
+        }
+        m.shell(
+            V_WEAPON,
+            vec3(-0.02, 0.086, -0.087),
+            vec3(-0.037, 0.086, -0.087),
+            vec2(0.015, 0.015),
+            &[(0., 0.86), (0.32, 1.), (0.87, 1.), (1., 0.85)],
+            12,
+            0x545e62,
+        );
+        for j in 0..10 {
+            let a = std::f32::consts::TAU * j as f32 / 10.;
+            m.obox(
+                V_WEAPON,
+                vec3(-0.031, 0.086 + 0.015 * a.cos(), -0.087 + 0.015 * a.sin()),
+                vec3(0.008, 0.002, 0.004),
+                Quat::from_rotation_x(a),
+                dark,
+            );
+        }
+        // Machined side plate, recessed pins and exposed rail teeth.
+        m.boxc(
+            V_WEAPON,
+            vec3(-0.029, 0.025, -0.092),
+            vec3(0.007, 0.046, 0.226),
+            0x22292c,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(-0.033, 0.028, -0.089),
+            vec3(0.003, 0.03, 0.205),
+            0x545e60,
+        );
+        for z in [-0.173, -0.013] {
+            m.shell(
+                V_WEAPON,
+                vec3(-0.034, 0.026, z),
+                vec3(-0.036, 0.026, z),
+                vec2(0.007, 0.007),
+                &[(0., 1.), (1., 0.85)],
+                8,
+                0x212729,
+            );
+        }
+        for j in 0..3 {
+            m.obox(
+                V_WEAPON,
+                vec3(-0.035, 0.027, -0.12 + j as f32 * 0.011),
+                vec3(0.0015, 0.016, 0.006),
+                Quat::from_rotation_x(-0.4),
+                0xdb9d47,
+            );
+        }
+        for j in 0..8 {
+            m.boxc(
+                V_WEAPON,
+                vec3(0., 0.067, -0.17 - j as f32 * 0.02),
+                vec3(0.042, 0.007, 0.011),
+                0x4e5a5f,
+            );
+        }
         // Angled foregrip
         m.shell(
             V_WEAPON,
@@ -1573,6 +1715,15 @@ fn knife_into(m: &mut Model) {
         vec3(0., 0.006, -0.058),
         vec3(0.075, 0.03, 0.018),
         0x4a565b,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0.006, -0.045),
+        vec3(0., 0.006, -0.05),
+        vec2(0.021, 0.028),
+        &[(0., 1.), (1., 1.)],
+        12,
+        0xc0935b,
     );
     // Clip-point blade
     m.shell(
@@ -1834,6 +1985,12 @@ thread_local! {
     };
 }
 
+// Settle the sight onto the bore as the aim animation finishes.
+fn sight_alignment(amount: f32) -> f32 {
+    let t = amount.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
 /// First-person weapon, hands and arms with procedural animation.
 pub fn viewmodel(
     g: &Game,
@@ -1851,7 +2008,7 @@ pub fn viewmodel(
         (-cam_dir).extend(0.),
         cam_pos.extend(1.),
     );
-    let aim = g.aim.clamp(0., 1.);
+    let aim = sight_alignment(g.aim);
     let rec = (g.recoil / 0.11).clamp(0., 1.);
     let total = GUNS[g.gun].4;
     let reload_t = if g.loading > 0. {
@@ -1866,7 +2023,7 @@ pub fn viewmodel(
     };
     let switch = (g.switch_t / 0.26).clamp(0., 1.);
     let sprint = g.sprint_f * (1. - aim);
-    let crouch = g.crouch_f;
+    let crouch = g.crouch_f * (1. - aim);
     let slide = g.slide_f;
     let land = g.land;
     let hurt_k = (g.hurt / 0.34).clamp(0., 1.);
@@ -2114,7 +2271,7 @@ pub fn viewmodel(
 pub fn vm_muzzle(g: &Game, cam_pos: Vec3, cam_dir: Vec3, cam_up: Vec3) -> Vec3 {
     let right = cam_dir.cross(cam_up).normalize();
     let up = right.cross(cam_dir).normalize();
-    let aim = g.aim.clamp(0., 1.);
+    let aim = sight_alignment(g.aim);
     let knife = g.gun == 3;
     let sight_y = VM_SIGHT_Y[g.gun.min(3)];
     let hip = if knife {
