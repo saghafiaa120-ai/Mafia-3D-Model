@@ -57,6 +57,8 @@ pub enum Cue {
 pub struct Guard {
     pub p: Vec3,
     pub home: Vec3,
+    patrol_goal: Vec3,
+    patrol_time: f32,
     pub hp: f32,
     pub phase: f32,
     pub cd: f32,
@@ -290,6 +292,8 @@ impl Game {
         self.guards.push(Guard {
             p,
             home: p,
+            patrol_goal: p,
+            patrol_time: 0.,
             hp: (if i % 3 == 2 { 105. } else { 76. }) * hp_mult,
             phase: i as f32 * 2.3,
             cd: 1.6 + i as f32 * 0.15,
@@ -402,6 +406,43 @@ fn sphere(p: Vec3, d: Vec3, c: Vec3, r: f32) -> Option<f32> {
     let t = v.dot(d);
     let h = r * r - (v.length_squared() - t * t);
     (t > 0. && h >= 0.).then(|| t - h.sqrt())
+}
+impl Guard {
+    // Pick a clear leg through the yard. Probe with the same capsule used for
+    // movement so a clear line at eye height cannot route us over a low crate.
+    fn patrol(&mut self, blocks: &[Block], dt: f32) -> (Vec3, f32) {
+        self.patrol_time -= dt;
+        if self.patrol_time <= 0. || self.p.distance_squared(self.patrol_goal) < 0.3 {
+            let mut best = f32::NEG_INFINITY;
+            let heading = self.yaw + 0.65 * self.idle_seed.sin();
+            for j in 0..12 {
+                let angle = heading + j as f32 * std::f32::consts::TAU / 12.;
+                let dir = vec3(angle.sin(), 0., -angle.cos());
+                let mut end = self.p;
+                for _ in 0..15 {
+                    let mut next = end;
+                    motion::travel(blocks, &mut next, dir * 0.4);
+                    if (next - end - dir * 0.4).length_squared() > 0.00001 {
+                        break;
+                    }
+                    end = next;
+                }
+                let score = self.p.distance(end) + dir.dot(self.vel) * 0.55
+                    - (end.distance(self.home) - 5.).max(0.) * 1.35;
+                if score > best {
+                    best = score;
+                    self.patrol_goal = end;
+                }
+            }
+            self.patrol_time = 0.55 + self.p.distance(self.patrol_goal) / 1.25;
+        }
+        let dir = (self.patrol_goal - self.p).normalize_or_zero();
+        let facing = vec3(self.yaw.sin(), 0., -self.yaw.cos()).dot(dir);
+        (
+            dir,
+            (1.48 + 0.12 * self.idle_seed.sin()) * facing.clamp(0.18, 1.),
+        )
+    }
 }
 pub fn update(mut game: ResMut<Game>, input: Res<Controls>) {
     if game.mode == Mode::Live {
@@ -985,15 +1026,13 @@ pub fn tick(g: &mut Game, c: &Controls) {
             let towards = (e.last - e.p) * vec3(1., 0., 1.);
             let face = towards.normalize_or_zero();
             let alert = e.alert > 0.;
+            if alert {
+                e.patrol_time = 0.;
+            }
             // Steering target and gait speed.
 
             let (desired, target_speed) = if !alert {
-                let pt = e.home + vec3(t.sin() * 2.2, 0., t.cos() * 1.1);
-                let v = (pt - e.p) * vec3(1., 0., 1.);
-                (
-                    v.normalize_or_zero(),
-                    if v.length() > 0.35 { 0.95 } else { 0. },
-                )
+                e.patrol(blocks, dt)
             } else if !visible && dist > 1.2 {
                 (face, 2.55)
             } else if dist > 12. {
@@ -1039,6 +1078,9 @@ pub fn tick(g: &mut Game, c: &Controls) {
             motion::travel(blocks, &mut e.p, vec3(d.x, 0., d.z));
             let step = before.distance(e.p);
             if desired.length() > 0.6 && step < d.length() * 0.25 && d.length() > 0.002 {
+                if !alert {
+                    e.patrol_time = 0.;
+                }
                 // Slide around an obstacle with a lateral detour.
                 let detour = vec3(desired.z, 0., -desired.x) * if i % 2 == 0 { 1. } else { -1. };
                 motion::travel(blocks, &mut e.p, detour * dt * 1.8);

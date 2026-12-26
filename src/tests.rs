@@ -648,3 +648,32 @@ fn jumping_off_a_crate_cannot_leave_the_quay() {
     motion::travel(&map.blocks, &mut q, Vec3::NEG_X * 2.);
     assert!(q.x > -17.2, "barrel missing");
 }
+
+#[test]
+fn patrols_cover_ground_without_entering_props() {
+    for id in 0..profile::MISSIONS {
+        let mut g = live(id);
+        g.guards.truncate(1);
+        let start = vec3(0., 0., 4.);
+        g.p = vec3(0., 0., -50.);
+        let e = &mut g.guards[0];
+        e.home = start;
+        e.p = start;
+        e.stride.reset(start, e.yaw);
+        let mut travelled = 0.;
+        let mut farthest = 0.0f32;
+        for _ in 0..600 {
+            let prev = g.guards[0].p;
+            tick(&mut g, &input());
+            let e = &g.guards[0];
+            assert_eq!(e.alert, 0.);
+            travelled += prev.distance(e.p);
+            farthest = farthest.max(e.p.distance(start));
+            assert!(g.site.blocks.iter().all(|b| !b.hit(e.p, 0.)));
+        }
+        assert!(
+            travelled > 9. && farthest > 4.,
+            "site {id} patrol {travelled} range {farthest}"
+        );
+    }
+}
