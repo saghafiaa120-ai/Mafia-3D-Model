@@ -4,7 +4,7 @@ use macroquad::prelude::*;
 pub const DIFFICULTY: [(&str, f32, f32, i32); 3] = [
     ("Recruit", 0.7, 0.85, -1),
     ("Operative", 1.0, 1.0, 0),
-    ("Nightmare", 1.35, 1.2, 2),
+    ("Nightmare", 1.35, 1.2, 1),
 ];
 
 pub struct Brief {
@@ -155,6 +155,7 @@ pub fn hidden_guard(structures: &[Block], eye: Vec3, feet: Vec3) -> bool {
 pub const PERIMETER: u8 = 5;
 
 pub struct Site {
+    pub damage: crate::damage::Damage,
     pub props: Vec<crate::obstacles::Prop>,
     structure_count: usize,
     pub blocks: Vec<Block>,
@@ -163,8 +164,31 @@ pub struct Site {
     pub guards: Vec<Vec3>,
 }
 impl Site {
+    pub fn remove_broken(&mut self) {
+        let intact = |b: &Block| !self.damage.broken(b);
+        self.structure_count = self
+            .blocks
+            .iter()
+            .take(self.structure_count)
+            .filter(|b| intact(b))
+            .count();
+        self.blocks.retain(intact);
+        self.props.retain(|p| intact(&p.collider()));
+    }
     pub fn structures(&self) -> &[Block] {
         &self.blocks[..self.structure_count]
+    }
+    /// An open-ended sector whose collision solids are streamed in around the player.
+    pub fn endless(blocks: Vec<Block>) -> Self {
+        Self {
+            props: Vec::new(),
+            damage: Default::default(),
+            structure_count: 0,
+            blocks,
+            console: vec3(0., 0., -9999.),
+            exit: vec3(0., 0., -9999.),
+            guards: Vec::new(),
+        }
     }
 }
 pub fn site(id: usize) -> Site {
@@ -257,10 +281,62 @@ pub fn site(id: usize) -> Site {
         (-15., -16.),
         (2., -27.),
     ];
-    let structure_count = blocks.len();
+    // ---- Extra waist-high cover -------------------------------------------
+    // Candidate barrier lines are filtered against the existing structures,
+    // guard posts, insertion point, console and exit so nothing ever traps a
+    // squad or blocks the objective. Each site gains a few pieces of firing
+    // cover in the open lanes between its main structures.
+    let console_x = [-5., 5., -2., 4., -3.][id];
+    let extra_cover: &[(f32, f32, f32, f32)] = &[
+        (-6.5, -9.0, 3.4, 0.62),
+        (6.5, -8.5, 0.62, 3.2),
+        (9.0, -17.0, 3.0, 0.62),
+        (-7.5, -21.0, 0.62, 3.0),
+        (0.5, -28.0, 3.4, 0.62),
+        (8.5, -30.0, 0.62, 3.2),
+        (-9.0, -35.0, 3.2, 0.62),
+        (-4.0, -43.0, 3.0, 0.62),
+        (5.0, -42.5, 0.62, 3.0),
+        (11.5, -41.0, 3.0, 0.62),
+        (-12.5, -12.5, 0.62, 3.0),
+        (2.5, -11.5, 3.0, 0.62),
+        (4.0, -36.0, 3.2, 0.62),
+        (-15.0, -27.5, 3.0, 0.62),
+        (14.5, -13.5, 0.62, 3.2),
+        (-15.5, -38.5, 0.62, 3.0),
+        (10.0, -24.5, 3.0, 0.62),
+    ];
     let props = crate::obstacles::placements(id);
-    blocks.extend(props.iter().map(crate::obstacles::Prop::collider));
-    blocks.extend(crate::scenery::lamp_colliders(id));
+    let mut extras: Vec<_> = props.iter().map(crate::obstacles::Prop::collider).collect();
+    extras.extend(crate::scenery::lamp_colliders(id));
+    let mut added = 0;
+    for &(x, z, w, d) in extra_cover {
+        if added >= 4 {
+            break;
+        }
+        let h = 1.16;
+        let cand = Block {
+            p: vec3(x, h * 0.5, z),
+            size: vec3(w, h, d),
+            kind: 4,
+        };
+        let clear = blocks.iter().chain(&extras).all(|b| {
+            (b.p.x - cand.p.x).abs() >= (b.size.x + cand.size.x) * 0.5 + 0.85
+                || (b.p.z - cand.p.z).abs() >= (b.size.z + cand.size.z) * 0.5 + 0.85
+        });
+        let near = |px: f32, pz: f32, pad: f32| {
+            (cand.p.x - px).abs() < cand.size.x * 0.5 + pad
+                && (cand.p.z - pz).abs() < cand.size.z * 0.5 + pad
+        };
+        let spots_ok = spots.iter().all(|&(sx, sz)| !near(sx, sz, 1.35));
+        let key_ok = !near(0., 4., 2.3) && !near(console_x, -49., 2.4) && !near(13., 3., 2.2);
+        if clear && spots_ok && key_ok {
+            blocks.push(cand);
+            added += 1;
+        }
+    }
+    let structure_count = blocks.len();
+    blocks.extend(extras);
     if id == 2 {
         blocks.push(Block::obstacle(
             vec3(-18.35, 0., -23.),
@@ -268,12 +344,13 @@ pub fn site(id: usize) -> Site {
         ));
     }
     Site {
+        damage: Default::default(),
         structure_count,
         props,
         blocks,
-        console: vec3([-5., 5., -2., 4., -3.][id], 0., -49.),
+        console: vec3(console_x, 0., -49.),
         exit: vec3(13., 0., 3.),
-        guards: spots[..[6, 7, 8, 8, 9][id]]
+        guards: spots[..[5, 5, 6, 6, 7][id]]
             .iter()
             .map(|&(x, z)| vec3(x, 0., z))
             .collect(),

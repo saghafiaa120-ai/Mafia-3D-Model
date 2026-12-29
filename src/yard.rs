@@ -238,6 +238,9 @@ pub fn signage(site: &Site, id: usize) -> Vec<Mesh> {
         panel(site.console + vec3(0., 1.04, -0.421), 0.84, 0.28, 6),
     ];
     for (i, b) in site.blocks.iter().enumerate().skip(4).take(6) {
+        if b.kind == crate::damage::CRATE {
+            continue;
+        }
         let size = b.size.x.min(4.0) * 0.82;
         signs.push(panel(
             b.p + vec3(0., -0.06, b.size.z * 0.5 + 0.13),

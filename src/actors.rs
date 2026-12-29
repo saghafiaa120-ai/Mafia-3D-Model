@@ -1033,8 +1033,8 @@ pub fn guard_pose(e: &Guard, time: f32) -> GuardPose {
         let t = (dead_t - 0.06).clamp(0., 0.6);
         let vel = forward * (if e.death == 0 { -0.8 } else { 1.5 }) + right * 0.7 + Vec3::Y * 1.5;
         let mut wp = start + vel * t + Vec3::Y * (-4.9 * t * t);
-        if wp.y < 0.055 {
-            wp.y = 0.055;
+        if wp.y < e.p.y + 0.055 {
+            wp.y = e.p.y + 0.055;
         }
         let flat = Quat::from_rotation_y(e.yaw + 1.1) * Quat::from_rotation_z(1.35);
         let spin = Quat::from_axis_angle(
@@ -1150,14 +1150,28 @@ const V_LHAND: u8 = 6;
 const V_RHAND: u8 = 7;
 const V_INJ: u8 = 8;
 const V_BOLT: u8 = 9;
-const VBONES: usize = 10;
+const V_FINGERS: u8 = 10;
+const VBONES: usize = 11;
 
 const SLEEVE: u32 = 0x2c3c55;
 const CUFF: u32 = 0xa8a294;
 /// Height of each weapon's sight line in weapon-local space.
-const VM_SIGHT_Y: [f32; 4] = [0.09, 0.087, 0.125, 0.0];
+const VM_SIGHT_Y: [f32; GUN_COUNT] = [0.09, 0.087, 0.125, 0.0, 0.0, 0.0, 0.105, 0.108];
+/// Extra forward reach from the camera to each weapon's muzzle.
+const VM_MUZZLE_Z: [f32; GUN_COUNT] = [0.82, 0.275, 0.97, 0.3, 0.1, 0.1, 0.48, 0.88];
 /// Forward offset of the weapon in full ADS (camera space, negative = forward).
 const VM_ADS_Z: f32 = -0.62;
+/// Wrist anchor for the support hand wrapped around the shotgun pump.
+const SHOTGUN_SUPPORT: Vec3 = Vec3::new(-0.016, -0.068, -0.395);
+/// Rearward travel of the pump fore-end during the pump cycle.
+const SHOTGUN_PUMP_TRAVEL: f32 = 0.105;
+
+fn shotgun_pump(bolt: f32) -> f32 {
+    let cycle = (0.68 - bolt).clamp(0., 0.68);
+    let back = smooth01((cycle - 0.18) / 0.12);
+    let home = smooth01((cycle - 0.30) / 0.12);
+    (back - home).clamp(0., 1.)
+}
 
 fn gun_into(m: &mut Model, id: usize) {
     let metal = 0x39464d;
@@ -1822,114 +1836,1069 @@ fn gun_into(m: &mut Model, id: usize) {
     }
 }
 
-fn knife_into(m: &mut Model) {
-    // Handle along -Z, blade extending forward.
+fn shotgun_into(m: &mut Model) {
+    let steel = 0x4a5c62;
+    let dark = 0x1f2a2e;
+    let polymer = 0x2e474c;
+    let rib = 0x24373b;
+    let brass = 0xc6944f;
+    let hull = 0xa84534;
+    // Shouldered polymer stock sloping down behind the receiver.
     m.shell(
         V_WEAPON,
-        vec3(0., 0., 0.075),
-        vec3(0., 0.008, -0.05),
-        vec2(0.019, 0.026),
-        &[(0., 0.85), (0.15, 1.), (0.8, 0.92), (1., 1.)],
+        vec3(0., 0.028, 0.135),
+        vec3(0., -0.026, 0.37),
+        vec2(0.038, 0.054),
+        &[(0., 0.82), (0.14, 1.), (0.82, 0.94), (1., 1.06)],
+        12,
+        polymer,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., -0.026, 0.365),
+        vec3(0., -0.03, 0.405),
+        vec2(0.042, 0.062),
+        &[(0., 0.96), (0.35, 1.02), (0.8, 1.02), (1., 0.9)],
+        12,
+        dark,
+    );
+    // Comb and cheek pad on the stock.
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0.055, 0.14),
+        vec3(0., 0.018, 0.315),
+        vec2(0.025, 0.025),
+        &[(0., 0.55), (0.22, 0.92), (0.85, 1.), (1., 0.7)],
         10,
-        0x262e30,
+        rib,
+    );
+    // Squared receiver with an ejection port on the inward side.
+    m.boxc(
+        V_WEAPON,
+        vec3(0., 0.03, -0.035),
+        vec3(0.075, 0.092, 0.3),
+        steel,
+    );
+    m.boxc(
+        V_WEAPON,
+        vec3(0., 0.066, -0.09),
+        vec3(0.062, 0.026, 0.14),
+        0x3a4c51,
+    );
+    m.boxc(
+        V_WEAPON,
+        vec3(-0.038, 0.036, -0.022),
+        vec3(0.008, 0.03, 0.11),
+        dark,
+    );
+    m.boxc(
+        V_WEAPON,
+        vec3(-0.042, 0.036, -0.02),
+        vec3(0.003, 0.012, 0.086),
+        0x667a7f,
+    );
+    // Brass loading port under the receiver and trigger guard.
+    m.boxc(
+        V_WEAPON,
+        vec3(0., -0.018, -0.12),
+        vec3(0.046, 0.012, 0.08),
+        0x5b4a32,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., -0.016, 0.055),
+        vec3(0., -0.042, 0.072),
+        vec2(0.026, 0.03),
+        &[(0., 0.9), (0.4, 1.), (0.8, 0.95), (1., 1.05)],
+        10,
+        polymer,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., -0.035, 0.04),
+        vec3(0., -0.125, 0.085),
+        vec2(0.025, 0.032),
+        &[(0., 0.9), (0.25, 1.), (0.8, 0.94), (1., 1.04)],
+        10,
+        dark,
+    );
+    m.boxc(
+        V_WEAPON,
+        vec3(0., -0.052, 0.004),
+        vec3(0.018, 0.01, 0.09),
+        dark,
+    );
+    m.boxc(
+        V_WEAPON,
+        vec3(0., -0.04, -0.036),
+        vec3(0.018, 0.026, 0.008),
+        dark,
+    );
+    // Barrel over the tubular magazine.
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0.061, -0.17),
+        vec3(0., 0.061, -0.87),
+        vec2(0.024, 0.024),
+        &[(0., 0.92), (0.08, 1.), (0.92, 1.), (1., 0.97)],
+        10,
+        steel,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0.061, -0.85),
+        vec3(0., 0.061, -0.89),
+        vec2(0.028, 0.028),
+        &[(0., 0.9), (0.25, 1.), (0.8, 1.03), (1., 0.88)],
+        10,
+        dark,
+    );
+    m.boxc(
+        V_WEAPON,
+        vec3(0., 0.061, -0.892),
+        vec3(0.024, 0.024, 0.006),
+        0x0f1416,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0.012, -0.17),
+        vec3(0., 0.012, -0.79),
+        vec2(0.02, 0.02),
+        &[(0., 0.95), (0.06, 1.), (0.94, 1.), (1., 0.92)],
+        10,
+        0x3a4a50,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0.012, -0.785),
+        vec3(0., 0.012, -0.81),
+        vec2(0.024, 0.024),
+        &[(0., 1.), (0.5, 1.04), (1., 0.86)],
+        10,
+        dark,
+    );
+    // Barrel/magazine clamp near the muzzle and a slender ventilated rib.
+    m.boxc(
+        V_WEAPON,
+        vec3(0., 0.036, -0.74),
+        vec3(0.058, 0.076, 0.03),
+        dark,
+    );
+    m.boxc(
+        V_WEAPON,
+        vec3(0., 0.087, -0.53),
+        vec3(0.013, 0.008, 0.64),
+        rib,
     );
     for j in 0..5 {
-        let p = vec3(0., 0.005, 0.06 - j as f32 * 0.021);
+        let z = -0.26 - j as f32 * 0.115;
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.08, z),
+            vec3(0.024, 0.012, 0.024),
+            0x3a4a50,
+        );
+    }
+    // Notched rear sight and a brass bead front sight on the bore line.
+    m.boxc(
+        V_WEAPON,
+        vec3(0., 0.086, 0.008),
+        vec3(0.044, 0.012, 0.03),
+        dark,
+    );
+    for s in [-1., 1.] {
+        m.obox(
+            V_WEAPON,
+            vec3(s * 0.013, 0.106, 0.008),
+            vec3(0.008, 0.024, 0.014),
+            Quat::from_rotation_z(s * 0.16),
+            0x5a6c70,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(s * 0.012, 0.094, -0.83),
+            vec3(0.005, 0.026, 0.022),
+            dark,
+        );
+    }
+    m.boxc(
+        V_WEAPON,
+        vec3(0., 0.088, -0.83),
+        vec3(0.028, 0.014, 0.026),
+        dark,
+    );
+    m.ellipsoid(
+        V_WEAPON,
+        vec3(0., 0.108, -0.84),
+        vec3(0.007, 0.007, 0.007),
+        10,
+        4,
+        brass,
+    );
+    // Side shell carrier: three red hulls with brass bases on the left side.
+    for j in 0..3 {
+        let z = -0.005 - j as f32 * 0.042;
         m.shell(
             V_WEAPON,
-            p,
+            vec3(-0.045, 0.02, z),
+            vec3(-0.045, 0.072, z),
+            vec2(0.009, 0.009),
+            &[(0., 1.), (0.82, 1.), (1., 0.94)],
+            8,
+            hull,
+        );
+        m.shell(
+            V_WEAPON,
+            vec3(-0.045, 0.004, z),
+            vec3(-0.045, 0.02, z),
+            vec2(0.0095, 0.0095),
+            &[(0., 1.), (1., 1.)],
+            8,
+            brass,
+        );
+    }
+    // Padded polymer pump fore-end riding on the magazine tube (bone 9).
+    m.shell(
+        V_BOLT,
+        vec3(0., 0.006, -0.33),
+        vec3(0., 0.006, -0.565),
+        vec2(0.043, 0.037),
+        &[(0., 0.74), (0.1, 0.94), (0.88, 1.), (1., 0.8)],
+        12,
+        polymer,
+    );
+    for j in 0..5 {
+        let z = -0.365 - j as f32 * 0.04;
+        m.shell(
+            V_BOLT,
+            vec3(0., 0.006, z + 0.011),
+            vec3(0., 0.006, z - 0.011),
+            vec2(0.046, 0.041),
+            &[(0., 0.9), (0.35, 1.), (1., 0.9)],
+            12,
+            rib,
+        );
+    }
+    // Collar where the pump meets the magazine tube.
+    m.shell(
+        V_BOLT,
+        vec3(0., 0.008, -0.312),
+        vec3(0., 0.008, -0.33),
+        vec2(0.036, 0.032),
+        &[(0., 0.9), (1., 1.)],
+        10,
+        dark,
+    );
+}
+
+const SWORD_WRIST: Vec3 = Vec3::new(0.054, -0.055, 0.037);
+const SWORD_TIP: Vec3 = Vec3::new(0., 0.006, -0.826);
+
+/// The blade runs along -Z. Build the closed glove around the grip, with
+/// the index finger beside the guard and the little finger at the pommel.
+fn sword_glove(m: &mut Model) {
+    let local = |x, y, z| vec3(x, y, z) - SWORD_WRIST;
+    let leather = 0x465052;
+    let pad = 0x2a3438;
+    m.ellipsoid(
+        V_RHAND,
+        local(0.036, -0.009, 0.012),
+        vec3(0.029, 0.039, 0.056),
+        12,
+        7,
+        pad,
+    );
+    m.shell(
+        V_RHAND,
+        local(0.049, -0.008, 0.012),
+        Vec3::ZERO,
+        vec2(0.031, 0.032),
+        &[(0., 1.12), (0.7, 1.), (1., 0.94)],
+        12,
+        pad,
+    );
+    let mut digit = |nodes: [Vec3; 5], width: f32, thumb: bool| {
+        for (i, pair) in nodes.windows(2).enumerate() {
+            let axis = (pair[1] - pair[0]).normalize();
+            m.shell(
+                V_RHAND,
+                pair[0] - axis * 0.004,
+                pair[1] + axis * 0.004,
+                Vec2::splat(width),
+                &[
+                    (0., 0.8),
+                    (0.23, 1.),
+                    (0.8, 0.97),
+                    (1., if i == 3 { 0.42 } else { 0.84 }),
+                ],
+                8,
+                [leather, leather, 0xb27355, 0xca8766][i],
+            );
+        }
+        m.ellipsoid(V_RHAND, nodes[4], Vec3::splat(width * 0.88), 9, 6, 0xc07b58);
+        if !thumb {
+            m.ellipsoid(
+                V_RHAND,
+                nodes[4] + vec3(-width * 0.81, 0.004, 0.),
+                vec3(0.0016, 0.006, 0.005),
+                7,
+                4,
+                0xd79c7d,
+            );
+        }
+    };
+    for (j, w) in [0.0125, 0.0127, 0.012, 0.011].into_iter().enumerate() {
+        let z = -0.031 + j as f32 * 0.023;
+        digit(
+            [
+                local(0.039, -0.002, z),
+                local(0.031, 0.029 - 0.001 * j as f32, z),
+                local(-0.005, 0.040 - 0.002 * j as f32, z + 0.002),
+                local(-0.026, 0.018, z + 0.005),
+                local(-0.025, -0.012, z + 0.006),
+            ],
+            w,
+            false,
+        );
+    }
+    digit(
+        [
+            local(0.032, -0.029, 0.032),
+            local(0.003, -0.037, 0.008),
+            local(-0.026, -0.029, -0.016),
+            local(-0.046, -0.008, -0.029),
+            local(-0.044, 0.016, -0.021),
+        ],
+        0.014,
+        true,
+    );
+    for j in 0..4 {
+        m.ellipsoid(
+            V_RHAND,
+            local(0.046, 0.012, -0.031 + j as f32 * 0.023),
+            vec3(0.012, 0.015, 0.009),
+            7,
+            4,
+            0x353c3e,
+        );
+    }
+}
+
+fn sword_into(m: &mut Model) {
+    // Full-tang sabre with a wrapped oval grip and brass ferrules. The
+    // guard is ahead of the index finger; the pommel clears the wrist.
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0., 0.108),
+        vec3(0., 0.006, -0.062),
+        vec2(0.018, 0.023),
+        &[(0., 1.1), (0.14, 0.94), (0.54, 1.), (1., 0.92)],
+        14,
+        0x293034,
+    );
+    for j in 0..10 {
+        let p = vec3(0., 0.004, 0.088 - j as f32 * 0.014);
+        let d = vec3(0.0015, 0., 0.004);
+        m.shell(
+            V_WEAPON,
+            p + d,
+            p - d,
+            vec2(0.0195, 0.024),
+            &[(0., 0.97), (0.32, 1.), (1., 0.95)],
+            12,
+            if j % 2 == 0 { 0x504438 } else { 0x302d28 },
+        );
+    }
+    for z in [0.105, -0.052] {
+        let p = vec3(0., 0.004, z);
+        m.shell(
+            V_WEAPON,
+            p + Vec3::Z * 0.009,
             p - Vec3::Z * 0.009,
-            vec2(0.021, 0.028),
-            &[(0., 0.92), (0.5, 1.), (1., 0.92)],
-            10,
-            0x151f23,
+            vec2(0.023, 0.028),
+            &[(0., 0.85), (0.2, 1.), (0.77, 1.), (1., 0.86)],
+            16,
+            0x786146,
+        );
+    }
+    // Faceted counterweight, brass lip and flared, bevelled quillons.
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0.004, 0.105),
+        vec3(0., 0.004, 0.153),
+        Vec2::splat(0.031),
+        &[(0., 0.75), (0.38, 1.), (0.52, 1.), (0.87, 0.58), (1., 0.16)],
+        10,
+        0x514139,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0.004, 0.12),
+        vec3(0., 0.004, 0.13),
+        Vec2::splat(0.032),
+        &[(0., 0.94), (0.28, 1.), (0.78, 1.), (1., 0.9)],
+        10,
+        0x6a543e,
+    );
+    let guard = vec3(0., 0.006, -0.074);
+    for sign in [-1., 1.] {
+        let sections = [
+            (0., 0.018, 0.),
+            (0.034, 0.012, 0.001),
+            (0.083, 0.008, 0.006),
+            (0.099, 0.015, 0.004),
+            (0.108, 0.008, 0.004),
+        ];
+        for pair in sections.windows(2) {
+            let at = |(x, h, z): (f32, f32, f32), y: f32, v: f32| {
+                guard + vec3(x * sign * 0.79, y, z + h * v)
+            };
+            for (u, v, c) in [
+                ((-0.013, -0.65), (-0.008, -1.), 0x99805b),
+                ((-0.008, -1.), (0.009, -1.), 0x76644b),
+                ((0.009, -1.), (0.015, -0.65), 0xc7a678),
+                ((0.015, -0.65), (0.015, 0.65), 0x483e38),
+                ((0.015, 0.65), (0.009, 1.), 0xb39462),
+                ((0.009, 1.), (-0.008, 1.), 0x705a3e),
+                ((-0.008, 1.), (-0.013, 0.65), 0xb49769),
+                ((-0.013, 0.65), (-0.013, -0.65), 0x594e41),
+            ] {
+                let mut pts = [
+                    at(pair[0], u.0, u.1),
+                    at(pair[0], v.0, v.1),
+                    at(pair[1], v.0, v.1),
+                    at(pair[1], u.0, u.1),
+                ];
+                if sign < 0. {
+                    pts.reverse();
+                }
+                let n = (pts[1] - pts[0]).cross(pts[2] - pts[0]).normalize();
+                m.push(V_WEAPON, &pts, &[n; 4], &[ink(c); 4]);
+            }
+        }
+        for (x, r) in [(0.025, 0.0045), (0.052, 0.0035), (0.097, 0.006)] {
+            m.ellipsoid(
+                V_WEAPON,
+                guard + vec3(x * sign * 0.79, 0.015, 0.005),
+                vec3(r, 0.002, r),
+                4,
+                4,
+                0xc3a574,
+            );
+        }
+        m.ellipsoid(
+            V_WEAPON,
+            guard + vec3(0.084 * sign, 0., 0.004),
+            vec3(0.005, 0.014, 0.009),
+            8,
+            4,
+            0x9b7d55,
+        );
+    }
+    m.ellipsoid(
+        V_WEAPON,
+        guard + Vec3::Y * 0.016,
+        vec3(0.018, 0.007, 0.016),
+        4,
+        4,
+        0x9c7d50,
+    );
+    m.ellipsoid(
+        V_WEAPON,
+        guard + Vec3::Y * 0.021,
+        vec3(0.011, 0.006, 0.010),
+        4,
+        4,
+        0x184044,
+    );
+    // A continuous diamond section. Separate faces keep the honed cutting
+    // edge, shallow fuller and dark spine distinct in grazing light.
+    let sections = [
+        (-0.084, 0., 0.032),
+        (-0.122, 0., 0.031),
+        (-0.40, 0., 0.028),
+        (-0.62, 0., 0.024),
+        (-0.737, 0., 0.019),
+        (SWORD_TIP.z, SWORD_TIP.x, 0.0002),
+    ];
+    for side in [-1f32, 1.] {
+        let mut last: Option<[Vec3; 6]> = None;
+        for (z, x, w) in sections {
+            let at = |u: f32, h: f32| vec3(x + u * w * 0.8, 0.006 + side * h * w, z);
+            let row = [
+                at(-1., 0.),
+                at(-0.72, 0.16),
+                at(-0.15, 0.24),
+                at(0.18, 0.15),
+                at(0.40, 0.23),
+                at(1., 0.),
+            ];
+            if let Some(prev) = last {
+                for (j, tint) in [0x85939d, 0x4f5c69, 0x283241, 0x56606c, 0x8193a6]
+                    .iter()
+                    .enumerate()
+                {
+                    let mut pts = [prev[j], prev[j + 1], row[j + 1], row[j]];
+                    if side < 0. {
+                        pts.reverse();
+                    }
+                    let normal = (pts[1] - pts[0]).cross(pts[2] - pts[0]).normalize_or_zero();
+                    m.push(V_WEAPON, &pts, &[normal; 4], &[ink(*tint); 4]);
+                }
+            }
+            last = Some(row);
+        }
+    }
+    // Paired inlaid chevrons run up the flats at the base of the blade.
+    for sign in [-1., 1.] {
+        for j in 0..5 {
+            let z = -0.112 - 0.013 * j as f32;
+            let x = 0.013 - j as f32 * 0.0014;
+            let p = |u: f32, d: f32| vec3(sign * u, 0.0137 - u * 0.17, z - d);
+            let pts = [p(0.004, 0.), p(x, 0.008), p(x, 0.0105), p(0.004, 0.0025)];
+            m.push(V_WEAPON, &pts, &[Vec3::Y; 4], &[ink(0x413831); 4]);
+        }
+    }
+    m.shell(
+        V_WEAPON,
+        guard - Vec3::Z * 0.009,
+        guard - Vec3::Z * 0.03,
+        vec2(0.027, 0.012),
+        &[(0., 1.1), (0.32, 1.), (1., 0.95)],
+        10,
+        0x615447,
+    );
+}
+
+fn frag_into(m: &mut Model) {
+    let body = 0x6d7955;
+    let ridge = 0x39462c;
+    let steel = 0x8b9288;
+    let dark = 0x222825;
+    // Segmented olive fragmentation body.
+    m.shell(
+        V_WEAPON,
+        vec3(0., -0.062, 0.),
+        vec3(0., 0.036, 0.),
+        vec2(0.035, 0.035),
+        &[
+            (0., 0.52),
+            (0.12, 0.84),
+            (0.34, 1.),
+            (0.62, 1.),
+            (0.86, 0.84),
+            (1., 0.55),
+        ],
+        14,
+        body,
+    );
+    for j in 0..6 {
+        let y = -0.046 + j as f32 * 0.016;
+        let bulge = 1. - ((y + 0.01) / 0.062).powi(2) * 0.42;
+        let r = 0.0385 * bulge.max(0.55);
+        m.shell(
+            V_WEAPON,
+            vec3(0., y, 0.),
+            vec3(0., y + 0.005, 0.),
+            vec2(r, r),
+            &[(0., 0.94), (0.5, 1.), (1., 0.94)],
+            14,
+            ridge,
+        );
+    }
+    for j in 0..7 {
+        let a = j as f32 * std::f32::consts::TAU / 7.;
+        m.obox(
+            V_WEAPON,
+            vec3(a.cos() * 0.033, -0.012, a.sin() * 0.033),
+            vec3(0.008, 0.064, 0.008),
+            Quat::from_rotation_y(-a),
+            0x43503a,
+        );
+    }
+    // Painted hazard band under the fuse.
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0.018, 0.),
+        vec3(0., 0.028, 0.),
+        vec2(0.0335, 0.0335),
+        &[(0., 0.96), (1., 0.96)],
+        14,
+        0xc9b25c,
+    );
+    // Neck, fuse cap and delay element.
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0.030, 0.),
+        vec3(0., 0.058, 0.),
+        vec2(0.020, 0.020),
+        &[(0., 1.), (0.2, 0.9), (0.8, 0.9), (1., 1.)],
+        12,
+        dark,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0.058, 0.),
+        vec3(0., 0.070, 0.),
+        vec2(0.024, 0.024),
+        &[(0., 1.), (0.5, 1.05), (1., 0.9)],
+        12,
+        steel,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0.070, 0.),
+        vec3(0., 0.086, 0.),
+        vec2(0.014, 0.014),
+        &[(0., 1.), (0.8, 0.96), (1., 0.82)],
+        10,
+        0x9a8f6e,
+    );
+    // Safety lever and hinge bracket.
+    m.obox(
+        V_WEAPON,
+        vec3(-0.030, 0.040, 0.0),
+        vec3(0.010, 0.086, 0.022),
+        Quat::from_rotation_z(0.16),
+        0xa9ad9c,
+    );
+    m.obox(
+        V_WEAPON,
+        vec3(-0.038, 0.002, 0.0),
+        vec3(0.008, 0.036, 0.018),
+        Quat::from_rotation_z(0.1),
+        0x7e8577,
+    );
+    // A continuous brass loop catches the side light as the hand turns.
+    m.boxc(
+        V_WEAPON,
+        vec3(-0.013, 0.077, 0.),
+        vec3(0.038, 0.009, 0.022),
+        steel,
+    );
+    let loop_at = |j: usize| {
+        let a = j as f32 * std::f32::consts::TAU / 16.;
+        vec3(0.043 + 0.014 * a.cos(), 0.054 + 0.014 * a.sin(), 0.006)
+    };
+    m.shell(
+        V_WEAPON,
+        Vec3::new(0.014, 0.067, 0.),
+        loop_at(6),
+        Vec2::splat(0.0026),
+        &[(0., 1.), (1., 1.)],
+        7,
+        0xcdb673,
+    );
+    for j in 0..16 {
+        m.shell(
+            V_WEAPON,
+            loop_at(j),
+            loop_at(j + 1),
+            Vec2::splat(0.0019),
+            &[(0., 1.), (1., 1.)],
+            6,
+            0xcdb673,
+        );
+    }
+}
+
+fn molotov_into(m: &mut Model) {
+    let glass = 0x3e655a;
+    let glass_d = 0x527163;
+    let fuel = 0x8c4c17;
+    let label = 0xd0c7ad;
+    // Amber fuel in the lower body.
+    m.shell(
+        V_WEAPON,
+        vec3(0., -0.084, 0.),
+        vec3(0., 0.016, 0.),
+        vec2(0.038, 0.038),
+        &[(0., 0.70), (0.08, 0.94), (0.2, 1.), (0.85, 1.), (1., 0.97)],
+        14,
+        fuel,
+    );
+    // Glass shoulder and long neck.
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0.016, 0.),
+        vec3(0., 0.068, 0.),
+        vec2(0.038, 0.038),
+        &[(0., 1.), (0.35, 0.98), (0.7, 0.60), (1., 0.36)],
+        14,
+        glass,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0.068, 0.),
+        vec3(0., 0.116, 0.),
+        vec2(0.014, 0.014),
+        &[(0., 1.), (0.85, 0.96), (1., 1.12)],
+        12,
+        glass,
+    );
+    // Lip ring and cork.
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0.112, 0.),
+        vec3(0., 0.122, 0.),
+        vec2(0.018, 0.018),
+        &[(0., 0.94), (0.35, 1.06), (1., 0.94)],
+        12,
+        glass_d,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0.102, 0.),
+        vec3(0., 0.118, 0.),
+        vec2(0.010, 0.010),
+        &[(0., 0.95), (1., 1.)],
+        10,
+        0x9a7a4a,
+    );
+    // Paper label with a red band.
+    m.shell(
+        V_WEAPON,
+        vec3(0., -0.062, 0.),
+        vec3(0., -0.026, 0.),
+        vec2(0.0394, 0.0394),
+        &[(0., 1.), (1., 1.)],
+        14,
+        label,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., -0.030, 0.),
+        vec3(0., -0.020, 0.),
+        vec2(0.040, 0.040),
+        &[(0., 1.), (1., 1.)],
+        14,
+        0xb6472e,
+    );
+    // Oil-soaked rag trailing from the mouth.
+    m.shell(
+        V_WEAPON,
+        vec3(0.004, 0.114, 0.),
+        vec3(0.008, 0.152, -0.010),
+        vec2(0.014, 0.012),
+        &[(0., 0.9), (0.35, 1.08), (0.75, 0.86), (1., 0.62)],
+        10,
+        0xcabf9f,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0.008, 0.148, -0.010),
+        vec3(0.010, 0.166, -0.016),
+        vec2(0.011, 0.010),
+        &[(0., 0.9), (0.6, 0.8), (1., 0.25)],
+        10,
+        0x8b7b5c,
+    );
+    // Use the otherwise idle bolt joint for a flickering, tapered flame.
+    for (offset, tip, r, col) in [
+        (0., 0.221, 0.014, 0xef6527),
+        (0.007, 0.202, 0.010, 0xffb337),
+        (0.013, 0.189, 0.006, 0xfff0a8),
+    ] {
+        m.shell(
+            V_BOLT,
+            vec3(0.010, 0.157, -0.017 + offset),
+            vec3(-0.003, tip, -0.018 + offset),
+            vec2(r, r * 0.76),
+            &[(0., 0.46), (0.26, 1.), (0.55, 0.66), (1., 0.03)],
+            9,
+            col,
+        );
+    }
+    // A stamped diamond on the visible face of the linen label.
+    for (z, w, c) in [(0.039, 0.020, 0x842c21), (0.040, 0.013, 0xeed999)] {
+        m.obox(
+            V_WEAPON,
+            vec3(0., -0.045, z),
+            vec3(w, w, 0.0015),
+            Quat::from_rotation_z(std::f32::consts::FRAC_PI_4),
+            c,
+        );
+    }
+}
+
+fn rocket(m: &mut Model, bone: u8) {
+    m.shell(
+        bone,
+        Vec3::Z * 0.142,
+        Vec3::NEG_Z * 0.185,
+        Vec2::splat(0.065),
+        &[
+            (0., 0.38),
+            (0.24, 0.40),
+            (0.43, 0.96),
+            (0.55, 1.),
+            (0.88, 0.38),
+            (1., 0.14),
+        ],
+        14,
+        0x647545,
+    );
+    for (z, r, c) in [
+        (0.081, 0.028, 0x343e38),
+        (-0.021, 0.066, 0xe7bd62),
+        (-0.034, 0.064, 0x303928),
+        (-0.174, 0.016, 0xa9aea0),
+    ] {
+        m.shell(
+            bone,
+            Vec3::Z * z,
+            Vec3::Z * (z - 0.009),
+            Vec2::splat(r),
+            &[(0., 1.), (1., 0.98)],
+            14,
+            c,
+        );
+    }
+}
+fn rpg_into(m: &mut Model) {
+    rocket(m, V_MAG);
+    let tube = 0x59654a;
+    let tube_d = 0x3c4635;
+    let dark = 0x202723;
+    let steel = 0x7c8780;
+    let band = 0xc9ae55;
+    // Main launcher tube.
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0., 0.19),
+        vec3(0., 0., -0.46),
+        vec2(0.052, 0.052),
+        &[
+            (0., 0.86),
+            (0.05, 1.),
+            (0.12, 0.97),
+            (0.45, 0.97),
+            (0.7, 0.95),
+            (0.93, 0.98),
+            (1., 0.92),
+        ],
+        16,
+        tube,
+    );
+    // Muzzle reinforcing ring and recessed dark bore.
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0., -0.40),
+        vec3(0., 0., -0.472),
+        vec2(0.058, 0.058),
+        &[(0., 0.92), (0.2, 1.), (0.8, 1.), (1., 0.94)],
+        16,
+        tube_d,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0., -0.468),
+        vec3(0., 0., -0.478),
+        vec2(0.050, 0.050),
+        &[(0., 0.86), (1., 0.8)],
+        16,
+        dark,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0., -0.476),
+        vec3(0., 0., -0.481),
+        vec2(0.040, 0.040),
+        &[(0., 0.8), (1., 0.5)],
+        16,
+        0x0c100e,
+    );
+    // Rear blast cap and rubber shoulder pad.
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0., 0.155),
+        vec3(0., 0., 0.215),
+        vec2(0.059, 0.059),
+        &[(0., 0.94), (0.25, 1.), (0.8, 0.88), (1., 0.62)],
+        16,
+        tube_d,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0., 0.20),
+        vec3(0., 0., 0.226),
+        vec2(0.046, 0.046),
+        &[(0., 0.9), (0.6, 0.78), (1., 0.42)],
+        14,
+        dark,
+    );
+    m.shell(
+        V_WEAPON,
+        vec3(0., -0.004, 0.208),
+        vec3(0., -0.004, 0.232),
+        vec2(0.056, 0.056),
+        &[(0., 0.9), (0.4, 1.), (1., 0.82)],
+        14,
+        0x272d2b,
+    );
+    // Ventilated heat shield near the muzzle.
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0., -0.20),
+        vec3(0., 0., -0.345),
+        vec2(0.055, 0.055),
+        &[(0., 0.96), (0.12, 1.), (0.88, 1.), (1., 0.96)],
+        16,
+        0x4c5742,
+    );
+    for j in 0..4 {
+        let z = -0.235 - j as f32 * 0.026;
+        for side in [-1., 1.] {
+            m.obox(
+                V_WEAPON,
+                vec3(side * 0.047, 0.028, z),
+                vec3(0.014, 0.008, 0.018),
+                Quat::from_rotation_z(side * 0.35),
+                dark,
+            );
+        }
+    }
+    // Painted hazard ring.
+    m.shell(
+        V_WEAPON,
+        vec3(0., 0., -0.105),
+        vec3(0., 0., -0.075),
+        vec2(0.0535, 0.0535),
+        &[(0., 1.), (1., 1.)],
+        16,
+        band,
+    );
+    // Brass range marks around the collar and a stitched carrying wrap.
+    for j in 0..9 {
+        let a = 0.25 + j as f32 * 0.16;
+        let rot = Quat::from_rotation_z(a);
+        let width = if j % 4 == 0 { 0.016 } else { 0.008 };
+        m.obox(
+            V_WEAPON,
+            rot * vec3(0., 0.051, -0.206),
+            vec3(0.003, 0.003, width),
+            rot,
+            band,
         );
     }
     m.shell(
         V_WEAPON,
-        vec3(0., 0.006, -0.05),
-        vec3(0., 0.006, -0.068),
-        vec2(0.042, 0.023),
-        &[(0., 0.79), (0.24, 1.), (0.72, 1.), (1., 0.77)],
-        12,
-        0x464d51,
+        vec3(0., 0., 0.14),
+        vec3(0., 0., 0.063),
+        Vec2::splat(0.053),
+        &[(0., 0.97), (0.1, 1.), (0.89, 1.), (1., 0.97)],
+        18,
+        0x89795e,
     );
-    m.shell(
+    // Top rail and flip-up sight.
+    m.boxc(
         V_WEAPON,
-        vec3(0., 0.006, -0.045),
-        vec3(0., 0.006, -0.05),
-        vec2(0.021, 0.028),
-        &[(0., 1.), (1., 1.)],
-        12,
-        0xc0935b,
+        vec3(0., 0.058, -0.06),
+        vec3(0.022, 0.012, 0.24),
+        dark,
     );
-    // Tapered spine and polished bevels over a satin blade.
-    let heel = vec3(0., 0.006, -0.062);
-    let point = vec3(0., 0.014, -0.275);
-    m.shell(
+    for j in 0..8 {
+        m.boxc(
+            V_WEAPON,
+            vec3(0., 0.066, 0.045 - j as f32 * 0.027),
+            vec3(0.028, 0.007, 0.012),
+            0x2c3531,
+        );
+    }
+    m.boxc(
         V_WEAPON,
-        heel,
-        point,
-        vec2(0.029, 0.008),
-        &[
-            (0., 0.9),
-            (0.1, 1.),
-            (0.68, 0.93),
-            (0.87, 0.63),
-            (1., 0.035),
-        ],
-        8,
-        0x566774,
+        vec3(0., 0.083, 0.058),
+        vec3(0.030, 0.030, 0.008),
+        dark,
     );
     for side in [-1., 1.] {
-        let edge = Vec3::X * side * 0.022;
-        let joint = heel.lerp(point, 0.66) + edge;
-        m.shell(
+        m.boxc(
             V_WEAPON,
-            heel + edge,
-            joint,
-            vec2(0.006, 0.003),
-            &[(0., 0.5), (0.11, 1.), (1., 0.94)],
-            6,
-            0xb7c4c6,
+            vec3(side * 0.012, 0.100, 0.058),
+            vec3(0.005, 0.020, 0.008),
+            0x313a36,
         );
-        m.shell(
+        m.boxc(
             V_WEAPON,
-            joint,
-            point,
-            vec2(0.003, 0.006),
-            &[(0., 0.94), (1., 0.08)],
-            6,
-            0xb7c4c6,
-        );
-        m.shell(
-            V_WEAPON,
-            heel + Vec3::Y * side * 0.007,
-            heel.lerp(point, 0.69) + Vec3::Y * side * 0.007,
-            vec2(0.005, 0.002),
-            &[(0., 0.6), (0.1, 1.), (0.95, 0.75), (1., 0.05)],
-            6,
-            0x26373e,
+            vec3(side * 0.008, 0.094, 0.061),
+            vec3(0.003, 0.004, 0.002),
+            0xffc45a,
         );
     }
+    m.boxc(
+        V_WEAPON,
+        vec3(0., 0.086, -0.34),
+        vec3(0.010, 0.034, 0.012),
+        dark,
+    );
+    m.boxc(
+        V_WEAPON,
+        vec3(0., 0.105, -0.34),
+        vec3(0.004, 0.008, 0.004),
+        0x9df6dc,
+    );
+    // Trigger housing and pistol grip.
+    m.boxc(
+        V_WEAPON,
+        vec3(0., -0.056, 0.040),
+        vec3(0.036, 0.042, 0.085),
+        tube_d,
+    );
     m.shell(
         V_WEAPON,
-        vec3(0., 0., 0.068),
-        vec3(0., 0., 0.091),
+        vec3(0., -0.066, 0.058),
+        vec3(0., -0.152, 0.082),
         vec2(0.021, 0.026),
-        &[(0., 0.85), (0.22, 1.), (0.8, 1.), (1., 0.78)],
-        12,
-        0x343e43,
+        &[(0., 1.), (0.5, 1.05), (1., 0.94)],
+        10,
+        0x252d2a,
     );
+    m.boxc(
+        V_WEAPON,
+        vec3(0., -0.088, 0.020),
+        vec3(0.010, 0.030, 0.010),
+        dark,
+    );
+    // Forward vertical grip where the support hand sits.
     m.shell(
         V_WEAPON,
-        vec3(0., 0., 0.09),
-        vec3(0., 0., 0.093),
-        vec2(0.008, 0.008),
-        &[(0., 1.), (1., 0.78)],
-        8,
-        0x9d8353,
+        vec3(0., -0.056, -0.285),
+        vec3(0., -0.142, -0.300),
+        vec2(0.021, 0.024),
+        &[(0., 1.), (0.5, 1.06), (1., 0.92)],
+        10,
+        0x252d2a,
     );
+    // Folded bipod legs along the lower tube.
+    for side in [-1., 1.] {
+        m.shell(
+            V_WEAPON,
+            vec3(side * 0.034, -0.050, -0.24),
+            vec3(side * 0.030, -0.072, -0.44),
+            vec2(0.008, 0.008),
+            &[(0., 1.), (0.9, 0.9), (1., 0.7)],
+            8,
+            steel,
+        );
+        m.boxc(
+            V_WEAPON,
+            vec3(side * 0.030, -0.072, -0.445),
+            vec3(0.022, 0.016, 0.024),
+            dark,
+        );
+    }
+    // Sling loops.
+    for z in [0.13, -0.30] {
+        m.shell(
+            V_WEAPON,
+            vec3(0.038, 0.026, z),
+            vec3(0.058, 0.026, z),
+            vec2(0.006, 0.006),
+            &[(0., 1.), (1., 1.)],
+            8,
+            steel,
+        );
+    }
 }
 
 // Each finger curves around the grip in three tapered sections. Both hands
@@ -1958,111 +2927,235 @@ fn gloves(m: &mut Model, id: usize) {
             );
         }
     };
-    m.ellipsoid(
-        V_RHAND,
-        vec3(0.021, 0.034, -0.047),
-        vec3(0.031, 0.05, 0.055),
-        12,
-        7,
-        palm,
-    );
-    m.ellipsoid(
-        V_RHAND,
-        vec3(0.041, 0.039, -0.054),
-        vec3(0.014, 0.041, 0.037),
-        10,
-        5,
-        leather,
-    );
-    for j in 0..4 {
-        let y = 0.005 + j as f32 * 0.021;
-        let z = if j == 3 && id != 3 {
-            -0.129
-        } else {
-            -0.105 + (j as f32 - 2.).abs() * 0.004
-        };
+    if id == SWORD {
+        sword_glove(m);
+    } else if matches!(id, FRAG | MOLOTOV) {
+        // A cylindrical grip. Local wrist origin stays fixed as the four
+        // fingertips rotate out around a common row of knuckles.
+        m.ellipsoid(
+            V_RHAND,
+            vec3(0.012, 0.036, -0.05),
+            vec3(0.028, 0.052, 0.045),
+            12,
+            7,
+            palm,
+        );
+        for j in 0..4 {
+            let y = 0.005 + j as f32 * 0.022;
+            let reach = if id == FRAG && (j == 0 || j == 3) {
+                0.01
+            } else {
+                0.
+            };
+            finger(
+                m,
+                V_FINGERS,
+                [
+                    vec3(0.013, y, -0.081),
+                    vec3(-0.004, y, -0.115 + reach),
+                    vec3(-0.046, y, -0.128 + reach),
+                    vec3(-0.085, y + 0.002, -0.093 + reach),
+                ],
+                0.011,
+            );
+            m.ellipsoid(
+                V_RHAND,
+                vec3(0.02, y, -0.078),
+                vec3(0.013, 0.011, 0.014),
+                8,
+                4,
+                leather,
+            );
+        }
         finger(
             m,
             V_RHAND,
             [
-                vec3(0.034, y, -0.064),
-                vec3(0.021, y + 0.003, z),
-                vec3(-0.02, y, z - 0.007),
-                vec3(-0.043, y - 0.003, z + 0.018),
+                vec3(0.006, 0.052, -0.025),
+                vec3(-0.028, 0.068, -0.024),
+                vec3(-0.068, 0.078, -0.041),
+                vec3(-0.078, 0.07, -0.067),
             ],
-            0.011,
+            0.014,
+        );
+    } else {
+        m.ellipsoid(
+            V_RHAND,
+            vec3(0.021, 0.034, -0.047),
+            vec3(0.031, 0.05, 0.055),
+            12,
+            7,
+            palm,
         );
         m.ellipsoid(
             V_RHAND,
-            vec3(0.038, y, -0.078),
-            vec3(0.013, 0.01, 0.013),
-            7,
-            4,
-            trim,
+            vec3(0.041, 0.039, -0.054),
+            vec3(0.014, 0.041, 0.037),
+            10,
+            5,
+            leather,
+        );
+        for j in 0..4 {
+            let y = 0.005 + j as f32 * 0.021;
+            let z = if j == 3 && (id < SWORD || id == SHOTGUN) {
+                -0.129
+            } else {
+                -0.105 + (j as f32 - 2.).abs() * 0.004
+            };
+            finger(
+                m,
+                V_RHAND,
+                [
+                    vec3(0.034, y, -0.064),
+                    vec3(0.021, y + 0.003, z),
+                    vec3(-0.02, y, z - 0.007),
+                    vec3(-0.043, y - 0.003, z + 0.018),
+                ],
+                0.011,
+            );
+            m.ellipsoid(
+                V_RHAND,
+                vec3(0.038, y, -0.078),
+                vec3(0.013, 0.01, 0.013),
+                7,
+                4,
+                trim,
+            );
+        }
+        finger(
+            m,
+            V_RHAND,
+            [
+                vec3(0.016, 0.046, -0.024),
+                vec3(-0.018, 0.063, -0.034),
+                vec3(-0.041, 0.067, -0.048),
+                vec3(-0.046, 0.058, -0.078),
+            ],
+            0.016,
         );
     }
-    finger(
-        m,
-        V_RHAND,
-        [
-            vec3(0.016, 0.046, -0.024),
-            vec3(-0.018, 0.063, -0.034),
-            vec3(-0.041, 0.067, -0.048),
-            vec3(-0.046, 0.058, -0.078),
-        ],
-        0.016,
-    );
-    m.ellipsoid(
-        V_LHAND,
-        vec3(0., 0.039, -0.046),
-        vec3(0.043, 0.035, 0.062),
-        12,
-        7,
-        palm,
-    );
-    m.ellipsoid(
-        V_LHAND,
-        vec3(-0.026, 0.048, -0.057),
-        vec3(0.019, 0.03, 0.046),
-        10,
-        6,
-        leather,
-    );
-    for j in 0..4 {
-        let z = -0.093 + j as f32 * 0.021;
-        let h = 0.103 - (j as f32 - 1.).abs() * 0.006;
+    let free_hand = matches!(id, SWORD | FRAG | MOLOTOV);
+    if free_hand {
+        // Relaxed, palm down. Thumb on the medial side, with the little
+        // finger shorter and more tightly curled than the index.
+        m.shell(
+            V_LHAND,
+            vec3(0., 0., 0.015),
+            vec3(0., 0.004, -0.11),
+            vec2(0.045, 0.027),
+            &[(0., 0.8), (0.14, 0.9), (0.43, 1.), (0.79, 1.02), (1., 0.74)],
+            14,
+            palm,
+        );
+        m.ellipsoid(
+            V_LHAND,
+            vec3(0., 0.023, -0.059),
+            vec3(0.039, 0.012, 0.042),
+            12,
+            6,
+            0x485455,
+        );
+        for (i, length) in [0.061, 0.078, 0.086, 0.081].into_iter().enumerate() {
+            let x = (i as f32 - 1.5) * 0.021;
+            let root = vec3(x, 0.006, -0.092 + x.abs() * 0.22);
+            let bend = 0.49 - 0.11 * i as f32 + if id == SWORD { 0.17 } else { 0. };
+            let mut joints = [root; 4];
+            for j in 0..3 {
+                let a = bend + j as f32 * 0.46;
+                let axis = vec3(x * 5.2, -a.sin(), -a.cos());
+                joints[j + 1] = joints[j] + axis * length * [0.43, 0.32, 0.25][j];
+            }
+            finger(m, V_LHAND, joints, if i == 0 { 0.0097 } else { 0.011 });
+            m.ellipsoid(
+                V_LHAND,
+                root + Vec3::Y * 0.014,
+                vec3(0.0105, 0.010, 0.016),
+                8,
+                4,
+                0x232e33,
+            );
+            m.boxc(
+                V_LHAND,
+                vec3(x * 0.85, 0.034 - x.abs() * 0.13, -0.061),
+                vec3(0.003, 0.002, 0.022),
+                0x6a726a,
+            );
+        }
+        m.ellipsoid(
+            V_LHAND,
+            vec3(0.033, -0.006, -0.048),
+            vec3(0.02, 0.019, 0.032),
+            9,
+            5,
+            palm,
+        );
         finger(
             m,
             V_LHAND,
             [
-                vec3(0., 0.034, z),
-                vec3(0.045, 0.043, z),
-                vec3(0.062, 0.07, z),
-                vec3(0.058, h, z),
+                vec3(0.033, -0.002, -0.033),
+                vec3(0.057, -0.011, -0.058),
+                vec3(0.079, -0.011, -0.077),
+                vec3(0.085, -0.028, -0.094),
             ],
-            0.011,
+            0.014,
+        );
+    } else {
+        m.ellipsoid(
+            V_LHAND,
+            vec3(0., 0.039, -0.046),
+            vec3(0.043, 0.035, 0.062),
+            12,
+            7,
+            palm,
         );
         m.ellipsoid(
             V_LHAND,
-            vec3(-0.037, 0.063, z),
-            vec3(0.009, 0.015, 0.009),
-            7,
-            4,
-            0x838981,
+            vec3(-0.026, 0.048, -0.057),
+            vec3(0.019, 0.03, 0.046),
+            10,
+            6,
+            leather,
+        );
+        for j in 0..4 {
+            let z = -0.093 + j as f32 * 0.021;
+            let h = 0.103 - (j as f32 - 1.).abs() * 0.006;
+            finger(
+                m,
+                V_LHAND,
+                [
+                    vec3(0., 0.034, z),
+                    vec3(0.045, 0.043, z),
+                    vec3(0.062, 0.07, z),
+                    vec3(0.058, h, z),
+                ],
+                0.011,
+            );
+            m.ellipsoid(
+                V_LHAND,
+                vec3(-0.037, 0.063, z),
+                vec3(0.009, 0.015, 0.009),
+                7,
+                4,
+                0x838981,
+            );
+        }
+        finger(
+            m,
+            V_LHAND,
+            [
+                vec3(-0.023, 0.046, -0.013),
+                vec3(-0.037, 0.078, -0.037),
+                vec3(-0.025, 0.097, -0.068),
+                vec3(-0.019, 0.108, -0.099),
+            ],
+            0.015,
         );
     }
-    finger(
-        m,
-        V_LHAND,
-        [
-            vec3(-0.023, 0.046, -0.013),
-            vec3(-0.037, 0.078, -0.037),
-            vec3(-0.025, 0.097, -0.068),
-            vec3(-0.019, 0.108, -0.099),
-        ],
-        0.015,
-    );
     for bone in [V_LHAND, V_RHAND] {
+        if (id == SWORD && bone == V_RHAND) || (free_hand && bone == V_LHAND) {
+            continue;
+        }
         m.shell(
             bone,
             vec3(0., -0.008, 0.012),
@@ -2078,7 +3171,7 @@ fn gloves(m: &mut Model, id: usize) {
 // Forearm-local metres. The band is fitted around the glove, between
 // the shirt cuff and the wrist joint, and follows the same bone throughout.
 const FOREARM_LENGTH: f32 = 0.285;
-const WATCH_Y: f32 = -(FOREARM_LENGTH - 0.032);
+const WATCH_Y: f32 = -(FOREARM_LENGTH - 0.029);
 const WRIST_RADIUS: f32 = 0.038;
 const BAND_RADIUS: f32 = WRIST_RADIUS + 0.002;
 const DIAL_RADIUS: f32 = 0.022;
@@ -2095,6 +3188,28 @@ fn field_watch(m: &mut Model) {
         0x1e2529,
     );
     let center = band - Vec3::Z * (BAND_RADIUS + 0.002);
+    // Paired strap seams and crown on the outer edge of the case.
+    for sign in [-1., 1.] {
+        let p = band + Vec3::Y * sign * 0.009;
+        m.shell(
+            V_LFORE,
+            p,
+            p + Vec3::Y * 0.0015,
+            Vec2::splat(BAND_RADIUS + 0.0004),
+            &[(0., 1.), (1., 1.)],
+            20,
+            0x645740,
+        );
+    }
+    m.shell(
+        V_LFORE,
+        center + Vec3::X * 0.021,
+        center + Vec3::X * 0.026,
+        Vec2::splat(0.0035),
+        &[(0., 0.72), (0.5, 1.), (1., 0.94)],
+        10,
+        0xc0ad8e,
+    );
     for side in [-1., 1.] {
         m.boxc(
             V_LFORE,
@@ -2152,7 +3267,7 @@ fn watch_fits_between_left_cuff_and_wrist() {
         assert!(v.y > -FOREARM_LENGTH && v.y < -0.228);
         assert!(v.xz().length() >= WRIST_RADIUS - 0.0001);
     }
-    for id in 0..4 {
+    for id in 0..GUN_COUNT {
         let model = vm_model(id);
         assert!(model.pos.ends_with(&watch.pos));
         assert!(model.bone.ends_with(&watch.bone));
@@ -2161,10 +3276,13 @@ fn watch_fits_between_left_cuff_and_wrist() {
 
 fn vm_model(id: usize) -> Model {
     let mut m = Model::new();
-    if id == 3 {
-        knife_into(&mut m);
-    } else {
-        gun_into(&mut m, id);
+    match id {
+        SWORD => sword_into(&mut m),
+        FRAG => frag_into(&mut m),
+        MOLOTOV => molotov_into(&mut m),
+        RPG => rpg_into(&mut m),
+        SHOTGUN => shotgun_into(&mut m),
+        _ => gun_into(&mut m, id),
     }
     // Magazine (bone 1) built around its own top-centre origin.
     if id == 0 {
@@ -2359,12 +3477,44 @@ fn vm_model(id: usize) -> Model {
     m
 }
 
-// Each half of the atlas is a baked surface. Project in bind space so
-// grain stays attached to moving parts during recoil and magazine swaps.
-fn weapon_uv(m: &Model, i: usize) -> Vec2 {
+// The top two thirds hold the original steel and polymer finishes. The
+// lower strip contains painted metal and woven fabric from Poly Haven.
+fn weapon_uv(m: &Model, i: usize, id: usize) -> Vec2 {
+    let p = m.pos[i];
+    let c = m.col[i];
+    if id == SWORD && m.bone[i] == V_RHAND && c.r > 0.65 {
+        // Exposed finger pads should not sample the woven glove texture.
+        return vec2(0.003, 0.006);
+    }
+    if (m.bone[i] == V_WEAPON || (m.bone[i] == V_MAG && id == RPG)) && is_throwable(id) {
+        let cloth = (id == MOLOTOV && [0xcabf9f, 0x8b7b5c, 0xd0c7ad].iter().any(|&v| c == ink(v)))
+            || (id == RPG && c == ink(0x89795e));
+        let paint = matches!(id, FRAG | RPG) && c.g > c.r && c.r > c.b && c.g > 0.24;
+        if cloth || paint {
+            let layer = if cloth { 0.5 } else { 0. };
+            let u = if id == RPG {
+                0.35 - p.z + p.x * 0.9
+            } else {
+                0.5 + p.x * 7. + p.z * 2.
+            };
+            let v = if id == RPG {
+                0.5 + p.y * 5. + p.x * 2.
+            } else {
+                0.35 + p.y * 3.4 + p.z * 1.35
+            };
+            return vec2(
+                layer + 0.5 * u.clamp(0.025, 0.975),
+                (2. + v.clamp(0.03, 0.97)) / 3.,
+            );
+        }
+    }
+    standard_uv(m, i) * vec2(1., 2. / 3.)
+}
+
+fn standard_uv(m: &Model, i: usize) -> Vec2 {
     if matches!(
         m.bone[i],
-        V_LHAND | V_RHAND | V_LFORE | V_RFORE | V_LARM | V_RARM
+        V_LHAND | V_RHAND | V_FINGERS | V_LFORE | V_RFORE | V_LARM | V_RARM
     ) && m.col[i].g < 0.82
     {
         let p = m.pos[i];
@@ -2381,9 +3531,112 @@ fn weapon_uv(m: &Model, i: usize) -> Vec2 {
     vec2((layer + u) * 0.5, v)
 }
 
+// In-flight objects share the viewmodel texture and are built once. The
+// third mesh is the projectile itself, not the launcher carried by the player.
+fn airborne_mesh(kind: u8, atlas: Texture2D) -> Mesh {
+    let mut m = Model::new();
+    let id = match kind {
+        SHELL_FRAG => {
+            frag_into(&mut m);
+            FRAG
+        }
+        SHELL_MOLOTOV => {
+            molotov_into(&mut m);
+            MOLOTOV
+        }
+        _ => {
+            rocket(&mut m, V_WEAPON);
+            RPG
+        }
+    };
+    let uv: Vec<_> = (0..m.pos.len()).map(|i| weapon_uv(&m, i, id)).collect();
+    m.skinned_mesh(&uv, atlas)
+}
+
+pub fn airborne(shells: &[Shell]) {
+    if shells.is_empty() {
+        return;
+    }
+    VM.with(|cache| {
+        let cache = cache.borrow();
+        for shell in shells {
+            let rotation = shell.rotation();
+            // The camera ray owns collision. Ease from the launcher to that
+            // ray over the first metres so the rocket cannot fill the lens.
+            let mut center = shell.p;
+            if shell.kind == SHELL_RPG {
+                let flown = (ROCKET_LIFETIME - shell.fuse) * ROCKET_SPEED;
+                center += shell.orientation
+                    * vec3(0.133, -0.19, -(1.05 - flown).max(0.))
+                    * (1. - smooth01(flown / 3.));
+            }
+            transformed(Mat4::from_rotation_translation(rotation, center), || {
+                draw_mesh(&cache.airborne[shell.kind as usize])
+            });
+        }
+    });
+}
+
+// Reuse the first-person model's weapon surfaces in the operator portrait.
+// Cache just the selected equipment, with all arm geometry excluded.
+fn display_mesh(model: &Model, id: usize) -> Mesh {
+    let mut mesh = Mesh {
+        vertices: vec![],
+        indices: vec![],
+        texture: None,
+    };
+    let mut ids = vec![u16::MAX; model.pos.len()];
+    let mount = match id {
+        RPG => vec3(0., 0., -0.569),
+        1 => vec3(0., -0.075, 0.045),
+        _ => vec3(0., -0.04, -0.16),
+    };
+    for (i, &bone) in model.bone.iter().enumerate() {
+        if !matches!(bone, V_WEAPON | V_MAG | V_BOLT) {
+            continue;
+        }
+        let offset = if bone == V_MAG { mount } else { Vec3::ZERO };
+        let key = vec3(-0.2, 0.76, 0.62);
+        let gain = if bone == V_BOLT && id == MOLOTOV {
+            1.
+        } else {
+            0.86 + model.nrm[i].dot(key).max(0.) * 0.68
+        };
+        let mut color = model.col[i];
+        color.r = (color.r * gain).min(1.);
+        color.g = (color.g * gain).min(1.);
+        color.b = (color.b * gain).min(1.);
+        ids[i] = mesh.vertices.len() as u16;
+        mesh.vertices.push(Vertex::new2(
+            model.pos[i] + offset,
+            weapon_uv(model, i, id),
+            color,
+        ));
+    }
+    for tri in model.idx.as_chunks::<3>().0 {
+        if ids[tri[0] as usize] != u16::MAX {
+            mesh.indices.extend(tri.map(|i| ids[i as usize]));
+        }
+    }
+    mesh
+}
+pub fn display_weapon(id: usize) {
+    VM.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.display.as_ref().is_none_or(|(gun, _)| *gun != id) {
+            let mut mesh = display_mesh(&cache.models[id], id);
+            mesh.texture = cache.skins[id].mesh.texture.clone();
+            cache.display = Some((id, mesh));
+        }
+        draw_mesh(&cache.display.as_ref().unwrap().1);
+    });
+}
+
 struct VmCache {
-    models: [Model; 4],
-    skins: [Skin; 4],
+    display: Option<(usize, Mesh)>,
+    airborne: [Mesh; 3],
+    models: [Model; GUN_COUNT],
+    skins: [Skin; GUN_COUNT],
     shader: Option<Material>,
 }
 thread_local! {
@@ -2393,10 +3646,11 @@ thread_local! {
         let models = std::array::from_fn(vm_model);
         let skins=std::array::from_fn(|id|{
             let model=&models[id];
-            let uv:Vec<_>=(0..model.pos.len()).map(|i|weapon_uv(model,i)).collect();
+            let uv:Vec<_>=(0..model.pos.len()).map(|i|weapon_uv(model,i,id)).collect();
             Skin{mesh:model.skinned_mesh(&uv,atlas.clone()),spec:0.34}
         });
-        std::cell::RefCell::new(VmCache { models, skins, shader:crate::weapon_shader::material(VBONES) })
+        let airborne=std::array::from_fn(|i|airborne_mesh(i as u8,atlas.clone()));
+        std::cell::RefCell::new(VmCache { display:None, models, skins, airborne, shader:crate::weapon_shader::material(VBONES) })
     };
 }
 
@@ -2408,51 +3662,146 @@ fn sight_alignment(amount: f32) -> f32 {
 
 // Key poses in camera space. The tip crosses the reticle on the same
 // simulation tick as the hit test, then returns to the current moving grip.
-fn knife_swing(rest: Vec3, grip: Quat, side: f32, elapsed: f32) -> (Vec3, Quat) {
-    let frame = |x, y, z, pitch, yaw, roll| {
-        (
-            vec3(x * side, y, z),
-            Quat::from_rotation_y(yaw * side)
-                * Quat::from_rotation_x(pitch)
-                * Quat::from_rotation_z(roll * side),
-        )
+fn sword_swing(rest: Vec3, grip: Quat, side: f32, elapsed: f32) -> (Vec3, Quat) {
+    let pose = |pitch, yaw, roll| {
+        Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch) * Quat::from_rotation_z(roll)
     };
-    let ready = frame(0.24, -0.095, -0.345, 0.48, -0.22, -0.97);
-    let touch = frame(0.096, -0.144, -0.565, 0.53, 0.47, -1.12);
-    let follow = frame(-0.165, -0.195, -0.445, 0.22, 0.94, -1.56);
     let idle = (rest, grip);
-    let (a, b, t) = if elapsed < 0.066 {
-        (idle, ready, smooth01(elapsed / 0.066))
-    } else if elapsed < CONTACT_TIME {
-        let t = (elapsed - 0.066) / (CONTACT_TIME - 0.066);
-        (ready, touch, t * t)
-    } else if elapsed < 0.208 {
-        let t = (elapsed - CONTACT_TIME) / (0.208 - CONTACT_TIME);
-        (touch, follow, 1. - (1. - t).powi(2))
+    let ready = (
+        vec3(0.165 * side + 0.091, -0.062 + side * 0.037, -0.385),
+        pose(0.79, -0.61 * side, -0.29 + 0.54 * side),
+    );
+    let cut = pose(0.21, 0.12 * side + 0.076, -0.48 * side);
+    let touch = (vec3(0., 0., -1.32) - cut * SWORD_TIP, cut);
+    let follow = (
+        vec3(-0.205 * side + 0.064, -0.177 - 0.041 * side, -0.43),
+        pose(-0.28 - 0.13 * side, 1.14 * side, -0.35 - side * 0.54),
+    );
+    let wind = 0.079;
+    let through = 0.258;
+    if elapsed < wind || elapsed >= through {
+        let (a, b, t) = if elapsed < wind {
+            (idle, ready, elapsed / wind)
+        } else {
+            (
+                follow,
+                idle,
+                (elapsed - through) / (SWING_DURATION - through),
+            )
+        };
+        let t = smooth01(t.clamp(0., 1.));
+        return (a.0.lerp(b.0, t), a.1.slerp(b.1, t));
+    }
+    // A shared tangent through contact keeps the wrist moving continuously.
+    let tangent = (follow.0 - ready.0) * 1.45 / (through - wind);
+    let (a, b, dt, t, first) = if elapsed < CONTACT_TIME {
+        (ready, touch, CONTACT_TIME - wind, elapsed - wind, true)
     } else {
         (
+            touch,
             follow,
-            idle,
-            smooth01((elapsed - 0.208) / (SWING_DURATION - 0.208)),
+            through - CONTACT_TIME,
+            elapsed - CONTACT_TIME,
+            false,
         )
     };
-    (a.0.lerp(b.0, t), a.1.slerp(b.1, t))
+    let u = t / dt;
+    let k = if first {
+        u * u * (u - 1.)
+    } else {
+        u * (1. - u) * (1. - u)
+    };
+    let pos = a.0.lerp(b.0, smooth01(u)) + tangent * dt * k;
+    let angle = if first { u * u } else { u * (2. - u) };
+    (pos, a.1.slerp(b.1, angle))
 }
 
 #[test]
-fn knife_crosses_center_and_returns_to_grip() {
+fn idle_sword_stays_clear_of_the_reticle_and_equipment_panel() {
+    let mut g = Game::new(0, 0);
+    g.gun = SWORD;
+    let project = |p: Vec3| {
+        let k = 360. / (35f32.to_radians().tan() * -p.z);
+        vec2(640. + p.x * k, 360. - p.y * k)
+    };
+    for frame in 0..60 {
+        let m = vm_pose(&g, frame as f32 * 0.15, Mat4::IDENTITY)[V_WEAPON as usize];
+        let guard = project(m.transform_point3(vec3(0., 0.006, -0.074)));
+        let tip = project(m.transform_point3(SWORD_TIP));
+        let pommel = project(m.transform_point3(vec3(0., 0.004, 0.153)));
+        assert!(guard.x > 900. && (320.0..420.).contains(&guard.y));
+        assert!(tip.x > guard.x && tip.y < 0.);
+        assert!(pommel.x < 944. && pommel.y < 700.);
+    }
+}
+
+#[test]
+fn sword_crosses_center_and_returns_to_grip() {
     for side in [-1., 1.] {
         let rest = vec3(0.18, -0.165, -0.43);
         let grip = Quat::from_rotation_x(0.4);
-        let (p, r) = knife_swing(rest, grip, side, CONTACT_TIME);
-        let tip = p + r * vec3(0., 0.014, -0.275);
+        let (p, r) = sword_swing(rest, grip, side, CONTACT_TIME);
+        let tip = p + r * SWORD_TIP;
         assert!(tip.truncate().length() < 0.02 && tip.z < -0.75);
-        let (p, r) = knife_swing(rest, grip, side, SWING_DURATION);
+        let (p, r) = sword_swing(rest, grip, side, SWING_DURATION);
         assert!(p.distance(rest) < 0.0001 && r.dot(grip).abs() > 0.999);
     }
 }
 
-/// First-person weapon, hands and arms with procedural animation.
+/// Shared camera-space pose at the exact instant the fingers open.
+pub fn release_pose(id: usize) -> (Vec3, Quat) {
+    if id == RPG {
+        return (Vec3::ZERO, Quat::IDENTITY);
+    }
+    if id == MOLOTOV {
+        (
+            vec3(0.115, -0.027, -0.585),
+            Quat::from_rotation_x(-0.44) * Quat::from_rotation_z(-0.17),
+        )
+    } else {
+        (
+            vec3(0.085, 0.039, -0.608),
+            Quat::from_rotation_x(-0.69) * Quat::from_rotation_z(-0.32),
+        )
+    }
+}
+type Pose = (Vec3, Quat);
+fn mix_pose(a: Pose, b: Pose, t: f32) -> Pose {
+    (a.0.lerp(b.0, t), a.1.slerp(b.1, t))
+}
+fn throw_pose(rest: Pose, id: usize, t: f32) -> Pose {
+    let bottle = id == MOLOTOV;
+    let back = (
+        vec3(0.273, if bottle { -0.049 } else { 0.038 }, -0.325),
+        Quat::from_rotation_x(if bottle { 0.33 } else { 0.73 }) * Quat::from_rotation_z(0.14),
+    );
+    let release = release_pose(id);
+    let reach = (
+        vec3(0.015, -0.052, -0.646),
+        Quat::from_rotation_x(-1.06) * Quat::from_rotation_z(-0.51),
+    );
+    let low = (vec3(0.204, -0.485, -0.31), Quat::from_rotation_x(-0.42));
+    if t < 0.121 {
+        mix_pose(rest, back, smooth01(t / 0.121))
+    } else if t < RELEASE_TIME {
+        mix_pose(
+            back,
+            release,
+            ((t - 0.121) / (RELEASE_TIME - 0.121)).powi(2),
+        )
+    } else if t < 0.285 {
+        mix_pose(
+            release,
+            reach,
+            1. - ((0.285 - t) / (0.285 - RELEASE_TIME)).powi(2),
+        )
+    } else if t < 0.475 {
+        mix_pose(reach, low, smooth01((t - 0.285) / 0.19))
+    } else {
+        mix_pose(low, rest, smooth01((t - 0.475) / (THROW_DURATION - 0.475)))
+    }
+}
+
 pub fn viewmodel(
     g: &Game,
     time: f32,
@@ -2469,6 +3818,32 @@ pub fn viewmodel(
         (-cam_dir).extend(0.),
         cam_pos.extend(1.),
     );
+    let bones = vm_pose(g, time, cam);
+    if g.gun == SWORD && g.melee_t > 0. {
+        sword_trail(g, cam);
+    }
+    VM.with(|cell| {
+        let mut cache = cell.borrow_mut();
+        let cache = &mut *cache;
+        let skin = &mut cache.skins[g.gun];
+        let key = (-cam_dir * 0.7 + cam_up * 0.55 - right * 0.35).normalize();
+        if let Some(mat) = &cache.shader {
+            crate::weapon_shader::draw(mat, &skin.mesh, &bones, cam_pos, key);
+            return;
+        }
+        let mut vl = lighting.clone();
+        vl.key_dir = key;
+        vl.key_color = Color::new(0.86, 0.82, 0.76, 1.);
+        vl.sky = Color::new(0.32, 0.35, 0.4, 1.);
+        vl.ground = Color::new(0.16, 0.18, 0.2, 1.);
+        vl.lights.clear();
+        vl.fog_density = 0.;
+        skin.pose(&cache.models[g.gun], &bones, &vl, cam_pos);
+        skin.draw();
+    });
+}
+
+fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
     let aim = sight_alignment(g.aim);
     let rec = (g.recoil / 0.11).clamp(0., 1.);
     let total = GUNS[g.gun].4;
@@ -2493,25 +3868,37 @@ pub fn viewmodel(
     } else {
         (-g.vy * 0.009).clamp(-0.035, 0.04)
     };
-    let knife = g.gun == 3;
-    let sight_y = VM_SIGHT_Y[g.gun.min(3)];
-    let hip = if knife {
-        vec3(0.183, -0.165, -0.435)
-    } else {
-        vec3(0.20, -0.19, -0.49)
+    let sword = g.gun == SWORD;
+    let throwable = matches!(g.gun, FRAG | MOLOTOV);
+    let shotgun = g.gun == SHOTGUN;
+    let sight_y = VM_SIGHT_Y[g.gun];
+    let (hip, ads, aim_k, mut rot) = match g.gun {
+        SWORD => (
+            vec3(0.223, -0.084, -0.412),
+            vec3(0.085, -0.094, -0.501),
+            0.5,
+            Quat::from_rotation_z(-0.28 + 0.45 * aim)
+                * Quat::from_rotation_x(1.48 - 0.53 * aim)
+                * Quat::from_rotation_z(0.39),
+        ),
+        FRAG | MOLOTOV => {
+            let p = vec3(0.185, -0.150, -0.405);
+            (
+                p,
+                p,
+                0.0,
+                Quat::from_rotation_y(0.2) * Quat::from_rotation_z(-0.12),
+            )
+        }
+        _ => (
+            vec3(0.20, -0.19, -0.49),
+            vec3(0.0, -sight_y, VM_ADS_Z),
+            1.0,
+            // Remove the hip carry cant completely at full ADS so the sight line is true.
+            Quat::from_rotation_y(0.14 * (1. - aim)) * Quat::from_rotation_z(-0.055 * (1. - aim)),
+        ),
     };
-    let ads = if knife {
-        vec3(0.12, -0.155, -0.43)
-    } else {
-        vec3(0.0, -sight_y, VM_ADS_Z)
-    };
-    let mut pos = hip.lerp(ads, if knife { aim * 0.5 } else { aim });
-    let mut rot = if knife {
-        Quat::from_rotation_y(0.3) * Quat::from_rotation_x(0.5) * Quat::from_rotation_z(-0.4)
-    } else {
-        // Remove the hip carry cant completely at full ADS so the sight line is true.
-        Quat::from_rotation_y(0.14 * (1. - aim)) * Quat::from_rotation_z(-0.055 * (1. - aim))
-    };
+    let mut pos = hip.lerp(ads, aim * aim_k);
     // Breathing
     pos += vec3((time * 0.8).sin() * 0.004, (time * 1.5).sin() * 0.005, 0.) * (1. - aim * 0.6);
     // Walk bob
@@ -2542,11 +3929,18 @@ pub fn viewmodel(
     pos.y += air - land * 0.05;
     rot *= Quat::from_rotation_x(land * 0.09);
     // Recoil
-    pos.z += rec * (0.05 + g.gun as f32 * 0.02);
-    pos.y += rec * 0.01;
+    let rec_k = if throwable {
+        0.25
+    } else if shotgun {
+        1.35
+    } else {
+        1.
+    };
+    pos.z += rec * rec_k * (0.05 + g.gun.min(2) as f32 * 0.02);
+    pos.y += rec * rec_k * 0.01;
     rot = rot
-        * Quat::from_rotation_x(rec * 0.075)
-        * Quat::from_rotation_z(rec * 0.03 * (time * 47.).sin());
+        * Quat::from_rotation_x(rec * rec_k * 0.075)
+        * Quat::from_rotation_z(rec * rec_k * 0.03 * (time * 47.).sin());
     // Flinch
     pos.y -= hurt_k * 0.03;
     rot = rot * Quat::from_rotation_z(hurt_k * 0.14) * Quat::from_rotation_x(hurt_k * 0.06);
@@ -2573,13 +3967,42 @@ pub fn viewmodel(
         * Quat::from_rotation_z(0.52 * rl_bend)
         * Quat::from_rotation_x(0.26 * rl_bend)
         * Quat::from_rotation_y(-0.15 * rl_bend);
-    if knife && g.melee_t > 0. {
-        (pos, rot) = knife_swing(pos, rot, g.melee_side, SWING_DURATION - g.melee_t);
+    // Wind-up and release for thrown explosives.
+    let elapsed = THROW_DURATION - g.throw_t;
+    let wind = smooth01(elapsed / 0.12) * smooth01((RELEASE_TIME - elapsed) / 0.09);
+    let reach = smooth01((elapsed - 0.13) / 0.09) * smooth01((0.47 - elapsed) / 0.2);
+    let open = smooth01((elapsed - 0.185) / 0.055) * smooth01((0.49 - elapsed) / 0.11);
+    if throwable && g.throw_t > 0. {
+        (pos, rot) = throw_pose((pos, rot), g.gun, elapsed);
+    }
+    if sword && g.melee_t > 0. {
+        let t = SWING_DURATION - g.melee_t;
+        (pos, rot) = sword_swing(pos, rot, g.melee_side, cut_time(t, g.blade_contact));
+    }
+    let rocket_cycle = 1. - g.throw_t / GUNS[RPG].2;
+    let load = if g.gun == RPG {
+        smooth01((rocket_cycle - 0.1) / 0.24) * smooth01((1. - rocket_cycle) / 0.24)
+    } else {
+        0.
+    };
+    let insert = smooth01((rocket_cycle - 0.41) / 0.31);
+    if g.gun == RPG {
+        pos += vec3(0.004, -0.057, 0.093) * load;
+        rot = rot
+            * Quat::from_rotation_z(0.53 * load)
+            * Quat::from_rotation_x(0.17 * load)
+            * Quat::from_rotation_y(0.29 * load);
+    }
+    // Pump action: the receiver rocks slightly while the fore-end cycles.
+    let pump = if shotgun { shotgun_pump(g.bolt) } else { 0. };
+    if pump > 0. {
+        pos += vec3(0., -0.012, 0.024) * pump;
+        rot = rot * Quat::from_rotation_x(-0.075 * pump) * Quat::from_rotation_z(0.025 * pump);
     }
     let wm = Mat4::from_rotation_translation(rot, pos);
 
     // Drop the old magazine and seat a fresh one.
-    let (mag_off, mag_rot, mag_show) = if reload_t >= 0. && !knife {
+    let (mag_off, mag_rot, mag_show) = if reload_t >= 0. && !sword {
         let t = reload_t;
         if t < 0.12 {
             (Vec3::ZERO, Quat::IDENTITY, true)
@@ -2610,7 +4033,10 @@ pub fn viewmodel(
     } else {
         vec3(0., -0.04, -0.16)
     };
-    let mag_mat = if mag_show && !knife {
+    let rocket_pos = vec3(0., 0., -0.569) + vec3(-0.27, -0.46, -0.16) * (1. - insert);
+    let mag_mat = if g.gun == RPG && g.mags[RPG] > 0 && rocket_cycle >= 0.39 {
+        wm * Mat4::from_translation(rocket_pos) * Mat4::from_rotation_y((1. - insert) * 0.46)
+    } else if mag_show && g.gun < SWORD {
         wm * Mat4::from_rotation_translation(mag_rot, mag_seat + mag_off)
     } else {
         wm * Mat4::from_scale(Vec3::splat(0.0001))
@@ -2624,7 +4050,11 @@ pub fn viewmodel(
     if g.flash > 0. && g.gun == 0 {
         bolt_pull = bolt_pull.max((g.flash / 0.065) * 0.5);
     }
-    let cycle = (0.68 - g.bolt).clamp(0., 0.68);
+    let cycle = if shotgun {
+        0.68
+    } else {
+        (0.68 - g.bolt).clamp(0., 0.68)
+    };
     let work = smooth01(((cycle - 0.12) / 0.12).clamp(0., 1.))
         * smooth01(((0.65 - cycle) / 0.12).clamp(0., 1.));
     let lift = smooth01(((cycle - 0.21) / 0.07).clamp(0., 1.))
@@ -2632,17 +4062,28 @@ pub fn viewmodel(
     let pull = smooth01(((cycle - 0.26) / 0.12).clamp(0., 1.))
         * smooth01(((0.51 - cycle) / 0.11).clamp(0., 1.));
     let pivot = vec3(0., 0.04, 0.);
-    let bolt_mat = wm
-        * Mat4::from_translation(pivot + Vec3::Z * (bolt_pull * 0.07 + pull * 0.086))
-        * Mat4::from_rotation_z(lift * 0.91)
-        * Mat4::from_translation(-pivot);
+    let bolt_mat = if shotgun {
+        wm * Mat4::from_translation(Vec3::Z * (pump * SHOTGUN_PUMP_TRAVEL))
+    } else {
+        wm * Mat4::from_translation(pivot + Vec3::Z * (bolt_pull * 0.07 + pull * 0.086))
+            * Mat4::from_rotation_z(lift * 0.91)
+            * Mat4::from_translation(-pivot)
+    };
 
-    // Hands.
-    let (rh_pos, rh_rot) = if knife {
+    // Keep the glove on its weapon-local wrist pivot during both cuts.
+    let (rh_pos, rh_rot) = if sword {
+        (wm.transform_point3(SWORD_WRIST), rot)
+    } else if throwable {
         (
-            wm.transform_point3(vec3(0.008, -0.073, -0.022)),
-            rot * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+            wm.transform_point3(vec3(
+                0.038,
+                if g.gun == FRAG { -0.057 } else { -0.069 },
+                0.079,
+            )),
+            rot,
         )
+    } else if g.gun == RPG {
+        (wm.transform_point3(vec3(0.009, -0.15, 0.149)), rot)
     } else {
         (wm.transform_point3(vec3(0.012, -0.068, 0.082)), rot)
     };
@@ -2651,36 +4092,78 @@ pub fn viewmodel(
         rh_rot * Quat::from_rotation_z(work * 0.48),
         rh_pos.lerp(bolt_grip, work),
     );
-    let mut lh_pos = if knife {
-        vec3(
-            -0.235,
-            -0.275 - (g.melee_t / SWING_DURATION * std::f32::consts::PI).sin() * 0.06,
-            -0.40,
-        )
+    let swing_k = if sword {
+        (g.melee_t / SWING_DURATION * std::f32::consts::PI)
+            .sin()
+            .max(0.)
+    } else {
+        0.
+    };
+    let mut lh_pos = if sword || throwable {
+        let rest = if sword {
+            vec3(-0.242, -0.214, -0.452)
+        } else {
+            vec3(-0.206, -0.19, -0.435)
+        };
+        rest + vec3(-0.082, -0.096, 0.053) * swing_k
+            + vec3(0.039, 0.047, -0.122) * wind
+            + vec3(-0.057, -0.063, 0.051) * reach
+            + vec3(
+                phase.sin() * 0.009,
+                (phase * 2.).sin() * 0.006 + air - land * 0.038,
+                -0.017,
+            ) * bob_amp
+            + vec3(-0.018, -0.068, 0.033) * sprint
+            - Vec3::Y * switch * 0.21
+    } else if shotgun {
+        wm.transform_point3(SHOTGUN_SUPPORT + Vec3::Z * (pump * SHOTGUN_PUMP_TRAVEL))
+    } else if g.gun == RPG {
+        wm.transform_point3(vec3(-0.021, -0.146, -0.244))
     } else if g.gun == 1 {
         wm.transform_point3(vec3(-0.035, -0.105, 0.1))
     } else {
         wm.transform_point3(vec3(-0.018, -0.061, -0.285))
     };
-    let mut lh_rot = if knife {
-        Quat::from_rotation_y(-0.4) * Quat::from_rotation_z(-0.52)
+    let mut lh_rot = if sword || throwable {
+        Quat::from_rotation_y(-0.39 - 0.19 * wind + 0.17 * swing_k)
+            * Quat::from_rotation_x(0.35 + 0.14 * wind - 0.14 * reach - 0.24 * swing_k)
+            * Quat::from_rotation_z(-0.32 - 0.18 * wind + 0.29 * swing_k)
     } else {
         rot
     };
     if reload_t >= 0. {
         let t = reload_t;
-        let mag_pt = wm.transform_point3(
-            mag_seat + vec3(-0.016, if g.gun == 0 { -0.139 } else { -0.098 }, 0.04) + mag_off,
-        );
-        let bolt_pt = wm.transform_point3(vec3(0.05, 0.03, -0.01 + bolt_pull * 0.07));
-        if (0.1..0.87).contains(&t) {
-            let k =
-                smooth01(((t - 0.1) / 0.1).min(1.)) * smooth01(((0.87 - t) / 0.08).clamp(0., 1.));
-            lh_pos = lh_pos.lerp(mag_pt, k);
-        } else if t >= 0.87 {
-            let k = smooth01(((t - 0.87) / 0.05).min(1.)) * smooth01(((1. - t) / 0.075).min(1.));
-            lh_pos = lh_pos.lerp(bolt_pt, k);
+        if shotgun {
+            // The support hand feeds shells through the underside loading port.
+            if (0.08..0.9).contains(&t) {
+                let k = smooth01(((t - 0.08) / 0.12).min(1.))
+                    * smooth01(((0.9 - t) / 0.1).clamp(0., 1.));
+                let port = wm.transform_point3(vec3(-0.004, -0.092, -0.115));
+                lh_pos = lh_pos.lerp(port, k);
+            }
+        } else {
+            let mag_pt = wm.transform_point3(
+                mag_seat + vec3(-0.016, if g.gun == 0 { -0.139 } else { -0.098 }, 0.04) + mag_off,
+            );
+            let bolt_pt = wm.transform_point3(vec3(0.05, 0.03, -0.01 + bolt_pull * 0.07));
+            if (0.1..0.87).contains(&t) {
+                let k = smooth01(((t - 0.1) / 0.1).min(1.))
+                    * smooth01(((0.87 - t) / 0.08).clamp(0., 1.));
+                lh_pos = lh_pos.lerp(mag_pt, k);
+            } else if t >= 0.87 {
+                let k =
+                    smooth01(((t - 0.87) / 0.05).min(1.)) * smooth01(((1. - t) / 0.075).min(1.));
+                lh_pos = lh_pos.lerp(bolt_pt, k);
+            }
         }
+    }
+    if g.gun == RPG && g.mags[RPG] > 0 && load > 0. {
+        let k = smooth01((rocket_cycle - 0.16) / 0.19) * smooth01((0.9 - rocket_cycle) / 0.17);
+        lh_pos = lh_pos.lerp(
+            wm.transform_point3(rocket_pos + vec3(-0.044, -0.08, 0.056)),
+            k,
+        );
+        lh_rot = rot * Quat::from_rotation_z(-0.4 * k);
     }
     if heal_t >= 0. {
         let k = smooth01((heal_t / 0.18).min(1.)) * smooth01(((1. - heal_t) / 0.18).min(1.));
@@ -2709,14 +4192,15 @@ pub fn viewmodel(
         let udir = (elbow - shoulder).normalize_or_zero();
         let fdir = (target - elbow).normalize_or_zero();
         arm_mats[k * 2] = basis(shoulder, udir, -pole);
-        // Let the left wrist roll with the grip, with the elbow pole
-        // stabilising it as the support hand reaches for the magazine.
+        // Anchor the cuff to the solved wrist, not a nominal arm length.
+        // Project the back of the glove onto the plane of the watch band.
         let dorsal = if k == 0 {
-            (-pole).lerp(hand.transform_vector3(Vec3::Y), 0.58)
+            let back = hand.transform_vector3(Vec3::Y);
+            back * 0.43 + Vec3::Y * 0.32 - wrist.normalize_or_zero() * 0.80
         } else {
             -pole
         };
-        arm_mats[k * 2 + 1] = basis(elbow, fdir, dorsal);
+        arm_mats[k * 2 + 1] = basis(wrist - fdir * FOREARM_LENGTH, fdir, dorsal);
     }
 
     let mut bones = [Mat4::IDENTITY; VBONES];
@@ -2728,28 +4212,79 @@ pub fn viewmodel(
     bones[V_RFORE as usize] = cam * arm_mats[3];
     bones[V_LHAND as usize] = cam * lh;
     bones[V_RHAND as usize] = cam * rh;
+    let knuckle = vec3(0.013, 0., -0.081);
+    bones[V_FINGERS as usize] = cam
+        * rh
+        * Mat4::from_translation(knuckle)
+        * Mat4::from_rotation_y(-open * 1.25)
+        * Mat4::from_translation(-knuckle);
     bones[V_INJ as usize] = cam * inj_mat;
-    bones[V_BOLT as usize] = cam * bolt_mat;
+    bones[V_BOLT as usize] = if g.gun == MOLOTOV {
+        let base = vec3(0.010, 0.157, -0.017);
+        let pulse = (time * 19.).sin() * 0.13 + (time * 27.).cos() * 0.09;
+        cam * wm
+            * Mat4::from_translation(base)
+            * Mat4::from_rotation_z(pulse)
+            * Mat4::from_scale(vec3(1., 1. + pulse, 1.))
+            * Mat4::from_translation(-base)
+    } else {
+        cam * bolt_mat
+    };
 
-    VM.with(|cell| {
-        let mut cache = cell.borrow_mut();
-        let cache = &mut *cache;
-        let skin = &mut cache.skins[g.gun];
-        let key = (-cam_dir * 0.7 + cam_up * 0.55 - right * 0.35).normalize();
-        if let Some(mat) = &cache.shader {
-            crate::weapon_shader::draw(mat, &skin.mesh, &bones, cam_pos, key);
-            return;
+    if throwable && (g.mags[g.gun] == 0 || (RELEASE_TIME..0.475).contains(&elapsed)) {
+        // Keep the glove on its follow-through after the held object leaves.
+        let hidden = cam * wm * Mat4::from_scale(Vec3::splat(0.00001));
+        bones[V_WEAPON as usize] = hidden;
+        bones[V_BOLT as usize] = hidden;
+    }
+
+    bones
+}
+
+fn sword_trail(g: &Game, cam: Mat4) {
+    let elapsed = SWING_DURATION - g.melee_t;
+    if !(0.084..0.30).contains(&elapsed) {
+        return;
+    }
+    let mut trail = Batch::new();
+    let mut last = None;
+    for i in 0..=7 {
+        let k = i as f32 / 7.;
+        let t = elapsed - 0.062 * (1. - k);
+        if !(0.079..0.257).contains(&t) {
+            continue;
         }
-        let mut vl = lighting.clone();
-        vl.key_dir = key;
-        vl.key_color = Color::new(0.86, 0.82, 0.76, 1.);
-        vl.sky = Color::new(0.32, 0.35, 0.4, 1.);
-        vl.ground = Color::new(0.16, 0.18, 0.2, 1.);
-        vl.lights.clear();
-        vl.fog_density = 0.;
-        skin.pose(&cache.models[g.gun], &bones, &vl, cam_pos);
-        skin.draw();
-    });
+        let (p, r) = sword_swing(
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            g.melee_side,
+            cut_time(t, g.blade_contact),
+        );
+        let at = |f: f32| cam.transform_point3(p + r * (SWORD_TIP * f));
+        let a = k * smooth01((t - 0.079) / 0.053) * smooth01((0.257 - t) / 0.08);
+        let edge = with_alpha(ink(0xdff9ff), 0.43 * a);
+        let inner = with_alpha(ink(0x74b0c1), 0.);
+        let (tip, root) = (at(0.998), at(0.43));
+        if let Some((x, y, c)) = last {
+            trail.quad([x, y, root, tip], [c, inner, inner, edge]);
+            let glint = with_alpha(WHITE, 0.83 * a);
+            trail.quad(
+                [x, x.lerp(y, 0.028), tip.lerp(root, 0.028), tip],
+                [c, inner, inner, glint],
+            );
+        }
+        last = Some((tip, root, edge));
+    }
+    trail.draw();
+}
+
+// Ease through a short contact pause without reversing blade velocity.
+fn cut_time(t: f32, hit: bool) -> f32 {
+    if !hit || t < CONTACT_TIME {
+        return t;
+    }
+    let lag = (t - CONTACT_TIME).min(0.031);
+    t - lag * smooth01((SWING_DURATION - t) / 0.2)
 }
 
 /// Muzzle position in world space for the first-person weapon glow.
@@ -2757,20 +4292,24 @@ pub fn vm_muzzle(g: &Game, cam_pos: Vec3, cam_dir: Vec3, cam_up: Vec3) -> Vec3 {
     let right = cam_dir.cross(cam_up).normalize();
     let up = right.cross(cam_dir).normalize();
     let aim = sight_alignment(g.aim);
-    let knife = g.gun == 3;
-    let sight_y = VM_SIGHT_Y[g.gun.min(3)];
-    let hip = if knife {
-        vec3(0.183, -0.165, -0.435)
-    } else {
-        vec3(0.20, -0.19, -0.49)
+    let sight_y = VM_SIGHT_Y[g.gun];
+    let (hip, ads, aim_k) = match g.gun {
+        SWORD => (
+            vec3(0.223, -0.084, -0.412),
+            vec3(0.085, -0.094, -0.501),
+            0.5,
+        ),
+        FRAG | MOLOTOV => {
+            let p = vec3(0.185, -0.150, -0.405);
+            (p, p, 0.0)
+        }
+        _ => (vec3(0.20, -0.19, -0.49), vec3(0.0, -sight_y, VM_ADS_Z), 1.0),
     };
-    let ads = if knife {
-        vec3(0.12, -0.155, -0.43)
-    } else {
-        vec3(0.0, -sight_y, VM_ADS_Z)
-    };
-    let pos = hip.lerp(ads, if knife { aim * 0.5 } else { aim });
-    let len = [0.82, 0.275, 0.97, 0.3][g.gun];
+    let pos = hip.lerp(ads, aim * aim_k);
+    if g.gun == RPG {
+        return cam_pos + right * 0.133 - up * 0.19 + cam_dir * 0.965;
+    }
+    let len = VM_MUZZLE_Z[g.gun];
     cam_pos + right * (pos.x + 0.03 * (1. - aim)) + up * (pos.y + 0.03) + cam_dir * (0.5 + len)
 }
 
@@ -2782,11 +4321,154 @@ fn character_geometry_fits_streaming_buffers() {
     let vertices = u32::from_le_bytes(data[..4].try_into().unwrap()) as usize;
     let indices = u32::from_le_bytes(data[4..8].try_into().unwrap()) as usize;
     let mut sizes = vec![(guard.pos.len() + vertices, guard.idx.len() + indices)];
-    sizes.extend((0..4).map(|id| {
+    sizes.extend((0..GUN_COUNT).map(|id| {
         let m = vm_model(id);
         (m.pos.len(), m.idx.len())
     }));
     for (v, i) in sizes {
         assert!(v < crate::STREAM_VERTICES && i < crate::STREAM_INDICES);
     }
+}
+
+#[test]
+fn field_materials_stay_in_their_tiles() {
+    for id in 0..GUN_COUNT {
+        let m = vm_model(id);
+        let mut tiles = [false; 2];
+        for i in 0..m.pos.len() {
+            let uv = weapon_uv(&m, i, id);
+            assert!(uv.is_finite() && uv.min_element() >= 0. && uv.max_element() <= 1.);
+            if uv.y > 2. / 3. {
+                tiles[usize::from(uv.x > 0.5)] = true;
+            }
+        }
+        assert_eq!(
+            tiles,
+            [matches!(id, FRAG | RPG), matches!(id, MOLOTOV | RPG)]
+        );
+    }
+}
+
+#[test]
+fn hands_and_projectiles_share_release_transforms() {
+    for gun in [FRAG, MOLOTOV] {
+        let rest = (vec3(0.185, -0.15, -0.405), Quat::IDENTITY);
+        let release = release_pose(gun);
+        let pose = throw_pose(rest, gun, RELEASE_TIME);
+        assert!(pose.0.distance(release.0) < 1e-5 && pose.1.dot(release.1).abs() > 0.99999);
+        let mut last = rest;
+        for i in 1..=720 {
+            let current = throw_pose(rest, gun, i as f32 * 0.001);
+            assert!(current.0.distance(last.0) < 0.012 && current.1.dot(last.1).abs() > 0.999);
+            last = current;
+        }
+        assert!(last.0.distance(rest.0) < 1e-5 && last.1.dot(rest.1).abs() > 0.99999);
+        assert!(vm_model(gun).bone.contains(&V_FINGERS));
+    }
+    let mut round = Model::new();
+    rocket(&mut round, V_WEAPON);
+    let launcher = vm_model(RPG);
+    assert!(launcher.pos.starts_with(&round.pos));
+    assert!(launcher.bone[..round.pos.len()].iter().all(|&b| b == V_MAG));
+}
+
+#[test]
+fn wrist_and_sabre_keep_their_anchors_through_the_entire_action() {
+    let mut g = Game::new(0, 0);
+    for (gun, spec) in GUNS.iter().enumerate() {
+        g.gun = gun;
+        for i in 0..=120 {
+            let t = i as f32 / 120.;
+            g.throw_t = match gun {
+                FRAG | MOLOTOV => THROW_DURATION * t,
+                RPG => t,
+                _ => 0.,
+            };
+            g.melee_t = if gun == SWORD { SWING_DURATION * t } else { 0. };
+            g.loading = spec.4 * t;
+            let pose = vm_pose(&g, 0., Mat4::IDENTITY);
+            assert!(pose.iter().all(|m| m.is_finite()));
+            let fore = pose[V_LFORE as usize];
+            let wrist = pose[V_LHAND as usize].transform_point3(Vec3::ZERO);
+            assert!(
+                fore.transform_point3(-Vec3::Y * FOREARM_LENGTH)
+                    .distance(wrist)
+                    < 0.0001
+            );
+            let band = fore.transform_point3(Vec3::Y * WATCH_Y);
+            assert!((band.distance(wrist) - 0.029).abs() < 0.0001);
+            if gun == SWORD {
+                let h = pose[V_RHAND as usize].transform_point3(Vec3::ZERO);
+                assert!(h.distance(pose[V_WEAPON as usize].transform_point3(SWORD_WRIST)) < 0.0001);
+                assert!(wrist.distance(h) > 0.14);
+            }
+        }
+    }
+}
+
+#[test]
+fn shotgun_stays_in_both_hands_while_the_pump_cycles() {
+    let mut g = Game::new(0, 0);
+    g.gun = SHOTGUN;
+    g.bolt = 0.;
+    let rest = vm_pose(&g, 0., Mat4::IDENTITY);
+    let rest_weapon = rest[V_WEAPON as usize];
+    let rest_support = rest_weapon
+        .inverse()
+        .transform_point3(rest[V_LHAND as usize].w_axis.truncate());
+    assert!(rest_support.distance(SHOTGUN_SUPPORT) < 1e-4);
+    let grip = rest_weapon
+        .inverse()
+        .transform_point3(rest[V_RHAND as usize].w_axis.truncate());
+    assert!(grip.distance(vec3(0.012, -0.068, 0.082)) < 1e-4);
+    assert!(
+        rest_weapon
+            .inverse()
+            .transform_point3(rest[V_BOLT as usize].w_axis.truncate())
+            .length()
+            < 1e-4
+    );
+    g.bolt = 0.38;
+    let pulled = vm_pose(&g, 0., Mat4::IDENTITY);
+    let pulled_weapon = pulled[V_WEAPON as usize];
+    let travel = pulled_weapon
+        .inverse()
+        .transform_point3(pulled[V_BOLT as usize].w_axis.truncate());
+    assert!((travel.z - SHOTGUN_PUMP_TRAVEL).abs() < 1e-4);
+    let support = pulled_weapon
+        .inverse()
+        .transform_point3(pulled[V_LHAND as usize].w_axis.truncate());
+    let expected = SHOTGUN_SUPPORT + Vec3::Z * SHOTGUN_PUMP_TRAVEL;
+    assert!(support.distance(expected) < 1e-4);
+    let grip = pulled_weapon
+        .inverse()
+        .transform_point3(pulled[V_RHAND as usize].w_axis.truncate());
+    assert!(grip.distance(vec3(0.012, -0.068, 0.082)) < 1e-4);
+}
+
+#[test]
+fn portrait_uses_weapon_triangles_without_viewmodel_arms() {
+    for gun in 0..GUN_COUNT {
+        let model = vm_model(gun);
+        let mesh = display_mesh(&model, gun);
+        assert!(mesh.indices.len() > 60 && mesh.vertices.len() < model.pos.len());
+        assert!(mesh
+            .indices
+            .iter()
+            .all(|&i| (i as usize) < mesh.vertices.len()));
+        assert!(mesh.vertices.iter().all(|v| v.position.is_finite()));
+        assert_eq!(
+            mesh.vertices.len(),
+            model
+                .bone
+                .iter()
+                .filter(|&&b| matches!(b, V_WEAPON | V_MAG | V_BOLT))
+                .count()
+        );
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn test_weapon_mesh(gun: usize) -> Mesh {
+    display_mesh(&vm_model(gun), gun)
 }

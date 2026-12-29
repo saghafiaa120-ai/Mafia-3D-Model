@@ -542,7 +542,7 @@ impl Model {
     pub fn new() -> Self {
         Self::default()
     }
-    fn push(&mut self, bone: u8, pts: &[Vec3], normals: &[Vec3], colors: &[Color]) {
+    pub(crate) fn push(&mut self, bone: u8, pts: &[Vec3], normals: &[Vec3], colors: &[Color]) {
         let base = self.pos.len() as u16;
         for i in 0..pts.len() {
             self.pos.push(pts[i]);
@@ -717,7 +717,30 @@ impl Skin {
     }
 }
 
-pub fn operator() -> Vec<(Mesh, bool)> {
+// Source part ranges from the original Midnight GLB, preserved in bake_operator.py.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum OperatorPart {
+    Legs,
+    Body,
+    UpperArm,
+    Forearm,
+    Hand,
+    Sidearm,
+}
+impl OperatorPart {
+    fn from_source(index: usize) -> Self {
+        match index {
+            0..=25 => Self::Legs,
+            106 => Self::UpperArm,
+            107..=112 => Self::Forearm,
+            113..=118 => Self::Hand,
+            119..=131 => Self::Sidearm,
+            _ => Self::Body,
+        }
+    }
+}
+
+pub fn operator() -> Vec<(Mesh, OperatorPart)> {
     use std::io::{Cursor, Read};
     let mut b = Cursor::new(include_bytes!("../assets/midnight.mesh").as_slice());
     fn take<const N: usize>(r: &mut Cursor<&[u8]>) -> [u8; N] {
@@ -737,7 +760,7 @@ pub fn operator() -> Vec<(Mesh, bool)> {
             Some(ImageFormat::Png),
         )));
     }
-    let mut grouped: Vec<Vec<(Mesh, bool)>> = (0..tex.len()).map(|_| vec![]).collect();
+    let mut grouped: Vec<Vec<(Mesh, OperatorPart)>> = (0..tex.len()).map(|_| vec![]).collect();
     for part in 0..num(&mut b) {
         let t = num(&mut b);
         let nv = num(&mut b);
@@ -765,7 +788,7 @@ pub fn operator() -> Vec<(Mesh, bool)> {
                 });
                 mesh.indices.push(idx);
             }
-            grouped[t].push((mesh, part < 26));
+            grouped[t].push((mesh, OperatorPart::from_source(part)));
         }
     }
     grouped.into_iter().flatten().collect()

@@ -259,8 +259,201 @@ fn pause_blocks_simulation_and_lethal_damage_stops_play() {
     let mut g = app.world_mut().resource_mut::<Game>();
     g.mode = Mode::Live;
     g.hp = 0.;
+    g.cues.push(Cue::Hurt);
     tick(&mut g, &input());
     assert_eq!(g.mode, Mode::Down);
+    assert_eq!(g.cues.iter().filter(|&&c| c == Cue::PlayerDown).count(), 1);
+    assert!(!g.cues.contains(&Cue::Hurt));
+    g.cues.clear();
+    app.update();
+    assert!(app.world().resource::<Game>().cues.is_empty());
+}
+
+#[test]
+fn each_weapon_has_its_own_audio_at_fire_or_release() {
+    for (gun, cue) in [
+        Cue::Shot,
+        Cue::Pistol,
+        Cue::Heavy,
+        Cue::Slash,
+        Cue::Throw,
+        Cue::Bottle,
+        Cue::Launch,
+        Cue::Shotgun,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut g = live(0);
+        g.guards.clear();
+        g.gun = gun;
+        tick(
+            &mut g,
+            &Controls {
+                fire: true,
+                ..input()
+            },
+        );
+        if matches!(gun, FRAG | MOLOTOV) {
+            assert_eq!(g.cues.contains(&Cue::Pin), gun == FRAG);
+            assert!(!g.cues.contains(&cue));
+            frames(&mut g, &input(), 14);
+        }
+        assert_eq!(g.cues.iter().filter(|&&c| c == cue).count(), 1, "{cue:?}");
+    }
+}
+
+#[test]
+fn shotgun_pump_blocks_auto_fire_and_delays_aim() {
+    let mut g = live(0);
+    g.guards.clear();
+    g.gun = SHOTGUN;
+    g.pitch = -0.32;
+    let before = g.mags[SHOTGUN];
+    let held = Controls {
+        fire: true,
+        aim: true,
+        ..input()
+    };
+    tick(&mut g, &held);
+    assert_eq!(g.shots, 1);
+    assert_eq!(g.mags[SHOTGUN], before - 1);
+    assert_eq!(g.cues.iter().filter(|&&c| c == Cue::Shotgun).count(), 1);
+    assert!(!g.cues.contains(&Cue::Bolt));
+    assert_eq!(g.tracers.len(), SHOTGUN_PELLETS);
+    assert!(g.bolt > 0.6);
+    g.cues.clear();
+    frames(&mut g, &held, 15);
+    assert_eq!(g.shots, 1, "pump cycle blocks the next shell");
+    assert!(g.aim < 0.01, "shotgun must not aim while pumping");
+    assert_eq!(g.cues.iter().filter(|&&c| c == Cue::Pump).count(), 1);
+    assert_eq!(g.particles.iter().filter(|p| p.kind == 2).count(), 0);
+    frames(&mut g, &held, 55);
+    assert_eq!(g.shots, 1, "a held trigger must not refire after the pump");
+    assert_eq!(g.cues.iter().filter(|&&c| c == Cue::Pump).count(), 1);
+    assert_eq!(g.particles.iter().filter(|p| p.kind == 2).count(), 1);
+    assert!(g.cues.iter().all(|&c| c != Cue::Bolt));
+    tick(&mut g, &input());
+    tick(&mut g, &held);
+    assert_eq!(g.shots, 2);
+    assert_eq!(g.mags[SHOTGUN], before - 2);
+}
+
+#[test]
+fn shotgun_spread_and_falloff_deal_close_range_damage() {
+    assert_eq!(shotgun_falloff(4.), 1.);
+    assert!((shotgun_falloff(25.) - 0.33).abs() < 0.01);
+    assert!(shotgun_falloff(16.) < 1. && shotgun_falloff(16.) > 0.6);
+    let mut g = live(0);
+    g.mode = Mode::Live;
+    g.free_spawn_t = 999.;
+    g.site = campaign::Site::endless(vec![]);
+    g.guards.truncate(1);
+    let gp = vec3(0., 0., -4.);
+    g.guards[0].p = gp;
+    g.guards[0].home = gp;
+    g.guards[0].stride.reset(gp, 0.);
+    g.guards[0].hp = 300.;
+    g.guards[0].alert = 0.;
+    g.guards[0].vel = Vec3::ZERO;
+    g.p = vec3(0., 0., 0.);
+    g.yaw = 0.;
+    g.pitch = 0.;
+    g.vel = Vec3::ZERO;
+    g.gun = SHOTGUN;
+    let target = actors::guard_pose(&g.guards[0], g.timer).bones[0]
+        .transform_point3(vec3(0., 0.21, 0.))
+        - g.cam_pos();
+    g.pitch = target.normalize().y.asin();
+    g.yaw = target.x.atan2(-target.z);
+    tick(
+        &mut g,
+        &Controls {
+            fire: true,
+            ..input()
+        },
+    );
+    let loss = 300. - g.guards[0].hp;
+    let full = GUNS[SHOTGUN].3 * SHOTGUN_PELLETS as f32;
+    assert!(
+        (loss - full).abs() < 1e-3,
+        "all close-range pellets should land on the torso: {loss}"
+    );
+}
+
+#[test]
+fn shotgun_aims_cycles_and_restocks_in_free_roam() {
+    assert!(is_firearm(SHOTGUN) && !is_throwable(SHOTGUN));
+    assert!(is_throwable(RPG) && !is_firearm(RPG));
+    for id in [FRAG, MOLOTOV] {
+        assert!(is_throwable(id) && !is_firearm(id));
+    }
+    for id in 0..3 {
+        assert!(is_firearm(id) && !is_throwable(id));
+    }
+    assert!(!is_firearm(SWORD) && !is_throwable(SWORD));
+    let mut g = live(0);
+    g.guards.clear();
+    g.gun = 0;
+    tick(
+        &mut g,
+        &Controls {
+            switch: Some(SHOTGUN),
+            ..input()
+        },
+    );
+    assert_eq!(g.gun, SHOTGUN);
+    frames(
+        &mut g,
+        &Controls {
+            aim: true,
+            ..input()
+        },
+        30,
+    );
+    assert!(
+        g.aim > 0.9 && g.aim <= 1.,
+        "shotgun must aim down its sights"
+    );
+    let mut g = Game::new_freeroam(1);
+    g.kills = 1;
+    g.mags[SHOTGUN] = 1;
+    g.reward_kill();
+    assert_eq!(g.mags[SHOTGUN], 1 + (GUNS[SHOTGUN].1 + 1) / 2);
+    // Cycle wraps across all eight slots, including the shotgun.
+    let mut g = live(0);
+    g.gun = RPG;
+    tick(
+        &mut g,
+        &Controls {
+            cycle: 1,
+            ..input()
+        },
+    );
+    assert_eq!(g.gun, SHOTGUN);
+    tick(
+        &mut g,
+        &Controls {
+            cycle: 1,
+            ..input()
+        },
+    );
+    assert_eq!(g.gun, 0);
+}
+
+#[test]
+fn guard_fall_is_a_single_nearby_event() {
+    for (range, expected) in [(5., 1), (45., 0)] {
+        let mut g = live(0);
+        g.guards.truncate(1);
+        g.guards[0].p = g.p - Vec3::Z * range;
+        g.guards[0].hp = 0.;
+        frames(&mut g, &input(), 45);
+        assert_eq!(
+            g.cues.iter().filter(|&&c| c == Cue::GuardDown).count(),
+            expected
+        );
+    }
 }
 
 #[test]
@@ -349,8 +542,9 @@ fn guard_poses_are_finite_and_grounded() {
 }
 
 #[test]
-fn knife_melee_kills_and_bodies_despawn() {
+fn sword_melee_kills_and_bodies_despawn() {
     let mut g = live(0);
+    g.pending.clear();
     g.guards.truncate(1);
     g.guards[0].p = vec3(0., 0., 2.4);
     g.guards[0].home = g.guards[0].p;
@@ -365,7 +559,8 @@ fn knife_melee_kills_and_bodies_despawn() {
     );
     assert_eq!(g.gun, 3);
     frames(&mut g, &input(), 20);
-    g.guards[0].p = g.p - Vec3::Z * 1.25;
+    g.guards[0].p = g.p - Vec3::Z * 2.03;
+    g.guards[0].hp = GUNS[SWORD].3 + 1.;
     g.guards[0].vel = Vec3::ZERO;
     let hp = g.guards[0].hp;
     tick(
@@ -377,7 +572,7 @@ fn knife_melee_kills_and_bodies_despawn() {
     );
     assert_eq!(g.guards[0].hp, hp);
     frames(&mut g, &input(), 9);
-    assert!(g.guards[0].hp < hp, "knife should wound a guard in reach");
+    assert!(g.guards[0].hp < hp, "sword should wound a guard in reach");
     assert!(g.melee_t > 0.);
     assert_eq!(g.shots, 0, "melee does not consume ammunition");
     // Finish the guard, then confirm the body is removed after three seconds.
@@ -439,8 +634,20 @@ fn profile_progression_and_legacy_save() {
 fn difficulty_scales_guards() {
     let easy = Game::new_with(0, 0, 0);
     let normal = Game::new(0, 0);
-    let hard = Game::new_with(0, 0, 2);
+    let mut hard = Game::new_with(0, 0, 2);
     assert!(easy.guards.len() < normal.guards.len());
+    // Nightmare's extra patrol is staggered so it never pops in all at once.
+    assert_eq!(hard.guards.len(), normal.guards.len());
+    assert_eq!(hard.pending.len(), normal.pending.len() + 1);
+    for _ in 0..70 {
+        tick(
+            &mut hard,
+            &Controls {
+                dt: 0.05,
+                ..input()
+            },
+        );
+    }
     assert!(hard.guards.len() > normal.guards.len());
     assert!(hard.guards[0].hp > normal.guards[0].hp);
     assert!(easy.guards[0].hp < normal.guards[0].hp);
@@ -548,14 +755,40 @@ fn descending_player_lands_on_pallet_in_a_long_frame() {
     assert_eq!(g.cues.iter().filter(|&&c| c == Cue::Step).count(), 1);
 }
 #[test]
+fn sites_and_origin_gain_extra_low_cover() {
+    for mission in 0..profile::MISSIONS {
+        let site = campaign::site(mission);
+        let low = site.structures().iter().filter(|b| b.kind == 4).count();
+        assert!(
+            low >= 3,
+            "site {mission} gained only {low} low cover blocks"
+        );
+    }
+    for x in -3..=3 {
+        for z in -3..=3 {
+            let cell = free::generate(x, z);
+            assert!(cell.structures.iter().all(|b| b.kind != 4));
+        }
+    }
+    let origin = crate::free::generate(0, 0);
+    let low = origin
+        .blocks
+        .iter()
+        .filter(|b| b.kind == free::COVER_WALL && b.size.y < 1.4)
+        .count();
+    assert!(low >= 4, "origin cell only has {low} waist-high walls");
+}
+
+#[test]
 fn expanded_patrols_spawn_separated_inside_every_site() {
     for mission in 0..profile::MISSIONS {
         let g = live(mission);
-        assert_eq!(g.guards.len(), [6, 7, 8, 8, 9][mission]);
+        assert_eq!(g.guards.len(), 3);
+        assert_eq!(g.guards.len() + g.pending.len(), [5, 5, 6, 6, 7][mission]);
         for (i, e) in g.guards.iter().enumerate() {
             assert!(e.p.x.abs() < 18. && e.p.z > -53. && e.p.z < 7.);
             assert!(g.site.blocks.iter().all(|b| !b.hit(e.p, 0.4)));
-            assert!(g.guards[..i].iter().all(|a| a.p.distance(e.p) > 0.99));
+            assert!(g.guards[..i].iter().all(|a| a.p.distance(e.p) >= 7.));
         }
     }
 }
@@ -587,7 +820,8 @@ fn melee_sweep_respects_cover_and_never_hits_twice() {
     g.site.blocks.pop();
     g.guards[0].hp = 300.;
     g.guards[0].p = enemy;
-    frames(&mut g, &input(), 4);
+    let recovery = (g.cool * 60.).ceil() as usize + 1;
+    frames(&mut g, &input(), recovery);
     tick(
         &mut g,
         &Controls {
@@ -729,7 +963,7 @@ fn cover_hides_lights_and_stops_an_offset_barrel() {
         },
     );
     assert_eq!(g.guards[0].hp, hp);
-    let (_, impact, _) = g.trace.unwrap();
+    let impact = g.tracers[0].to;
     assert!((impact.z - 3.06).abs() < 0.005);
 }
 
@@ -832,6 +1066,390 @@ fn meridian_magnifies_four_times_and_cycles_once_per_press() {
 }
 
 #[test]
+fn free_roam_chunks_are_deterministic_and_stream_across_boundaries() {
+    let same = |a: &campaign::Block, b: &campaign::Block| {
+        a.p == b.p && a.size == b.size && a.kind == b.kind
+    };
+    // Generation is a pure function of chunk coordinates.
+    let a = crate::free::generate(3, -2);
+    let b = crate::free::generate(3, -2);
+    assert_eq!(a.blocks.len(), b.blocks.len());
+    assert!(a.blocks.iter().zip(&b.blocks).all(|(x, y)| same(x, y)));
+    assert!(!a.blocks.is_empty());
+    assert!(!crate::free::generate(-7, 9).blocks.is_empty());
+    // Every cell is bounded by its own 26 m footprint so a neighbouring cell
+    // never pops in or out of the collision set mid-step.
+    for cz in -1..=1 {
+        for cx in -1..=1 {
+            let data = crate::free::generate(cx, cz);
+            let center = crate::free::cell_center((cx, cz));
+            for blk in &data.blocks {
+                assert!(
+                    (blk.p.x - center.x).abs() <= crate::free::SIZE * 0.5
+                        && (blk.p.z - center.z).abs() <= crate::free::SIZE * 0.5,
+                    "block outside cell ({cx},{cz}): {:?}",
+                    blk.p
+                );
+            }
+        }
+    }
+    // Both sides of the x = 13 m seam are present before and after crossing.
+    let left = crate::free::blocks_around(vec3(12.9, 0., 0.));
+    let right = crate::free::blocks_around(vec3(13.1, 0., 0.));
+    for blk in crate::free::generate(0, 0).blocks {
+        assert!(left.iter().any(|b| same(b, &blk)));
+        assert!(right.iter().any(|b| same(b, &blk)));
+    }
+    // Walk continuously across the seam in an open corridor and verify that
+    // collision blocks refresh and the player keeps moving.
+    let mut region = Vec::new();
+    for cz in -2..=2 {
+        for cx in -2..=3 {
+            region.extend(crate::free::generate(cx, cz).blocks);
+        }
+    }
+    let corridor = (-24..=24i32)
+        .map(|i| i as f32 * 0.25)
+        .find(|&z| {
+            (0..=30).all(|i| {
+                let p = vec3(10. + i as f32 * 0.25, 0., z);
+                region.iter().all(|b| !b.hit(p, 0.5))
+            })
+        })
+        .expect("an open corridor across the chunk seam");
+    let mut g = Game::new_freeroam(1);
+    g.mode = Mode::Live;
+    g.guards.clear();
+    g.free_spawn_t = 999.;
+    g.p = vec3(10., 0., corridor);
+    g.yaw = std::f32::consts::FRAC_PI_2;
+    let start_cell = crate::free::cell_of(g.p);
+    let c = Controls {
+        walk: Vec2::Y,
+        sprint: true,
+        ..input()
+    };
+    for _ in 0..150 {
+        tick(&mut g, &c);
+        assert!(g.site.blocks.iter().all(|b| !b.hit(g.p, 0.3)));
+    }
+    assert!(g.p.x > 16., "player stalled at the seam: {:?}", g.p);
+    assert_ne!(crate::free::cell_of(g.p), start_cell);
+    let next = crate::free::generate(1, 0);
+    assert!(next
+        .blocks
+        .iter()
+        .all(|blk| g.site.blocks.iter().any(|b| same(b, blk))));
+}
+
+#[test]
+fn free_roam_deploys_only_ahead_hidden_and_respects_difficulty() {
+    for (d, cap) in [(0u8, 4usize), (1, 5), (2, 6)] {
+        let g = Game::new_freeroam(d);
+        assert!(g.free && g.mode == Mode::Brief);
+        // The sector never opens with a crowd: only a scouting pair is present
+        // and the rest of the cap trickles in one spawn at a time.
+        assert_eq!(
+            g.guards.iter().filter(|e| e.hp > 0.).count(),
+            Game::FREE_INITIAL
+        );
+        let mut trickle = Game::new_freeroam(d);
+        trickle.mode = Mode::Live;
+        for _ in 0..80 {
+            trickle.free_spawn_t = 0.;
+            let before = trickle.guards.len();
+            tick(&mut trickle, &input());
+            assert!(
+                trickle.guards.len() <= before + 1,
+                "more than one guard appeared on a single tick"
+            );
+            assert!(trickle.guards.iter().filter(|e| e.hp > 0.).count() <= cap);
+        }
+        assert_eq!(trickle.guards.iter().filter(|e| e.hp > 0.).count(), cap);
+        let fwd = vec3(g.yaw.sin(), 0., -g.yaw.cos());
+        for e in &g.guards {
+            let to = (e.p - g.p) * vec3(1., 0., 1.);
+            let dist = to.length();
+            assert!((21.9..=37.5).contains(&dist), "spawn distance {dist}");
+            assert!(
+                to.normalize().dot(fwd) > 0.34,
+                "initial guard spawned behind or beside the player"
+            );
+            assert!(g.site.blocks.iter().all(|b| !b.hit(e.p, 0.55)));
+            assert!(g
+                .guards
+                .iter()
+                .all(|o| { std::ptr::eq(o, e) || o.p.distance(e.p) >= 9. }));
+        }
+    }
+    // Difficulty changes scale health and resupply/retire patrols in place,
+    // without ever filling the new cap in a single frame.
+    let mut g = Game::new_freeroam(0);
+    let base_hp = g.guards[0].hp;
+    g.set_difficulty(2);
+    assert_eq!(
+        g.guards.iter().filter(|e| e.hp > 0.).count(),
+        Game::FREE_INITIAL
+    );
+    assert!(g.free_spawn_t <= 0.9);
+    assert!(g.guards[0].hp > base_hp);
+    let hard_hp = g.guards[0].hp;
+    g.mode = Mode::Live;
+    for _ in 0..8 {
+        g.free_spawn_t = 0.;
+        tick(&mut g, &input());
+    }
+    assert_eq!(g.guards.iter().filter(|e| e.hp > 0.).count(), 6);
+    g.set_difficulty(0);
+    assert_eq!(g.guards.iter().filter(|e| e.hp > 0.).count(), 4);
+    let easy_hp = g
+        .guards
+        .iter()
+        .find(|e| e.hp > 0.)
+        .expect("a surviving guard")
+        .hp;
+    assert!(easy_hp < hard_hp);
+    assert!(g.free_spawn_t <= 0.9);
+    // Repeated reinforcement always lands in the forward arc of the player.
+    let mut g = Game::new_freeroam(1);
+    g.mode = Mode::Live;
+    for angle in [
+        0.0f32,
+        1.6,
+        -2.1,
+        std::f32::consts::PI,
+        0.7,
+        -0.9,
+        2.4,
+        -3.0,
+    ] {
+        g.yaw = angle;
+        g.p = vec3(0., 0., 4.);
+        g.guards.clear();
+        g.free_spawn_t = 0.;
+        tick(&mut g, &input());
+        assert_eq!(g.guards.len(), 1, "no reinforcement ahead at {angle}");
+        let e = &g.guards[0];
+        let fwd = vec3(angle.sin(), 0., -angle.cos());
+        let to = (e.p - g.p) * vec3(1., 0., 1.);
+        let dist = to.length();
+        assert!(
+            (21.9..=37.5).contains(&dist),
+            "reinforcement distance {dist}"
+        );
+        assert!(
+            to.normalize().dot(fwd) > 0.34,
+            "reinforcement spawned behind at yaw {angle}: dot {}",
+            to.normalize().dot(fwd)
+        );
+        assert!(g.site.blocks.iter().all(|b| !b.hit(e.p, 0.55)));
+    }
+    // Filling stops at the tier cap even when the timer keeps firing.
+    let mut g = Game::new_freeroam(1);
+    g.mode = Mode::Live;
+    g.guards.clear();
+    for _ in 0..60 {
+        g.free_spawn_t = 0.;
+        tick(&mut g, &input());
+        assert!(g.guards.iter().filter(|e| e.hp > 0.).count() <= 5);
+    }
+    assert_eq!(g.guards.iter().filter(|e| e.hp > 0.).count(), 5);
+}
+
+#[test]
+fn throwables_launch_explode_and_ignite() {
+    let fire = || Controls {
+        fire: true,
+        ..input()
+    };
+    // Frag grenade: one item per click, never aims down sights, and detonates
+    // after its fuse with area damage.
+    let mut g = live(0);
+    g.mode = Mode::Live;
+    g.guards.truncate(1);
+    g.guards[0].p = vec3(0., 0., -40.);
+    g.guards[0].home = vec3(0., 0., -40.);
+    g.guards[0].stride.reset(vec3(0., 0., -40.), 0.);
+    g.guards[0].alert = 0.;
+    g.guards[0].hp = 300.;
+    g.p = vec3(0., 0., 4.);
+    g.yaw = 0.;
+    g.pitch = 0.;
+    g.vel = Vec3::ZERO;
+    g.gun = FRAG;
+    let before = g.mags[FRAG];
+    let mut aimed = fire();
+    aimed.aim = true;
+    tick(&mut g, &aimed);
+    assert!(g.shells.is_empty());
+    assert_eq!(g.mags[FRAG], before);
+    frames(&mut g, &aimed, 13);
+    assert_eq!(g.mags[FRAG], before - 1);
+    assert_eq!(g.shells.len(), 1);
+    assert_eq!(g.shells[0].kind, SHELL_FRAG);
+    assert_eq!(g.aim, 0., "throwables must ignore ADS");
+    tick(&mut g, &aimed);
+    assert_eq!(g.shells.len(), 1, "a held trigger must not auto-throw");
+    g.cues.clear();
+    let mut placed = false;
+    let mut steps = 0;
+    while !g.shells.is_empty() && steps < 240 {
+        if !placed {
+            if let Some(s) = g.shells.first().copied() {
+                if s.fuse < 0.09 {
+                    let at = vec3(s.p.x, 0., s.p.z);
+                    g.guards[0].p = at;
+                    g.guards[0].home = at;
+                    g.guards[0].stride.reset(at, 0.);
+                    g.guards[0].hp = 300.;
+                    g.guards[0].alert = 0.;
+                    g.guards[0].vel = Vec3::ZERO;
+                    placed = true;
+                }
+            }
+        }
+        tick(&mut g, &input());
+        steps += 1;
+    }
+    assert!(placed && g.shells.is_empty(), "frag never detonated");
+    assert!(g.cues.contains(&Cue::Blast), "frag blast cue missing");
+    assert_eq!(g.blasts.last().unwrap().kind, BlastKind::Frag);
+    assert!(g.guards[0].hp < 300., "frag blast did not damage the guard");
+
+    // Molotov: shatters into a lingering fire patch that burns guards.
+    let mut g = live(0);
+    g.mode = Mode::Live;
+    g.guards.truncate(1);
+    g.guards[0].p = vec3(0., 0., -40.);
+    g.guards[0].home = vec3(0., 0., -40.);
+    g.guards[0].stride.reset(vec3(0., 0., -40.), 0.);
+    g.guards[0].alert = 0.;
+    g.p = vec3(0., 0., 4.);
+    g.yaw = 0.;
+    g.pitch = 0.;
+    g.vel = Vec3::ZERO;
+    g.gun = MOLOTOV;
+    let before = g.mags[MOLOTOV];
+    tick(&mut g, &fire());
+    assert!(g.shells.is_empty());
+    frames(&mut g, &input(), 13);
+    assert_eq!(g.mags[MOLOTOV], before - 1);
+    assert_eq!(g.shells[0].kind, SHELL_MOLOTOV);
+    g.cues.clear();
+    for _ in 0..140 {
+        if !g.fires.is_empty() {
+            break;
+        }
+        tick(&mut g, &input());
+    }
+    assert_eq!(g.fires.len(), 1, "molotov did not ignite");
+    assert!(g.cues.contains(&Cue::Ignite));
+    assert_eq!(g.blasts.last().unwrap().kind, BlastKind::Bottle);
+    let fp = vec3(g.fires[0].p.x, 0., g.fires[0].p.z);
+    g.guards[0].p = fp;
+    g.guards[0].home = fp;
+    g.guards[0].stride.reset(fp, 0.);
+    g.guards[0].hp = 300.;
+    g.guards[0].alert = 0.;
+    g.guards[0].vel = Vec3::ZERO;
+    for _ in 0..24 {
+        tick(&mut g, &input());
+    }
+    assert!(
+        g.guards[0].hp < 300.,
+        "standing in fire did not burn the guard"
+    );
+    // The patch burns out instead of lingering forever.
+    for _ in 0..7 * 60 {
+        tick(&mut g, &input());
+    }
+    assert!(g.fires.is_empty(), "fire patch never expired");
+
+    // RPG: direct shot aimed down at the paving.
+    let mut g = live(0);
+    g.mode = Mode::Live;
+    g.guards.clear();
+    g.p = vec3(0., 0., 4.);
+    g.yaw = 0.;
+    g.pitch = -0.22;
+    g.vel = Vec3::ZERO;
+    g.gun = RPG;
+    let before = g.mags[RPG];
+    tick(&mut g, &fire());
+    assert_eq!(g.mags[RPG], before - 1);
+    assert_eq!(g.shells.len(), 1);
+    assert_eq!(g.shells[0].kind, SHELL_RPG);
+    g.cues.clear();
+    for _ in 0..180 {
+        if g.shells.is_empty() {
+            break;
+        }
+        tick(&mut g, &input());
+    }
+    assert!(g.shells.is_empty(), "rocket shell never landed");
+    assert!(g.cues.contains(&Cue::Blast), "rocket blast cue missing");
+    assert_eq!(g.blasts.last().unwrap().kind, BlastKind::Rocket);
+    assert!(g.cues.contains(&Cue::Rumble));
+}
+
+#[test]
+fn free_roam_never_completes_a_campaign_objective_and_rewards_kills() {
+    let mut g = Game::new_freeroam(1);
+    g.mode = Mode::Live;
+    g.free_spawn_t = 999.;
+    g.guards.clear();
+    for _ in 0..90 {
+        tick(
+            &mut g,
+            &Controls {
+                use_key: true,
+                ..input()
+            },
+        );
+    }
+    assert_eq!(g.mode, Mode::Live);
+    assert!(!g.save);
+    assert_eq!(g.stage, 0);
+    assert_eq!(g.uplink, 0.);
+    assert_eq!(g.hold, 0.);
+    assert_eq!(g.kills, 0);
+    assert!(g.guards.is_empty());
+    // Killing a hostile in free roam returns a field dressing and half a magazine.
+    let mut g = Game::new_freeroam(1);
+    g.mode = Mode::Live;
+    g.free_spawn_t = 999.;
+    g.guards.truncate(1);
+    let gp = vec3(0., 0., 0.);
+    g.guards[0].p = gp;
+    g.guards[0].home = gp;
+    g.guards[0].hp = 1.;
+    g.guards[0].stride.reset(gp, 0.);
+    g.guards[0].alert = 0.;
+    g.guards[0].vel = Vec3::ZERO;
+    g.p = vec3(0., 0., 4.);
+    g.yaw = 0.;
+    g.pitch = 0.;
+    g.kits = 1;
+    g.mags[0] = 5;
+    let target = actors::guard_pose(&g.guards[0], g.timer).bones[1]
+        .transform_point3(vec3(0., 0.17, 0.))
+        - g.cam_pos();
+    g.pitch = target.normalize().y.asin();
+    g.yaw = target.x.atan2(-target.z);
+    tick(
+        &mut g,
+        &Controls {
+            fire: true,
+            ..input()
+        },
+    );
+    assert_eq!(g.kills, 1);
+    assert_eq!(g.kits, 2);
+    assert_eq!(g.mags[0], 4 + (GUNS[0].1 + 1) / 2);
+    assert_eq!(g.mode, Mode::Live);
+}
+
+#[test]
 fn culling_requires_a_single_structure_to_hide_the_entire_guard() {
     let eye = vec3(0., 1.5, 0.);
     let feet = vec3(0., 0., -14.);
@@ -841,4 +1459,349 @@ fn culling_requires_a_single_structure_to_hide_the_entire_guard() {
     assert!(!campaign::hidden_guard(&blocks, eye, feet + Vec3::X * 5.));
     assert!(!campaign::hidden_guard(&blocks, eye, Vec3::NEG_Z * 3.));
     assert!(!campaign::hidden_guard(&blocks, eye + Vec3::Y * 4., feet));
+}
+
+#[test]
+fn staggered_spawns_keep_their_distance_in_every_mission_and_checkpoint() {
+    for mission in 0..profile::MISSIONS {
+        for difficulty in 0..=2 {
+            for stage in 0..=1 {
+                let mut g = Game::new_with(mission, stage, difficulty);
+                assert!((2..=3).contains(&g.guards.len()));
+                let opening = g.guards.len();
+                let mut last = 0;
+                for frame in 1..=340 {
+                    let n = g.guards.len();
+                    g.hp = 100.;
+                    tick(
+                        &mut g,
+                        &Controls {
+                            dt: 0.05,
+                            ..input()
+                        },
+                    );
+                    if g.guards.len() > n {
+                        assert_eq!(g.guards.len(), n + 1);
+                        assert!(frame - last >= 60);
+                        last = frame;
+                        let post = g.guards[n].home;
+                        assert!(post.distance(g.p) >= 10.);
+                        assert!(g.guards[..n].iter().all(|e| e.p.distance(post) > 6.75));
+                    }
+                }
+                if stage == 0 {
+                    assert!(
+                        g.guards.len() > opening,
+                        "site {mission}, difficulty {difficulty}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn throw_cancel_and_continuous_contact_in_both_modes() {
+    for gun in [FRAG, MOLOTOV] {
+        let mut g = live(0);
+        g.gun = gun;
+        tick(
+            &mut g,
+            &Controls {
+                fire: true,
+                ..input()
+            },
+        );
+        tick(
+            &mut g,
+            &Controls {
+                switch: Some(0),
+                ..input()
+            },
+        );
+        frames(&mut g, &input(), 32);
+        assert!(g.shells.is_empty() && g.throw_t == 0.);
+        assert_eq!(g.mags[gun], GUNS[gun].1);
+    }
+    for free in [false, true] {
+        let mut g = if free { Game::new_freeroam(1) } else { live(0) };
+        g.mode = Mode::Live;
+        g.guards.clear();
+        g.gun = RPG;
+        g.yaw = 0.;
+        if free {
+            g.p.x = 500.;
+            g.free_cell = crate::free::cell_of(g.p);
+        }
+        g.site.blocks = vec![campaign::Block::obstacle(
+            g.p - Vec3::Z * 1.15,
+            vec3(3., 4., 0.035),
+        )];
+        tick(
+            &mut g,
+            &Controls {
+                fire: true,
+                dt: 0.05,
+                ..input()
+            },
+        );
+        assert!(g.shells.is_empty());
+        assert_eq!(g.blasts.len(), 1);
+        assert!(g.blasts[0].p.z > g.p.z - 1.15 && g.blasts[0].p.y > 1.);
+    }
+}
+
+#[test]
+fn rocket_breaks_campaign_cover_and_lowers_the_floor() {
+    let fire = Controls {
+        fire: true,
+        ..input()
+    };
+    let mut g = live(0);
+    g.guards.clear();
+    let b = *g
+        .site
+        .structures()
+        .iter()
+        .find(|b| b.kind == damage::CRATE && b.size.y > 1.)
+        .unwrap();
+    g.gun = RPG;
+    g.p = b.p + Vec3::Z * (b.size.z * 0.5 + 1.);
+    g.p.y = 0.;
+    let normal = Vec3::NEG_Z;
+    g.yaw = 0.;
+    g.pitch = (b.p.y - g.eye().y).atan2(1.);
+    let n = g.site.structures().len();
+    tick(&mut g, &fire);
+    frames(&mut g, &input(), 3);
+    assert!(g.site.damage.broken(&b));
+    assert!(g.site.structures().len() < n);
+    assert!(!g.site.blocks.iter().any(|v| v.p == b.p));
+    assert!(g.particles.iter().any(|p| p.kind == 5));
+    assert!(campaign::obstruction(&g.site.blocks, b.p - normal, b.p).is_none());
+    let mut g = live(0);
+    g.guards.clear();
+    g.gun = RPG;
+    g.pitch = -0.68;
+    tick(&mut g, &fire);
+    frames(&mut g, &input(), 6);
+    assert_eq!(g.site.damage.craters.len(), 1);
+    g.p = g.site.damage.craters[0];
+    g.vel = Vec3::ZERO;
+    frames(&mut g, &input(), 25);
+    assert!((g.p.y + 0.26).abs() < 0.005 && g.grounded);
+    assert!(live(0).site.damage.craters.is_empty());
+}
+
+#[test]
+fn ricochet_preserves_tangent_and_bottle_hits_during_long_frame() {
+    let mut g = live(0);
+    g.guards.clear();
+    g.site = campaign::Site::endless(vec![campaign::Block::obstacle(
+        Vec3::ZERO,
+        vec3(4., 3., 0.06),
+    )]);
+    g.shells.push(Shell {
+        p: vec3(0., 1., 0.25),
+        v: vec3(4., 1., -10.),
+        kind: SHELL_FRAG,
+        fuse: 2.,
+        spin: 0.,
+        orientation: Quat::IDENTITY,
+    });
+    let step = Controls {
+        dt: 0.05,
+        ..input()
+    };
+    tick(&mut g, &step);
+    assert!(g.shells[0].v.z > 0. && g.shells[0].v.x > 0.);
+    let mut g = live(0);
+    g.guards.truncate(1);
+    let at = g.guards[0].p;
+    g.site = campaign::Site::endless(vec![]);
+    let hp = g.guards[0].hp;
+    g.shells.push(Shell {
+        p: at + Vec3::Y + Vec3::Z,
+        v: Vec3::NEG_Z * 42.,
+        kind: SHELL_MOLOTOV,
+        fuse: 2.,
+        spin: 0.,
+        orientation: Quat::IDENTITY,
+    });
+    tick(&mut g, &step);
+    assert!(g.shells.is_empty() && g.fires.len() == 1);
+    assert!(g.guards[0].hp <= hp - 35. && g.impact > 0.);
+    assert!(g.particles.iter().any(|p| p.kind == 5 && p.p.y > 0.5));
+}
+
+#[test]
+fn patrol_cover_is_climbable_only_when_jumping() {
+    for hz in [20., 30., 60., 120.] {
+        let mut g = Game::new_freeroam(1);
+        g.mode = Mode::Live;
+        g.guards.clear();
+        g.free_spawn_t = 999.;
+        g.p = vec3(-3.7, 0., 2.3);
+        let mut c = Controls {
+            walk: Vec2::Y,
+            dt: 1. / hz,
+            ..input()
+        };
+        frames(&mut g, &c, hz as usize);
+        assert!(g.p.z > 1.5 && g.grounded);
+        c.jump = true;
+        c.jump_held = true;
+        tick(&mut g, &c);
+        c.jump = false;
+        for _ in 0..hz as usize {
+            if g.p.z <= 1.05 {
+                c.walk = Vec2::ZERO;
+            }
+            tick(&mut g, &c);
+        }
+        assert!(
+            g.grounded && (g.p.y - 0.94).abs() < 0.001,
+            "{hz}: {:?}",
+            g.p
+        );
+        c.walk = Vec2::NEG_Y;
+        frames(&mut g, &c, hz as usize);
+        assert!(g.grounded && g.p.y.abs() < 0.001);
+    }
+    for x in -5..=5 {
+        for z in -5..=5 {
+            let cell = free::generate(x, z);
+            let count = cell
+                .structures
+                .iter()
+                .filter(|b| {
+                    b.kind == free::COVER_WALL && b.size.y < 1.05 && b.size.x.min(b.size.z) > 1.
+                })
+                .count();
+            assert!(count >= 1, "no low platform at {x},{z}");
+        }
+    }
+}
+
+#[test]
+fn escort_obeys_activation_cover_and_kill_credit() {
+    for free in [false, true] {
+        let mut g = if free { Game::new_freeroam(1) } else { live(0) };
+        g.mode = Mode::Live;
+        g.guards.truncate(1);
+        g.guards[0].p = g.p - Vec3::Z * 11.;
+        g.guards[0].hp = 32.;
+        g.site = campaign::Site::endless(vec![campaign::Block::obstacle(
+            g.p - Vec3::Z * 6.,
+            vec3(16., 6., 0.4),
+        )]);
+        let dt = 1. / 30.;
+        for _ in 0..30 {
+            drone::update(&mut g, false, dt);
+        }
+        assert!(!g.drone.active && g.tracers.is_empty());
+        drone::update(&mut g, true, dt);
+        for _ in 0..60 {
+            drone::update(&mut g, false, dt);
+        }
+        assert!(g.drone.active && !g.drone.locked && g.tracers.is_empty());
+        g.site.blocks.clear();
+        for _ in 0..24 {
+            drone::update(&mut g, false, dt);
+        }
+        assert_eq!(g.kills, 1);
+        assert_eq!(g.tracers.len(), 3);
+        assert_eq!(g.shots, 0);
+        assert!(g.drone.p.is_finite() && g.drone.muzzle().is_finite());
+        drone::update(&mut g, true, dt);
+        assert!(!g.drone.active);
+    }
+}
+
+#[test]
+fn release_with_rolled_camera_and_rpg_reload_do_not_duplicate_ammo() {
+    for gun in [FRAG, MOLOTOV, RPG] {
+        let mut g = live(0);
+        g.guards.clear();
+        g.gun = gun;
+        let mut c = Controls {
+            fire: true,
+            dt: 0.03,
+            walk: Vec2::X,
+            ..input()
+        };
+        tick(&mut g, &c);
+        if gun != RPG {
+            c.fire = false;
+            frames(&mut g, &c, 6);
+            assert!(g.shells.is_empty());
+            c.dt = 0.0301;
+            tick(&mut g, &c);
+            let (eye, f, up, _, _) = g.camera();
+            let right = f.cross(up).normalize();
+            let basis = Quat::from_mat3(&Mat3::from_cols(right, right.cross(f), -f));
+            let (p, r) = actors::release_pose(gun);
+            assert!(g.shells[0].p.distance(eye + basis * p) < 0.005);
+            assert!(g.shells[0].rotation().dot(basis * r).abs() > 0.999);
+        }
+        frames(&mut g, &c, 46);
+        assert_eq!(g.mags[gun], 1);
+        assert_eq!(g.shots, 1);
+        assert_eq!(g.throw_t, 0.);
+    }
+}
+
+#[test]
+fn bullet_traces_stop_on_paving_and_marks_follow_destruction() {
+    let mut g = live(0);
+    g.guards.clear();
+    g.pitch = -0.55;
+    tick(
+        &mut g,
+        &Controls {
+            fire: true,
+            ..input()
+        },
+    );
+    let impact = g.tracers[0].to;
+    assert!(impact.y.abs() < 0.005 && g.site.damage.marks.len() == 1);
+    g.site.damage.strike(&g.site.blocks, impact);
+    assert!(g.site.damage.marks.is_empty());
+    assert!((g.site.damage.ground_distance(impact + Vec3::Y, Vec3::NEG_Y) - 1.26).abs() < 0.002);
+    let b = *g
+        .site
+        .structures()
+        .iter()
+        .find(|b| b.kind == damage::CRATE)
+        .unwrap();
+    let at = b.p + Vec3::X * b.size.x * 0.5;
+    for _ in 0..50 {
+        assert_eq!(g.site.damage.mark(&[b], at, 0), (Vec3::X, true));
+    }
+    assert_eq!(g.site.damage.marks.len(), 36);
+    g.site.damage.strike(&[b], at);
+    assert!(g.site.damage.marks.is_empty());
+}
+
+#[test]
+fn drone_leaves_time_for_the_player_between_bursts() {
+    let mut g = live(0);
+    g.site = campaign::Site::endless(vec![]);
+    g.guards.truncate(1);
+    g.guards[0].p = g.p - Vec3::Z * 29.;
+    g.guards[0].hp = 100.;
+    for i in 0..90 {
+        drone::update(&mut g, i == 0, 1. / 60.);
+    }
+    assert!(!g.drone.locked && g.tracers.is_empty());
+    g.guards[0].p = g.p - Vec3::Z * 16.;
+    for _ in 0..90 {
+        drone::update(&mut g, false, 1. / 60.);
+    }
+    assert_eq!(g.guards[0].hp, 61.);
+    assert_eq!(g.tracers.len(), 3);
+    for _ in 0..65 {
+        drone::update(&mut g, false, 1. / 60.);
+    }
+    assert_eq!(g.guards[0].hp, 22.);
 }

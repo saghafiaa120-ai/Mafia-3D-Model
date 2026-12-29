@@ -38,6 +38,7 @@ pub enum Action {
     Sens,
     Size,
     OpenSelect,
+    FreeRoam,
     Mission(usize),
     RestartMission,
     Difficulty(u8),
@@ -186,7 +187,15 @@ impl Hud {
         let h = 66. * scale;
         self.rect(x - 8., y - 28., w + 16., h + 63., PANEL, 0.96);
         self.frame(x - 8., y - 28., w + 16., h + 63., 0x2c444c, 1., 1.);
-        self.small(x, y - 7., OPS[g.op].site);
+        self.small(
+            x,
+            y - 7.,
+            if g.free {
+                "FREE ROAM  /  LOCAL"
+            } else {
+                OPS[g.op.min(OPS.len() - 1)].site
+            },
+        );
         self.rect(x, y, w, h, 0x1c313a, 1.);
         for i in 0..9 {
             self.rect(x + i as f32 * 5. * scale, y, 1., h, 0x2c464e, 1.);
@@ -194,17 +203,51 @@ impl Hud {
         for i in 0..14 {
             self.rect(x, y + i as f32 * 5. * scale, w, 1., 0x2c464e, 1.);
         }
-        let map = |v: Vec3| (x + (v.x + 21.) * scale, y + (v.z + 55.) * scale);
+        let map = |v: Vec3| {
+            if g.free {
+                (
+                    x + 21. * scale + (v.x - g.p.x) * scale,
+                    y + 33. * scale + (v.z - g.p.z) * scale,
+                )
+            } else {
+                (x + (v.x + 21.) * scale, y + (v.z + 55.) * scale)
+            }
+        };
         for b in &g.site.blocks {
             let (bx, by) = map(b.p - b.size * 0.5);
-            self.rect(bx, by, b.size.x * scale, b.size.z * scale, 0x7c9092, 1.);
+            let (bw, bh) = (b.size.x * scale, b.size.z * scale);
+            if g.free {
+                // Clip to the local map window so distant streamed blocks do not spill out.
+                let x0 = bx.max(x);
+                let y0 = by.max(y);
+                let x1 = (bx + bw).min(x + w);
+                let y1 = (by + bh).min(y + h);
+                if x1 > x0 && y1 > y0 {
+                    self.rect(x0, y0, x1 - x0, y1 - y0, 0x7c9092, 1.);
+                }
+            } else {
+                self.rect(bx, by, bw, bh, 0x7c9092, 1.);
+            }
         }
-        let (ox, oy) = map(g.destination());
-        let pulse = 0.7 + 0.3 * (get_time() as f32 * 4.).sin();
-        self.rect(ox - 4., oy - 4., 8., 8., GOLD, pulse);
+        if !g.free {
+            let (ox, oy) = map(g.destination());
+            let pulse = 0.7 + 0.3 * (get_time() as f32 * 4.).sin();
+            self.rect(ox - 4., oy - 4., 8., 8., GOLD, pulse);
+        }
         let (px, py) = map(g.p);
         self.rect(px - 3., py - 3., 6., 6., 0xc3ffe8, 1.);
-        self.txt(x, y + h + 23., 15., "GOLD  OBJECTIVE", GOLD, true);
+        self.txt(
+            x,
+            y + h + 23.,
+            15.,
+            if g.free {
+                "INK  YOU  /  42 m RADIUS"
+            } else {
+                "GOLD  OBJECTIVE"
+            },
+            if g.free { TEAL } else { GOLD },
+            true,
+        );
     }
     fn level_bar(&self, p: &Profile, x: f32, y: f32, w: f32) {
         self.txt(x, y, 18., &format!("LV {:02}", p.level()), GOLD, true);
@@ -334,29 +377,47 @@ impl Hud {
         }
         self.rect(32., 26., 380., 76., PANEL, 0.88);
         self.rect(32., 26., 4., 76., GOLD, 1.);
-        self.small(
-            49.,
-            52.,
-            &format!(
-                "FIELD ORDER  0{} / 0{}  /  {}",
-                g.op + 1,
-                OPS.len(),
-                op.site
-            ),
-        );
+        if g.free {
+            self.small(49., 52., "FREE ROAM   /   ENDLESS PATROL   /   OPEN SECTOR");
+        } else {
+            self.small(
+                49.,
+                52.,
+                &format!(
+                    "FIELD ORDER  0{} / 0{}  /  {}",
+                    g.op + 1,
+                    OPS.len(),
+                    op.site
+                ),
+            );
+        }
         self.txt(49., 82., 25., g.objective(), WHITE_INK, false);
-        let dst = g.destination() - g.p;
-        let ang = dst.x.atan2(-dst.z) - g.yaw;
-        let x = 784. + ang.sin() * 332.;
-        self.rect(x - 28., 45., 56., 24., PANEL, 0.82);
-        self.txt(
-            x - 22.,
-            63.,
-            16.,
-            &format!("{:.0}m", dst.length()),
-            GOLD,
-            true,
-        );
+        if g.free {
+            self.rect(32., 108., 268., 30., PANEL, 0.84);
+            self.small(
+                46.,
+                128.,
+                &format!(
+                    "KILLS {:02}   /   TIME {:02}:{:02}",
+                    g.kills,
+                    (g.timer / 60.) as u32,
+                    g.timer as u32 % 60
+                ),
+            );
+        } else {
+            let dst = g.destination() - g.p;
+            let ang = dst.x.atan2(-dst.z) - g.yaw;
+            let x = 784. + ang.sin() * 332.;
+            self.rect(x - 28., 45., 56., 24., PANEL, 0.82);
+            self.txt(
+                x - 22.,
+                63.,
+                16.,
+                &format!("{:.0}m", dst.length()),
+                GOLD,
+                true,
+            );
+        }
         // Dynamic crosshair with spread feedback; fades away down the sights.
         let ch_alpha = (1. - g.aim * 1.15).clamp(0., 1.);
         if ch_alpha > 0.01 {
@@ -388,6 +449,16 @@ impl Hud {
         if g.impact > 0. {
             self.txt(630., 370., 30., "×", GOLD, false);
         }
+        let (state, color) = if !g.drone.active {
+            ("G   /   DEPLOY DRONE", MUTED)
+        } else if g.drone.locked {
+            ("G   /   DRONE ENGAGED", GOLD)
+        } else {
+            ("G   /   DRONE ON PATROL", TEAL)
+        };
+        self.rect(32., 591., 246., 32., PANEL, 0.84);
+        self.rect(32., 591., 4., 32., color, 1.);
+        self.txt(48., 613., 16., state, color, true);
         self.rect(32., 629., 246., 60., PANEL, 0.86);
         self.rect(32., 629., 4., 60., if g.hp < 30. { RED } else { TEAL }, 1.);
         self.small(
@@ -411,7 +482,7 @@ impl Hud {
             634.,
             &format!("0{}  {}", g.gun + 1, GUNS[g.gun].0.to_uppercase()),
         );
-        if g.gun == 3 {
+        if g.gun == SWORD {
             self.txt(960., 672., 30., "MELEE", WHITE_INK, false);
             self.txt(1090., 670., 14., "LMB  SLASH", GOLD, true);
         } else {
@@ -424,6 +495,24 @@ impl Hud {
                 if low { GOLD } else { WHITE_INK },
                 false,
             );
+            if is_throwable(g.gun) {
+                self.txt(
+                    1090.,
+                    670.,
+                    14.,
+                    if g.mags[g.gun] == 0 {
+                        "EMPTY"
+                    } else if g.gun == RPG && g.throw_t > 0. {
+                        "LOADING ROCKET"
+                    } else if g.gun == RPG {
+                        "LMB  FIRE"
+                    } else {
+                        "LMB  THROW"
+                    },
+                    GOLD,
+                    true,
+                );
+            }
         }
         if g.loading > 0. {
             self.txt(1120., 662., 17., "RELOADING", GOLD, true);
@@ -438,8 +527,8 @@ impl Hud {
         }
         for i in 0..GUNS.len() {
             let active = i == g.gun;
-            let x = 960. + i as f32 * 68.;
-            self.rect(x, 684., 60., 3., if active { GOLD } else { 0x3a5058 }, 1.);
+            let x = 960. + i as f32 * 36.;
+            self.rect(x, 684., 31., 3., if active { GOLD } else { 0x3a5058 }, 1.);
             self.txt(
                 x + 2.,
                 700.,
@@ -454,6 +543,18 @@ impl Hud {
         }
         let msg = if g.healing > 0. {
             format!("Applying field dressing   {:.1}s", g.healing)
+        } else if g.free {
+            if g.timer < 5. {
+                "Kite: Endless sector live, Midnight. No perimeter and no extraction. Watch the dark ahead."
+                    .into()
+            } else if g.note > 0. && g.kills > 0 && g.kills.is_multiple_of(10) {
+                format!(
+                    "Kite: {} hostiles down. Sector keeps generating. Keep moving.",
+                    g.kills
+                )
+            } else {
+                String::new()
+            }
         } else if g.uplink > 0. {
             format!("UPLINK  •  {:.0} s", g.uplink.ceil())
         } else if g.p.distance(g.destination()) < 2.8 {
@@ -533,25 +634,34 @@ impl Hud {
             } else {
                 "Open campaign"
             },
+            "Free roam  /  endless patrol",
             "Field settings",
             "Exit to desktop",
         ];
-        let mut cursor = self.desk_cursor.get();
+        let actions = [
+            Action::OpenSelect,
+            Action::FreeRoam,
+            Action::Settings,
+            Action::Quit,
+        ];
+        let shortcuts = ["ENTER", "F1", "F2", "ESC"];
+        let count = labels.len();
+        let mut cursor = self.desk_cursor.get().min(count - 1);
         if is_key_pressed(KeyCode::Down) {
-            cursor = (cursor + 1) % 3;
+            cursor = (cursor + 1) % count;
         }
         if is_key_pressed(KeyCode::Up) {
-            cursor = (cursor + 2) % 3;
+            cursor = (cursor + count - 1) % count;
         }
         self.desk_cursor.set(cursor);
         for (i, label) in labels.iter().enumerate() {
-            let act = [Action::OpenSelect, Action::Settings, Action::Quit][i];
+            let act = actions[i];
             if self.button(
                 50.,
-                448. + 53. * i as f32,
+                436. + 48. * i as f32,
                 476.,
                 label,
-                ["ENTER", "F2", "ESC"][i],
+                shortcuts[i],
                 cursor == i,
             ) || (cursor == i && is_key_pressed(KeyCode::Enter))
             {
@@ -561,17 +671,20 @@ impl Hud {
                 return act;
             }
         }
+        if is_key_pressed(KeyCode::F1) {
+            return Action::FreeRoam;
+        }
         if is_key_pressed(KeyCode::F2) {
             return Action::Settings;
         }
         // Operator service record card
-        self.rect(610., 610., 651., 93., PANEL, 0.96);
-        self.rect(610., 610., 4., 93., GOLD, 1.);
-        self.small(630., 638., "FIELD OPERATIVE");
-        self.txt(628., 686., 32., "Midnight", WHITE_INK, false);
-        self.level_bar(p, 860., 642., 210.);
-        self.txt(1118., 658., 15., "ACTIVE DUTY", GOLD, true);
-        self.txt(1118., 684., 15., &format!("{:05} PTS", p.xp), MUTED, true);
+        self.rect(610., 636., 651., 68., PANEL, 0.96);
+        self.rect(610., 636., 4., 68., GOLD, 1.);
+        self.small(630., 657., "FIELD OPERATIVE");
+        self.txt(628., 696., 27., "Midnight", WHITE_INK, false);
+        self.level_bar(p, 860., 650., 210.);
+        self.txt(1118., 656., 15., "ACTIVE DUTY", GOLD, true);
+        self.txt(1118., 680., 15., &format!("{:05} PTS", p.xp), MUTED, true);
         self.small(
             50.,
             690.,
@@ -687,6 +800,46 @@ impl Hud {
     }
 
     fn brief(&self, g: &Game, p: &Profile, op: &Brief) -> Action {
+        if g.free {
+            self.rect(-300., -300., 895., 1320., 0x0c1921, 0.95);
+            self.rect(595., -300., 3., 1320., 0x1f3a44, 1.);
+            self.chart(g, 1052., 176., 4.4);
+            self.draw_emblem();
+            self.small(100., 50., "SIGNAL SECTION    /    FREE ROAM BRIEFING");
+            self.small(50., 145., "ENDLESS SECTOR     //     NO EXTRACTION");
+            self.txt(48., 210., 54., "Endless Patrol", WHITE_INK, false);
+            self.txt(51., 249., 23., "FREE ROAM SECTOR", GOLD, true);
+            self.para(
+                50.,
+                296.,
+                "Beyond the five mapped operations lies an open relay yard with no perimeter and no exit. Walk any heading; cover, shelters and lamps keep generating ahead. Hostiles only deploy in front of you, using cover as they advance.",
+            );
+            self.small(50., 470., "DIFFICULTY   /   LEFT + RIGHT");
+            if let Some(d) = self.difficulty_picker(p, 484.) {
+                return Action::Difficulty(d);
+            }
+            let enter = is_key_pressed(KeyCode::Enter);
+            if self.button(
+                50.,
+                551.,
+                476.,
+                "Deploy into the endless sector",
+                "ENTER",
+                true,
+            ) || enter
+            {
+                return Action::Play;
+            }
+            if self.button(50., 605., 476., "Back to dossier", "ESC", false) {
+                return Action::Desk;
+            }
+            self.small(
+                50.,
+                690.,
+                "FREE ROAM   /   INFINITE STREAMED SECTOR   /   THREAT ADJUSTABLE",
+            );
+            return Action::None;
+        }
         self.rect(-300., -300., 895., 1320., 0x0c1921, 0.95);
         self.rect(595., -300., 3., 1320., 0x1f3a44, 1.);
         self.chart(g, 1052., 176., 4.4);
@@ -749,8 +902,84 @@ impl Hud {
 
     fn pause(&self, g: &Game, op: &Brief) -> Action {
         let dead = g.mode == Mode::Down;
+        if dead || is_key_down(KeyCode::M) {
+            self.chart(g, 973., 161., 6.1);
+        } else {
+            self.rect(618., 35., 231., 32., PANEL, 0.86);
+            self.rect(618., 35., 4., 32., GOLD, 1.);
+            self.txt(633., 57., 17., "MIDNIGHT   /   KIT", WHITE_INK, true);
+            self.small(1092., 57., "HOLD M   /   MAP");
+            let (label, tint) = if g.drone.active {
+                ("ESCORT ONLINE", TEAL)
+            } else {
+                ("ESCORT STANDBY", MUTED)
+            };
+            self.rect(619., 627., 629., 65., PANEL, 0.94);
+            self.rect(619., 627., 4., 65., GOLD, 1.);
+            self.small(639., 650., "EQUIPPED");
+            self.txt(639., 679., 24., GUNS[g.gun].0, WHITE_INK, false);
+            self.txt(957., 665., 17., label, tint, true);
+            self.txt(
+                1142.,
+                665.,
+                17.,
+                &format!("HP {:03}", g.hp.ceil() as i32),
+                WHITE_INK,
+                true,
+            );
+        }
+        if g.free {
+            self.rect(-300., -300., 895., 1320., 0x0c1921, 0.94);
+
+            self.draw_emblem();
+            self.small(100., 50., "SECURE CHANNEL    /    FREE ROAM");
+            self.small(
+                50.,
+                153.,
+                &format!("ENDLESS PATROL  /  {} KILLS  /  {:.0} s", g.kills, g.timer),
+            );
+            self.txt(
+                47.,
+                240.,
+                61.,
+                if dead { "Signal lost" } else { "Patrol paused" },
+                WHITE_INK,
+                false,
+            );
+            self.para(
+                50.,
+                312.,
+                if dead {
+                    "Kite: Feed dropped in the endless sector. Redeploy and keep pushing forward."
+                } else {
+                    "Kite: Endless sector feed is on hold. Cover and hostiles re-stream around your position as you move."
+                },
+            );
+            let enter = is_key_pressed(KeyCode::Enter);
+            if self.button(
+                50.,
+                460.,
+                476.,
+                if dead { "Redeploy" } else { "Resume patrol" },
+                "ENTER",
+                true,
+            ) || enter
+            {
+                return Action::Play;
+            }
+            if self.button(50., 514., 476., "Field settings", "F2", false)
+                || is_key_pressed(KeyCode::F2)
+            {
+                return Action::Settings;
+            }
+            if self.button(50., 568., 476., "Return to dossier", "", false) {
+                return Action::Desk;
+            }
+            self.small(50., 690., "FREE ROAM    /    SIGNAL SECTION");
+            return Action::None;
+        }
         self.rect(-300., -300., 895., 1320., 0x0c1921, 0.94);
-        self.chart(g, 973., 161., 6.1);
+
         self.draw_emblem();
         self.small(100., 50., "SECURE CHANNEL    /    FIELD STATUS");
         self.small(50., 153., &format!("MISSION 0{}  /  {}", g.op + 1, op.site));
@@ -866,7 +1095,7 @@ impl Hud {
             "WASD  Move      Shift  Sprint      Space  Jump",
             "Ctrl / C  Crouch     Sprint + crouch  Slide",
             "LMB  Fire / Slash    RMB  Aim     R  Reload",
-            "1-4 / Wheel  Weapons   E Use   H Heal   M Map",
+            "1-8 / Wheel  Weapons   E Use   H Heal   M Map",
             "Esc  Pause / Back",
         ]
         .iter()

@@ -1,7 +1,11 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 mod actors;
 mod atmosphere;
+mod burst;
 mod campaign;
+mod damage;
+mod drone;
+mod free;
 mod fx;
 mod geometry;
 mod guard_shader;
@@ -9,6 +13,7 @@ mod interface;
 mod landmarks;
 mod motion;
 mod obstacles;
+mod portrait;
 mod post;
 mod profile;
 mod props;
@@ -127,9 +132,19 @@ fn controls(p: &Profile, skip_look: bool) -> Controls {
         fire: is_mouse_button_down(MouseButton::Left) && !skip_look,
         reload: is_key_pressed(KeyCode::R),
         heal: is_key_pressed(KeyCode::H),
-        switch: [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3, KeyCode::Key4]
-            .iter()
-            .position(|k| is_key_pressed(*k)),
+        drone: is_key_pressed(KeyCode::G),
+        switch: [
+            KeyCode::Key1,
+            KeyCode::Key2,
+            KeyCode::Key3,
+            KeyCode::Key4,
+            KeyCode::Key5,
+            KeyCode::Key6,
+            KeyCode::Key7,
+            KeyCode::Key8,
+        ]
+        .iter()
+        .position(|k| is_key_pressed(*k)),
         cycle: {
             let wheel = mouse_wheel().1;
             if wheel > 0. {
@@ -299,7 +314,7 @@ fn plinth_mesh() -> Batch {
     b
 }
 
-fn studio(hero: &[(Mesh, bool)], t: f32) {
+fn studio(hero: &[(Mesh, OperatorPart)], t: f32, g: &Game) {
     thread_local! {
         static STUDIO: Batch = studio_mesh();
         static STUDIO_FX: Batch = studio_fx();
@@ -307,6 +322,11 @@ fn studio(hero: &[(Mesh, bool)], t: f32) {
     }
     STUDIO.with(Batch::draw);
     PLINTH.with(Batch::draw);
+    if g.mode == Mode::Pause {
+        portrait::draw(hero, g, t);
+        STUDIO_FX.with(Batch::draw);
+        return;
+    }
     let breath = (t * 1.4).sin();
     let sway = (t * 0.55).sin();
     let m = Mat4::from_translation(vec3(0., 0.077 + breath * 0.004, 2.05))
@@ -324,13 +344,14 @@ fn studio(hero: &[(Mesh, bool)], t: f32) {
 fn render(
     g: &Game,
     scene: &mut scenery::Environment,
-    hero: &[(Mesh, bool)],
+    free: &mut free::World,
+    hero: &[(Mesh, OperatorPart)],
     post: &Post,
     detail: bool,
 ) {
-    let live = matches!(g.mode, Mode::Live | Mode::Pause | Mode::Down);
+    let live = matches!(g.mode, Mode::Live | Mode::Down);
     let t = get_time() as f32;
-    let op = &OPS[g.op];
+    let op = &OPS[g.op.min(OPS.len() - 1)];
     let (rw, rh) = post.size();
     let mut camera = Camera3D {
         up: Vec3::Y,
@@ -341,70 +362,95 @@ fn render(
         ..Default::default()
     };
     if live {
-        scene.update(t);
+        if !g.free {
+            scene.update(t);
+        }
         let (cam_pos, cam_dir, cam_up, _, fov_deg) = g.camera();
         let fov = fov_deg.to_radians();
         camera.position = cam_pos;
         camera.target = cam_pos + cam_dir;
         camera.up = cam_up;
         camera.fovy = fov;
-        clear_background(ink(op.sky));
+        let sky = if g.free { free.theme.sky_top } else { op.sky };
+        clear_background(ink(sky));
         set_camera(&camera);
-        clear_background(ink(op.sky));
-        transformed(Mat4::from_translation(cam_pos), || draw_mesh(&scene.sky));
+        clear_background(ink(sky));
         let view = Frustum::from_matrix(macroquad::camera::Camera::matrix(&camera));
-        scene.base.draw(&view);
-        if let Some(w) = &scene.water {
-            w.draw();
-        }
-        draw_mesh(&scene.paving);
-        for sign in &scene.signs {
-            draw_mesh(sign);
-        }
-        if detail {
-            scene.trim.draw(&view);
-            scene.glow.draw(&view);
-        }
-        landmarks::animate(g.op, t, detail, &scene.theme);
-        if detail {
-            scene.halo.draw(&view);
-        }
-        let projection_scale = (fov * 0.5).tan() * 720. / (0.7 * rh);
-        for e in &g.guards {
-            if view.intersects(e.p + Vec3::Y * 0.9, vec3(1.65, 1.3, 1.65))
-                && !campaign::hidden_guard(g.site.structures(), cam_pos, e.p)
-            {
-                actors::guard(e, g.timer, cam_pos, &scene.lighting, projection_scale);
+        if g.free {
+            free.sync(&view, g.p, &g.site.blocks);
+            free.draw(&view, g.p, detail, &g.site.damage);
+        } else {
+            transformed(Mat4::from_translation(cam_pos), || draw_mesh(&scene.sky));
+            scene.base.draw(&view);
+            if let Some(w) = &scene.water {
+                w.draw();
+            }
+            scene.paving.draw(&g.site.damage.craters);
+            scene.crates.draw(&view, detail, &g.site.damage);
+            if scene.lighting.solids.len() != g.site.blocks.len() {
+                scene.lighting.solids = g.site.blocks.as_slice().into();
+            }
+            for sign in &scene.signs {
+                draw_mesh(sign);
+            }
+            if detail {
+                scene.trim.draw(&view);
+                scene.glow.draw(&view);
+            }
+            landmarks::animate(g.op, t, detail, &scene.theme);
+            if detail {
+                scene.halo.draw(&view);
             }
         }
-        if let Some((a, b, _)) = g.trace {
-            draw_line_3d(a, b, ink(0xffd98a));
+        let lighting = if g.free {
+            &free.lighting
+        } else {
+            &scene.lighting
+        };
+        let projection_scale = (fov * 0.5).tan() * 720. / (0.7 * rh);
+        for e in &g.guards {
+            if view.intersects(e.p + Vec3::Y * 0.9, vec3(1.65, 1.3, 1.65)) {
+                let hidden = if g.free {
+                    campaign::hidden_guard(&g.site.blocks, cam_pos, e.p)
+                } else {
+                    campaign::hidden_guard(g.site.structures(), cam_pos, e.p)
+                };
+                if !hidden {
+                    actors::guard(e, g.timer, cam_pos, lighting, projection_scale);
+                }
+            }
         }
+        drone::draw(&g.drone, g.timer, cam_pos);
+        fx::trails(&g.tracers, cam_pos, &g.site.damage, &view);
         let body = Mat4::from_translation(g.p - g.dir() * 0.22)
             * Mat4::from_rotation_y(std::f32::consts::PI - g.yaw)
             * Mat4::from_scale(vec3(1., (g.height / 1.55).max(0.65), 1.));
         if g.pitch < -0.55 {
             transformed(body, || {
                 for (m, leg) in hero {
-                    if *leg {
+                    if *leg == OperatorPart::Legs {
                         draw_mesh(m);
                     }
                 }
             });
         }
-        // Objective marker: pulsing golden diamond.
-        let target = g.destination() + Vec3::Y * (2.45 + (g.timer * 2.).sin() * 0.12);
-        let spin = g.timer * 0.8;
-        for j in 0..4 {
-            let corner = |k: usize| {
-                let a = k as f32 * std::f32::consts::FRAC_PI_2 + spin;
-                target + vec3(a.cos() * 0.24, a.sin() * 0.24, 0.)
-            };
-            draw_line_3d(corner(j), corner(j + 1), ink(0xffe6a1));
+        // Objective marker: pulsing golden diamond (campaign only).
+        if !g.free {
+            let target = g.destination() + Vec3::Y * (2.45 + (g.timer * 2.).sin() * 0.12);
+            let spin = g.timer * 0.8;
+            for j in 0..4 {
+                let corner = |k: usize| {
+                    let a = k as f32 * std::f32::consts::FRAC_PI_2 + spin;
+                    target + vec3(a.cos() * 0.24, a.sin() * 0.24, 0.)
+                };
+                draw_line_3d(corner(j), corner(j + 1), ink(0xffe6a1));
+            }
         }
+        actors::airborne(&g.shells);
         if g.debug_cam.is_none() && g.scope() < 0.5 {
-            actors::viewmodel(g, t, cam_pos, cam_dir, cam_up, &scene.lighting);
+            actors::viewmodel(g, t, cam_pos, cam_dir, cam_up, lighting);
         }
+        burst::draw(&g.blasts, &g.particles, &camera, detail);
         set_default_camera();
         let hurt = (g.hurt / 0.34).clamp(0., 1.) * 0.85
             + if g.hp < 30. {
@@ -412,24 +458,80 @@ fn render(
             } else {
                 0.
             };
+        let theme = if g.free { &free.theme } else { &scene.theme };
         let params = PostParams {
             time: t,
-            dust: scene.theme.dust,
-            vignette: scene.theme.grade[3],
-            sat: scene.theme.grade[2],
-            lift: scene.theme.grade[0],
-            gain: scene.theme.grade[1],
+            dust: theme.dust,
+            vignette: theme.grade[3],
+            sat: theme.grade[2],
+            lift: theme.grade[0],
+            gain: theme.grade[1],
             hurt,
         };
         post.present(&params, detail);
         // Screen-space light bloom and particles.
-        let mut glows = scene.glows.clone();
+        let mut glows = if g.free {
+            free.glows.clone()
+        } else {
+            scene.glows.clone()
+        };
         for e in &g.guards {
             if e.flash > 0. && e.hp > 0. {
                 let mp = e.muzzle();
                 let k = (e.flash / 0.12).clamp(0., 1.);
                 glows.push((mp, 0.55 + k * 0.3, Color::new(1., 0.82, 0.5, k)));
             }
+        }
+        // Burning Molotov pools: several soft orange bloom points per patch.
+        for f in &g.fires {
+            let fade = (f.life / f.max).clamp(0., 1.);
+            let a = (0.22 + 0.62 * fade).min(1.);
+            let flicker = 0.9 + 0.1 * (t * 11. + f.p.x * 3. + f.p.z * 5.).sin();
+            glows.push((
+                f.p + Vec3::Y * 0.55,
+                f.radius * 0.72 * flicker,
+                Color::new(1., 0.52, 0.18, a),
+            ));
+            for k in 0..4 {
+                let ang = k as f32 * std::f32::consts::FRAC_PI_2 + (t * 1.7 + f.p.x).sin() * 0.4;
+                let r = f.radius * (0.36 + 0.2 * ((t * 5.3 + k as f32 * 1.9).sin() * 0.5 + 0.5));
+                let sample = f.p
+                    + vec3(
+                        ang.cos() * r,
+                        0.35 + 0.2 * ((t * 7. + k as f32).sin() * 0.5 + 0.5),
+                        ang.sin() * r,
+                    );
+                if campaign::obstruction(&g.site.blocks, f.p, sample).is_some() {
+                    continue;
+                }
+                glows.push((
+                    sample,
+                    f.radius * 0.34 * flicker,
+                    Color::new(1., 0.68, 0.28, a * 0.8),
+                ));
+            }
+        }
+        for b in &g.blasts {
+            let k = (b.life / b.max).clamp(0., 1.);
+            let radius = match b.kind {
+                BlastKind::Frag => 1.35,
+                BlastKind::Rocket => 2.45,
+                BlastKind::Bottle => 1.02,
+            };
+            glows.push((
+                b.p + Vec3::Y * 0.19,
+                radius * (1.45 - k * 0.5),
+                Color::new(1., 0.61, 0.24, k * k * 0.76),
+            ));
+        }
+        // In-flight ordnance carries its own small marker light.
+        for s in &g.shells {
+            let col = if s.kind == sim::SHELL_MOLOTOV {
+                Color::new(1., 0.56, 0.2, 0.85)
+            } else {
+                Color::new(1., 0.82, 0.54, 0.5)
+            };
+            glows.push((s.p, 0.34, col));
         }
         if g.flash > 0. {
             let mp = actors::vm_muzzle(g, cam_pos, cam_dir, cam_up);
@@ -438,14 +540,20 @@ fn render(
         }
         fx::draw_glows(&glows, &camera, &g.site.blocks);
         fx::draw_overlay(&g.particles, &camera, &g.site.blocks);
+        if g.gun == SWORD && g.melee_t > 0. && g.debug_cam.is_none() {
+            fx::sword_flash(SWING_DURATION - g.melee_t, g.blade_contact);
+        }
     } else {
         camera.position = vec3(-0.88, 1.35, 5.48);
         camera.target = vec3(-0.88, 1.01, 2.0);
         camera.fovy = 39f32.to_radians();
+        if g.mode == Mode::Pause {
+            portrait::camera(&mut camera);
+        }
         clear_background(ink(0x2a4a66));
         set_camera(&camera);
         clear_background(ink(0x2a4a66));
-        studio(hero, t);
+        studio(hero, t, g);
         set_default_camera();
         let params = PostParams {
             time: t,
@@ -546,13 +654,14 @@ async fn main() {
         .insert_resource(Controls::default())
         .add_systems(Update, sim::update);
     let hero = operator();
+    burst::preload();
     let (w, h) = macroquad::miniquad::window::screen_size();
     let mut post = Post::new(w.max(1.) as u32, h.max(1.) as u32);
     let mut pacing = FrameStats::default();
     let mut scene_id = p.op.min(MISSIONS - 1);
     let mut scene = scenery::build(scene_id, &campaign::site(scene_id));
-    let audio = sound::Audio::new().await;
-    audio.ambience(p.volume);
+    let mut free_world = free::World::new();
+    let mut audio = sound::Audio::new().await;
     let mut hud = Hud::new();
     let mut back = Mode::Desk;
     let mut grabbed = false;
@@ -561,6 +670,65 @@ async fn main() {
     let mut frame = 0;
     let mut times = Vec::new();
     let mut bench_ctrl = Controls::default();
+    if let Some(dir) = bench
+        .as_ref()
+        .filter(|_| std::env::args_os().any(|a| a == "--gear"))
+    {
+        // Fixed steps keep contact and detonation captures independent of GPU speed.
+        let input = Controls {
+            dt: 1. / 120.,
+            ..Default::default()
+        };
+        for id in 0..GUN_COUNT {
+            let mut g = Game::new(0, 0);
+            g.p = vec3(-2., 0., -13.);
+            g.yaw = -0.48;
+            g.gun = id;
+            g.guards.clear();
+            g.mode = Mode::Pause;
+            g.drone.active = true;
+            let mut capture = |g: &Game, name: &str| {
+                render(g, &mut scene, &mut free_world, &hero, &post, p.detail);
+                hud.resize();
+                hud.overlay(g, &p, 0.);
+                get_screen_data()
+                    .export_png(dir.join(format!("{name}-{}.png", id + 1)).to_str().unwrap());
+            };
+            capture(&g, "pause");
+            next_frame().await;
+            g.mode = Mode::Live;
+            g.drone.active = false;
+            capture(&g, "grip");
+            next_frame().await;
+            if id < SWORD || id == SHOTGUN {
+                continue;
+            }
+            if id == SWORD {
+                g.melee_t = SWING_DURATION - CONTACT_TIME;
+                g.blade_contact = true;
+                capture(&g, "strike");
+                next_frame().await;
+            } else {
+                let kind = [SHELL_FRAG, SHELL_MOLOTOV, SHELL_RPG][id - FRAG];
+                g.shells.push(Shell {
+                    kind,
+                    p: g.p + g.dir() * 6. + Vec3::Y * 0.1,
+                    v: -Vec3::Y * 6.,
+                    fuse: if id == FRAG { 0.005 } else { 1. },
+                    spin: 0.,
+                    orientation: Quat::IDENTITY,
+                });
+                for step in 1..=64 {
+                    sim::tick(&mut g, &input);
+                    if step == 14 || step == 64 {
+                        capture(&g, if step == 14 { "burst" } else { "after" });
+                        next_frame().await;
+                    }
+                }
+            }
+        }
+        return;
+    }
     loop {
         let was_live = app.world().resource::<Game>().mode == Mode::Live;
         if was_live && bench.is_none() && !focused() {
@@ -576,9 +744,8 @@ async fn main() {
         };
         app.update();
         let mut g = app.world_mut().resource_mut::<Game>();
-        for c in g.cues.drain(..) {
-            audio.play(c, p.volume);
-        }
+        audio.update(&g, p.volume, get_frame_time());
+        g.cues.clear();
         if g.save {
             p.started = true;
             p.op = g.op;
@@ -591,7 +758,7 @@ async fn main() {
             save_error = p.write(&path).is_err();
             g.save = false;
         }
-        if g.op != scene_id {
+        if !g.free && g.op != scene_id {
             scene_id = g.op;
             scene = scenery::build(g.op, &g.site);
         }
@@ -603,7 +770,7 @@ async fn main() {
             (w * scale).round().max(1.) as u32,
             (h * scale).round().max(1.) as u32,
         );
-        render(&g, &mut scene, &hero, &post, p.detail);
+        render(&g, &mut scene, &mut free_world, &hero, &post, p.detail);
         hud.resize();
         let mut a = hud.overlay(&g, &p, pacing.fps);
         if g.mode == Mode::Live && is_key_pressed(KeyCode::F2) {
@@ -622,7 +789,13 @@ async fn main() {
             a = match g.mode {
                 Mode::Desk => Action::Quit,
                 Mode::Settings => Action::Back,
-                Mode::Brief => Action::OpenSelect,
+                Mode::Brief => {
+                    if g.free {
+                        Action::Desk
+                    } else {
+                        Action::OpenSelect
+                    }
+                }
                 Mode::Select | Mode::Down | Mode::End => Action::Desk,
                 Mode::Pause => Action::Play,
                 Mode::Live => {
@@ -633,7 +806,7 @@ async fn main() {
             };
         }
         if a != Action::None {
-            audio.play(Cue::Key, p.volume);
+            audio.trigger(Cue::Key, 1.);
         }
         match a {
             Action::Quit => break,
@@ -644,22 +817,34 @@ async fn main() {
             Action::Back => g.mode = back,
             Action::Desk => g.mode = Mode::Desk,
             Action::OpenSelect => g.mode = Mode::Select,
+            Action::FreeRoam => {
+                *g = Game::new_freeroam(p.difficulty);
+            }
             Action::Mission(i) => {
                 let i = i.min(MISSIONS - 1);
                 *g = Game::new_with(i, p.checkpoints[i], p.difficulty);
             }
             Action::RestartMission => {
-                *g = Game::new_with(g.op, 0, p.difficulty);
-                p.op = g.op;
-                p.checkpoints[g.op] = 0;
-                g.mode = Mode::Live;
-                save_error = p.write(&path).is_err();
+                if g.free {
+                    *g = Game::new_freeroam(p.difficulty);
+                    g.mode = Mode::Live;
+                } else {
+                    *g = Game::new_with(g.op, 0, p.difficulty);
+                    p.op = g.op;
+                    p.checkpoints[g.op] = 0;
+                    g.mode = Mode::Live;
+                    save_error = p.write(&path).is_err();
+                }
             }
             Action::Difficulty(d) => {
                 p.difficulty = d.min(2);
                 if g.mode == Mode::Brief {
-                    let (op, stage) = (g.op, g.stage);
-                    *g = Game::new_with(op, stage, p.difficulty);
+                    if g.free {
+                        *g = Game::new_freeroam(p.difficulty);
+                    } else {
+                        let (op, stage) = (g.op, g.stage);
+                        *g = Game::new_with(op, stage, p.difficulty);
+                    }
                 } else if g.difficulty != p.difficulty {
                     g.set_difficulty(p.difficulty);
                 }
@@ -675,9 +860,13 @@ async fn main() {
             }
             Action::Play => {
                 if g.mode == Mode::Down {
-                    *g = Game::new_with(g.op, g.stage, p.difficulty);
+                    if g.free {
+                        *g = Game::new_freeroam(p.difficulty);
+                    } else {
+                        *g = Game::new_with(g.op, g.stage, p.difficulty);
+                    }
                 }
-                if g.mode == Mode::Brief {
+                if g.mode == Mode::Brief && !g.free {
                     p.started = true;
                     p.op = g.op;
                     p.checkpoints[g.op] = g.stage;
@@ -690,7 +879,7 @@ async fn main() {
                     Action::Detail => p.detail = !p.detail,
                     Action::Volume => {
                         p.volume = (p.volume + 1) % 5;
-                        audio.ambience(p.volume);
+                        audio.set_volume(p.volume);
                     }
                     Action::Sens => p.sens = (p.sens + 1) % 5,
                     Action::Size => {
@@ -827,7 +1016,7 @@ async fn main() {
             }
             if frame == 274 {
                 get_screen_data().export_png(dir.join("fire.png").to_str().unwrap());
-                bench_ctrl.switch = Some(3);
+                bench_ctrl.switch = Some(SWORD);
             }
             if frame == 275 {
                 bench_ctrl.switch = None;
@@ -837,7 +1026,7 @@ async fn main() {
                 g.cool = 0.;
             }
             if frame == 286 {
-                get_screen_data().export_png(dir.join("knife.png").to_str().unwrap());
+                get_screen_data().export_png(dir.join("sword.png").to_str().unwrap());
                 bench_ctrl.fire = true;
             }
             if frame == 287 {
@@ -845,7 +1034,7 @@ async fn main() {
                 g.melee_t = SWING_DURATION - CONTACT_TIME + 0.012;
             }
             if frame == 288 {
-                get_screen_data().export_png(dir.join("knife-slash.png").to_str().unwrap());
+                get_screen_data().export_png(dir.join("sword-slash.png").to_str().unwrap());
                 bench_ctrl = Controls::default();
                 *g = Game::new(0, 0);
                 g.mode = Mode::Live;

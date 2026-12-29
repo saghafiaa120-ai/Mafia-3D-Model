@@ -45,7 +45,11 @@ impl Prop {
         };
         let (sin, cos) = yaw.sin_cos();
         let extent = size * cos.abs() + size.zyx() * sin.abs();
-        Block::obstacle(p, vec3(extent.x, size.y, extent.z))
+        let mut block = Block::obstacle(p, vec3(extent.x, size.y, extent.z));
+        if matches!(self, Crate(..)) {
+            block.kind = crate::damage::CRATE;
+        }
+        block
     }
 }
 

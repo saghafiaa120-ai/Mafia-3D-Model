@@ -75,6 +75,8 @@ void main() {
     col = col * gain + vec3(lift, lift, lift);
     float l = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(l, l, l), col, sat);
+    // Keep detail in the toe and shoulder, with warmer lit surfaces.
+    col += col * (1.0 - col) * (l * vec3(0.38, 0.31, 0.19) - vec3(0.15, 0.13, 0.085));
 
     // Damage vignette.
     col = mix(col, vec3(0.58, 0.08, 0.05), hurt * smoothstep(0.06, 0.42, r2) * 0.8);

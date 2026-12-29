@@ -12,7 +12,8 @@ pub struct Environment {
     pub glow: StaticLayer,
     pub halo: StaticLayer,
     pub signs: Vec<Mesh>,
-    pub paving: Mesh,
+    pub paving: crate::damage::Ground,
+    pub crates: crate::damage::Crates,
     pub sky: Mesh,
     pub water: Option<Water>,
     pub theme: Theme,
@@ -100,6 +101,8 @@ pub fn build(id: usize, map: &Site) -> Environment {
             power: l.power * 0.85,
         })
         .collect();
+    let mut crates = crate::damage::Crates::default();
+    let grain = atmosphere::patina();
     let light = atmosphere::lighting(&t, lights, &map.blocks);
     let mut base = Batch::with_lighting(light.clone());
     let mut trim = Batch::with_lighting(light.clone());
@@ -220,7 +223,9 @@ pub fn build(id: usize, map: &Site) -> Environment {
                 i as i32 + id as i32 * 31,
                 true,
             ),
-            2 => props::crate_stack(&mut base, &mut trim, p, s, &t, i as i32),
+            crate::damage::CRATE => crates.add(*v, &light, &grain, |a, b| {
+                props::crate_stack(a, b, p, s, &t, i as i32)
+            }),
             _ => props::wall_section(&mut base, &mut trim, &mut glow, p, s, &t, i as i32),
         }
     }
@@ -369,15 +374,20 @@ pub fn build(id: usize, map: &Site) -> Environment {
     }
 
     for prop in &map.props {
-        prop.draw(&mut base, &mut trim, &mut glow, t.accent);
+        if matches!(prop, crate::obstacles::Prop::Crate(..)) {
+            crates.add(prop.collider(), &light, &grain, |a, b| {
+                prop.draw(a, b, &mut glow, t.accent)
+            });
+        } else {
+            prop.draw(&mut base, &mut trim, &mut glow, t.accent);
+        }
     }
     // ---- Skyline and distant industry --------------------------------------
     skyline(&mut base, &mut trim, &mut glow, &t, id);
     crate::landmarks::structures(id, &mut base, &mut trim, &mut glow, &mut halo, &t);
 
     // ---- Paving texture with baked shadows, puddles and lamp pools ---------
-    let paving = yard::paving(id);
-    let grain = atmosphere::patina();
+    let paving = crate::damage::Ground::new(yard::paving(id));
     for mesh in &mut base.chunks {
         mesh.texture = Some(grain.clone());
     }
@@ -411,6 +421,7 @@ pub fn build(id: usize, map: &Site) -> Environment {
         halo: StaticLayer::new(halo),
         signs: yard::signage(map, id),
         paving,
+        crates,
         sky: atmosphere::sky(id),
         water,
         theme: t,

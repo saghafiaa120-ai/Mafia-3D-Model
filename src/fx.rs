@@ -10,7 +10,7 @@ pub struct Particle {
     pub max: f32,
     pub size: f32,
     pub color: Color,
-    /// 0 spark, 1 smoke/dust, 2 shell casing, 3 water splash
+    /// 0 spark, 1 smoke/dust, 2 shell casing, 4 flame, 5 debris
     pub kind: u8,
     pub rot: f32,
     pub spin: f32,
@@ -43,7 +43,7 @@ pub fn step(ps: &mut Vec<Particle>, dt: f32) {
                 p.v.z *= drag;
                 p.p += p.v * dt;
             }
-            2 => {
+            2 | 5 => {
                 p.v.y -= 13. * dt;
                 p.p += p.v * dt;
                 if p.p.y < 0.025 {
@@ -59,6 +59,14 @@ pub fn step(ps: &mut Vec<Particle>, dt: f32) {
                 }
                 p.rot += p.spin * dt;
             }
+            4 => {
+                // Flames rise and slow as they cool.
+                p.v.y += 2.4 * dt;
+                let drag = (1. - 2.2 * dt).max(0.);
+                p.v.x *= drag;
+                p.v.z *= drag;
+                p.p += p.v * dt;
+            }
             _ => {
                 p.v.y -= 6. * dt;
                 p.p += p.v * dt;
@@ -68,8 +76,8 @@ pub fn step(ps: &mut Vec<Particle>, dt: f32) {
     }
 }
 
-pub fn project(cam: &Camera3D, p: Vec3, w: f32, h: f32) -> Option<(f32, f32, f32)> {
-    let clip = cam.matrix() * p.extend(1.);
+fn project(vp: Mat4, p: Vec3, w: f32, h: f32) -> Option<(f32, f32, f32)> {
+    let clip = vp * p.extend(1.);
     if clip.w <= 0.05 {
         return None;
     }
@@ -80,35 +88,42 @@ pub fn project(cam: &Camera3D, p: Vec3, w: f32, h: f32) -> Option<(f32, f32, f32
 
 pub fn draw_overlay(ps: &[Particle], cam: &Camera3D, blocks: &[Block]) {
     let (w, h) = (screen_width(), screen_height());
+    let vp = cam.matrix();
     let px_per_unit = h / (2. * (cam.fovy * 0.5).tan());
     for p in ps {
-        let Some((x, y, wclip)) = project(cam, p.p, w, h) else {
+        if matches!(p.kind, 1 | 4) {
+            continue;
+        }
+        let Some((x, y, wclip)) = project(vp, p.p, w, h) else {
             continue;
         };
-        if obstruction(blocks, cam.position, p.p).is_some() {
+        if x < -64.
+            || x > w + 64.
+            || y < -64.
+            || y > h + 64.
+            || obstruction(blocks, cam.position, p.p).is_some()
+        {
             continue;
         }
         let t = (p.life / p.max).clamp(0., 1.);
         match p.kind {
             0 => {
                 let tail = p.p - p.v * 0.035;
-                if let Some((tx, ty, _)) = project(cam, tail, w, h) {
+                if let Some((tx, ty, _)) = project(vp, tail, w, h) {
+                    let head = vec2(x, y);
+                    let end = vec2(tx, ty);
+                    let width = (p.size * px_per_unit / wclip * 0.38).clamp(0.65, 1.65);
+                    let side = (end - head).normalize_or_zero().perp() * width;
+                    draw_triangle(head - side, head + side, end, with_alpha(p.color, t));
                     draw_line(
                         x,
                         y,
-                        tx,
-                        ty,
-                        (p.size * px_per_unit / wclip).clamp(1., 4.),
-                        with_alpha(p.color, t),
+                        x + (tx - x) * 0.27,
+                        y + (ty - y) * 0.27,
+                        width,
+                        with_alpha(mix_white(p.color), t),
                     );
                 }
-            }
-            1 => {
-                let grow = 1. + (1. - t) * 1.6;
-                let r = (p.size * grow * px_per_unit / wclip).clamp(1., 240.);
-                let a = t * t * p.color.a;
-                draw_circle(x, y, r, with_alpha(p.color, a * 0.55));
-                draw_circle(x, y, r * 0.62, with_alpha(p.color, a * 0.55));
             }
             2 => {
                 let r = (p.size * px_per_unit / wclip).clamp(0.7, 6.);
@@ -123,32 +138,103 @@ pub fn draw_overlay(ps: &[Particle], cam: &Camera3D, blocks: &[Block]) {
                     with_alpha(p.color, 1.),
                 );
             }
-            _ => {
-                let r = (p.size * px_per_unit / wclip).clamp(1., 80.);
-                draw_circle_lines(x, y, r * (1.4 - t * 0.4), 1.2, with_alpha(p.color, t * 0.7));
+            5 => {
+                let r = (p.size * px_per_unit / wclip).clamp(0.9, 27.);
+                let d = vec2(p.rot.cos(), p.rot.sin()) * r;
+                let side = vec2(-d.y, d.x) * 0.34;
+                let mid = vec2(x, y);
+                let col = with_alpha(p.color, (t * 4.).min(1.));
+                draw_triangle(mid - d, mid + side, mid + d, col);
+                draw_triangle(
+                    mid + d,
+                    mid - side,
+                    mid - d,
+                    Color::new(col.r * 0.55, col.g * 0.55, col.b * 0.55, col.a),
+                );
             }
+            _ => {}
         }
     }
 }
 
-/// Camera-facing additive light bloom drawn in screen space after the 3D pass.
+// Bake the broad falloff once. Each light replaces eight concentric disks
+// and a hard central spot with two bilinearly filtered quads.
+thread_local! {
+    static HALO: Texture2D = {
+        let mut pixels = Vec::with_capacity(128 * 128 * 4);
+        for y in 0..128 {
+            for x in 0..128 {
+                let d = vec2(x as f32 - 63.5, y as f32 - 63.5).length() / 63.5;
+                let a = (1. - d).max(0.).powi(2);
+                pixels.extend([255, 255, 255, (255. * a) as u8]);
+            }
+        }
+        let tex = Texture2D::from_rgba8(128, 128, &pixels);
+        tex.set_filter(FilterMode::Linear);
+        tex
+    };
+}
+fn halo(x: f32, y: f32, rx: f32, ry: f32, color: Color) {
+    HALO.with(|tex| {
+        draw_texture_ex(
+            tex,
+            x - rx,
+            y - ry,
+            color,
+            DrawTextureParams {
+                dest_size: Some(vec2(rx * 2., ry * 2.)),
+                ..Default::default()
+            },
+        )
+    });
+}
+
+pub fn sword_flash(elapsed: f32, contact: bool) {
+    let dt = elapsed - crate::sim::CONTACT_TIME;
+    let fade = (1. - dt.abs() / if dt < 0. { 0.055 } else { 0.21 }).max(0.);
+    if fade == 0. {
+        return;
+    }
+    let (w, h) = (screen_width(), screen_height());
+    let alpha = fade * fade * if contact { 0.97 } else { 0.65 };
+    for x in [0., w] {
+        for y in [0., h] {
+            halo(
+                x,
+                y,
+                w * 0.47,
+                h * 0.65,
+                Color::new(0.94, 0.014, 0.048, alpha),
+            );
+        }
+    }
+}
+
 pub fn draw_glows(glows: &[(Vec3, f32, Color)], cam: &Camera3D, blocks: &[Block]) {
     let (w, h) = (screen_width(), screen_height());
+    let vp = cam.matrix();
     let px_per_unit = h / (2. * (cam.fovy * 0.5).tan());
     for &(p, radius, color) in glows {
-        let Some((x, y, wclip)) = project(cam, p, w, h) else {
+        let Some((x, y, wclip)) = project(vp, p, w, h) else {
             continue;
         };
-        if obstruction(blocks, cam.position, p).is_some() {
+        let r = (radius * px_per_unit / wclip).clamp(2., 420.);
+        if x < -r
+            || x > w + r
+            || y < -r
+            || y > h + r
+            || obstruction(blocks, cam.position, p).is_some()
+        {
             continue;
         }
-        let r = (radius * px_per_unit / wclip).clamp(2., 420.);
-        for k in 0..8 {
-            let f = 1. - k as f32 * 0.11;
-            let a = 0.024 + k as f32 * 0.006;
-            draw_circle(x, y, r * f, with_alpha(color, a * color.a));
-        }
-        draw_circle(x, y, r * 0.14, with_alpha(mix_white(color), 0.45 * color.a));
+        halo(x, y, r, r, with_alpha(color, 0.48 * color.a));
+        halo(
+            x,
+            y,
+            r * 0.23,
+            r * 0.23,
+            with_alpha(mix_white(color), 0.58 * color.a),
+        );
     }
 }
 
@@ -159,4 +245,82 @@ fn mix_white(c: Color) -> Color {
         (c.b + (1. - c.b) * 0.6).min(1.),
         1.,
     )
+}
+
+// Short, depth-tested tracer ribbons. The hot core travels toward the
+// actual collision point, leaving a tapered wake instead of a static line.
+pub struct Tracer {
+    pub from: Vec3,
+    pub to: Vec3,
+    pub life: f32,
+    color: u32,
+}
+impl Tracer {
+    pub fn new(from: Vec3, to: Vec3, color: u32) -> Self {
+        Self {
+            from,
+            to,
+            life: 0.09,
+            color,
+        }
+    }
+}
+pub fn trails(
+    traces: &[Tracer],
+    eye: Vec3,
+    damage: &crate::damage::Damage,
+    view: &crate::geometry::Frustum,
+) {
+    use crate::geometry::{ink, Batch};
+    if traces.is_empty() && damage.marks.is_empty() {
+        return;
+    }
+    let mut batch = Batch::new();
+    for mark in &damage.marks {
+        let p = mark.p;
+        if p.distance_squared(eye) > 25. * 25.
+            || !view.intersects(p, Vec3::splat(0.1))
+            || mark.normal.dot(eye - p) < 0.
+        {
+            continue;
+        }
+        let x = mark.normal.any_orthonormal_vector() * mark.radius;
+        let y = mark.normal.cross(x);
+        let rim = ink(if mark.wood { 0xac7d4d } else { 0x756e60 });
+        let core = ink(0x171719);
+        for (u, v) in [(x, y), (y, -x), (-x, -y), (-y, x)] {
+            let mid = (u + v) * 0.46;
+            batch.quad([p, p + u * 0.6, p + mid, p + v * 0.6], [core; 4]);
+            batch.quad(
+                [p + u * 0.6, p + u, p + mid * 1.53, p + mid],
+                [core, rim, rim, core],
+            );
+            batch.quad(
+                [p + mid, p + mid * 1.53, p + v * 0.92, p + v * 0.6],
+                [core, rim, rim, core],
+            );
+        }
+    }
+    for tr in traces {
+        let dir = tr.to - tr.from;
+        let width = dir.cross(eye - tr.from).normalize_or_zero();
+        let k = (tr.life / 0.09).clamp(0., 1.);
+        let end = tr.from.lerp(tr.to, (0.32 + (1. - k) * 1.3).min(1.));
+        let start = tr.from.lerp(tr.to, (1. - k).powi(2));
+        let w = (end.distance(eye) * 0.0016).clamp(0.009, 0.055);
+        for (size, col, a) in [
+            (2.6, ink(tr.color), 0.23),
+            (1., ink(tr.color), 0.9),
+            (0.37, WHITE, 1.),
+        ] {
+            let d = width * w * size;
+            let head = with_alpha(col, a * k.sqrt());
+            let tail = with_alpha(col, a * k * 0.18);
+            batch.quad(
+                [start - d * 0.18, end - d, end + d, start + d * 0.18],
+                [tail, head, head, tail],
+            );
+        }
+    }
+    batch.draw();
 }
