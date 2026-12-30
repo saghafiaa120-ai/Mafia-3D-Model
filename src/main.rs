@@ -600,12 +600,14 @@ fn write_timings(path: std::path::PathBuf, detail: bool, times: &mut [f32]) {
     times.sort_by(f32::total_cmp);
     let count = times.len();
     let mean = times.iter().sum::<f32>() / count as f32;
+    let tail = &times[count - count.div_ceil(100)..];
+    let low = 1000. * tail.len() as f32 / tail.iter().sum::<f32>();
     let percentile = |pct: usize| times[(count - 1) * pct / 100];
     let slow = times.iter().filter(|&&ms| ms > 1000. / 30.).count();
     let (w, h) = macroquad::miniquad::window::screen_size();
     let preset = if detail { "Full" } else { "Reduced" };
     let report=format!(
-        "{w}x{h}, {preset} detail, {count} frames across five sites\nmean {:.1} FPS\nmedian {:.2} ms\np95 {:.2} ms\np99 {:.2} ms\nframes below 30 FPS {slow}\n",
+        "{w}x{h}, {preset} detail, {count} frames across five sites\nmean {:.1} FPS\n1% low {low:.1} FPS\nmedian {:.2} ms\np95 {:.2} ms\np99 {:.2} ms\nframes below 30 FPS {slow}\n",
         1000./mean,percentile(50),percentile(95),percentile(99)
     );
     std::fs::write(path, report).unwrap();
@@ -669,6 +671,7 @@ async fn main() {
     let mut save_error = false;
     let mut frame = 0;
     let mut times = Vec::new();
+    let fixed = bench.is_some() && std::env::args_os().any(|a| a == "--fixed");
     let mut bench_ctrl = Controls::default();
     if let Some(dir) = bench
         .as_ref()
@@ -737,7 +740,7 @@ async fn main() {
         let input = controls(&p, !grabbed || suppress_look);
         suppress_look = false;
         *app.world_mut().resource_mut::<Controls>() = if bench.is_some() {
-            bench_ctrl.dt = get_frame_time();
+            bench_ctrl.dt = if fixed { 1. / 60. } else { get_frame_time() };
             bench_ctrl.clone()
         } else {
             input
@@ -762,7 +765,7 @@ async fn main() {
             scene_id = g.op;
             scene = scenery::build(g.op, &g.site);
         }
-        let adaptive = g.mode == Mode::Live;
+        let adaptive = !fixed && g.mode == Mode::Live;
         pacing.sample(get_frame_time(), adaptive);
         let (w, h) = macroquad::miniquad::window::screen_size();
         let scale = if adaptive { pacing.scale() } else { 1. };
