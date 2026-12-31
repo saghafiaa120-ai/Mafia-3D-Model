@@ -1271,6 +1271,22 @@ async fn main() {
                 g.loading = 0.85;
                 g.reload_empty = false;
             }
+            if frame == 289 {
+                // Third strike of the combo: the overhead chop at contact.
+                g.gun = SWORD;
+                g.combo = 3;
+                g.overhead = true;
+                g.switch_t = 0.;
+                g.cool = 0.;
+                g.melee_t = SWING_DURATION - CONTACT_TIME + 0.012;
+            }
+            if frame == 290 {
+                get_screen_data().export_png(dir.join("sword-overhead.png").to_str().unwrap());
+                g.gun = 0;
+                g.melee_t = 0.;
+                g.overhead = false;
+                g.combo = 0;
+            }
             if frame == 294 {
                 get_screen_data().export_png(dir.join("reload.png").to_str().unwrap());
             }
@@ -1338,6 +1354,36 @@ async fn main() {
                 g.mode = Mode::Live;
                 g.p = vec3(2., 0., -13.);
                 g.yaw = 0.2;
+            }
+            if frame == 318 {
+                // Mid-seat magazine captures: each firearm carries its own
+                // insert kinematics (carbine forward rock, sniper lateral
+                // pull, pistol straight strip).
+                g.gun = 0;
+                g.loading = GUNS[0].4 * 0.30;
+                g.reload_stage = 0;
+                g.reload_empty = false;
+            }
+            if frame == 319 {
+                get_screen_data().export_png(dir.join("reload-insert.png").to_str().unwrap());
+                g.gun = 2;
+                g.loading = GUNS[2].4 * 0.30;
+                g.reload_stage = 0;
+                g.reload_empty = false;
+            }
+            if frame == 320 {
+                get_screen_data().export_png(dir.join("reload-sniper.png").to_str().unwrap());
+                g.gun = 1;
+                g.loading = GUNS[1].4 * 0.26;
+                g.reload_stage = 0;
+                g.reload_empty = false;
+            }
+            if frame == 321 {
+                get_screen_data().export_png(dir.join("reload-pistol.png").to_str().unwrap());
+                g.gun = 0;
+                g.loading = 0.;
+                g.reload_stage = 0;
+                g.reload_empty = false;
             }
             if frame == 378 {
                 get_screen_data().export_png(dir.join("site-4.png").to_str().unwrap());
