@@ -42,6 +42,8 @@ uniform float sat;
 uniform float lift;
 uniform float gain;
 uniform float hurt;
+uniform float ca;
+uniform float grain;
 uniform vec2 res;
 varying vec2 uv;
 
@@ -79,12 +81,22 @@ void main() {
         float contrast = dot(abs(a-b)+abs(col-mid), vec3(0.25,0.6,0.15));
         col = mix(col,mid,smoothstep(0.055,0.31,contrast)*0.65);
     }
+    // Ultra: faint chromatic fringing grows toward the frame edge. Two taps.
+    if (ca > 0.5) {
+        vec2 off = c * r2 * 8.0 * px;
+        col = vec3(texture2D(Texture, uv - off).r, col.g, texture2D(Texture, uv + off).b);
+    }
     // Colour grade.
     col = col * gain + vec3(lift, lift, lift);
     float l = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(l, l, l), col, sat);
     // Keep detail in the toe and shoulder, with warmer lit surfaces.
     col += col * (1.0 - col) * (l * vec3(0.67, 0.45, 0.18) - vec3(0.29, 0.19, 0.06));
+    // Ultra: animated film grain keeps gradients from banding in the dark.
+    if (grain > 0.001) {
+        float n = hash(uv * res * 0.71 + vec2(time * 47.7, time * -31.3));
+        col += (n - 0.5) * grain;
+    }
 
     // Damage vignette.
     vec2 border = 4.0 * uv * (1.0-uv);
@@ -142,6 +154,8 @@ impl Post {
                     UniformDesc::new("lift", UniformType::Float1),
                     UniformDesc::new("gain", UniformType::Float1),
                     UniformDesc::new("hurt", UniformType::Float1),
+                    UniformDesc::new("ca", UniformType::Float1),
+                    UniformDesc::new("grain", UniformType::Float1),
                     UniformDesc::new("res", UniformType::Float2),
                 ],
                 textures: vec![],
@@ -187,6 +201,8 @@ impl Post {
                 let native = self.w as f32 >= sw - 1.;
                 m.set_uniform("antialias", if native { quality as f32 - 1. } else { 0. });
                 m.set_uniform("dust", if native && quality >= 2 { p.dust } else { 0. });
+                m.set_uniform("ca", if native && quality >= 3 { 1. } else { 0. });
+                m.set_uniform("grain", if quality >= 3 { 0.028 } else { 0. });
                 m.set_uniform("vignette", p.vignette);
                 m.set_uniform("sat", p.sat);
                 m.set_uniform("lift", p.lift);

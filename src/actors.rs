@@ -4560,21 +4560,40 @@ fn sight_alignment(amount: f32) -> f32 {
 
 // Key poses in camera space. The tip crosses the reticle on the same
 // simulation tick as the hit test, then returns to the current moving grip.
-fn sword_swing(rest: Vec3, grip: Quat, side: f32, elapsed: f32) -> (Vec3, Quat) {
+// Diagonal sweeps rise through the centre from either flank; the overhead
+// chop lifts the blade high first and drives it down through the guard.
+fn sword_swing(rest: Vec3, grip: Quat, side: f32, overhead: bool, elapsed: f32) -> (Vec3, Quat) {
     let pose = |pitch, yaw, roll| {
         Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch) * Quat::from_rotation_z(roll)
     };
     let idle = (rest, grip);
-    let ready = (
-        vec3(0.165 * side + 0.091, -0.062 + side * 0.037, -0.385),
-        pose(0.79, -0.61 * side, -0.29 + 0.54 * side),
-    );
-    let cut = pose(0.21, 0.12 * side + 0.076, -0.48 * side);
-    let touch = (vec3(0., 0., -1.32) - cut * SWORD_TIP, cut);
-    let follow = (
-        vec3(-0.205 * side + 0.064, -0.177 - 0.041 * side, -0.43),
-        pose(-0.28 - 0.13 * side, 1.14 * side, -0.35 - side * 0.54),
-    );
+    let (ready, touch, follow) = if overhead {
+        let cut = pose(-0.22, 0.08 * side, -0.26 * side);
+        (
+            (
+                vec3(0.126 * side + 0.086, 0.026, -0.384),
+                pose(0.94, 0.30 * side, -0.10 + 0.42 * side),
+            ),
+            (vec3(0.02 * side, -0.13, -1.26) - cut * SWORD_TIP, cut),
+            (
+                vec3(-0.170 * side + 0.060, -0.215, -0.430),
+                pose(-0.62, -0.20 * side, -0.10 - 0.30 * side),
+            ),
+        )
+    } else {
+        let cut = pose(0.21, 0.12 * side + 0.076, -0.48 * side);
+        (
+            (
+                vec3(0.165 * side + 0.091, -0.062 + side * 0.037, -0.385),
+                pose(0.79, -0.61 * side, -0.29 + 0.54 * side),
+            ),
+            (vec3(0., 0., -1.32) - cut * SWORD_TIP, cut),
+            (
+                vec3(-0.205 * side + 0.064, -0.177 - 0.041 * side, -0.43),
+                pose(-0.28 - 0.13 * side, 1.14 * side, -0.35 - side * 0.54),
+            ),
+        )
+    };
     let wind = 0.079;
     let through = 0.258;
     if elapsed < wind || elapsed >= through {
@@ -4638,10 +4657,30 @@ fn sword_crosses_center_and_returns_to_grip() {
     for side in [-1., 1.] {
         let rest = vec3(0.18, -0.165, -0.43);
         let grip = Quat::from_rotation_x(0.4);
-        let (p, r) = sword_swing(rest, grip, side, CONTACT_TIME);
+        let (p, r) = sword_swing(rest, grip, side, false, CONTACT_TIME);
         let tip = p + r * SWORD_TIP;
         assert!(tip.truncate().length() < 0.02 && tip.z < -0.75);
-        let (p, r) = sword_swing(rest, grip, side, SWING_DURATION);
+        let (p, r) = sword_swing(rest, grip, side, false, SWING_DURATION);
+        assert!(p.distance(rest) < 0.0001 && r.dot(grip).abs() > 0.999);
+    }
+}
+
+#[test]
+fn overhead_chop_clears_high_lands_low_and_returns_to_grip() {
+    for side in [-1., 1.] {
+        let rest = vec3(0.18, -0.165, -0.43);
+        let grip = Quat::from_rotation_x(0.4);
+        // Mid wind-up the blade is already climbing above the reticle.
+        let (p, r) = sword_swing(rest, grip, side, true, 0.055);
+        let tip = p + r * SWORD_TIP;
+        assert!(tip.y > 0.10, "wind-up lifts the tip clear of the centre");
+        // Contact lands slightly low so the strike reads as a downward cut.
+        let (p, r) = sword_swing(rest, grip, side, true, CONTACT_TIME);
+        let tip = p + r * SWORD_TIP;
+        assert!(tip.truncate().length() < 0.16 && tip.z < -0.75);
+        assert!(tip.y < -0.05);
+        // The recovery still settles exactly on the moving grip.
+        let (p, r) = sword_swing(rest, grip, side, true, SWING_DURATION);
         assert!(p.distance(rest) < 0.0001 && r.dot(grip).abs() > 0.999);
     }
 }
@@ -4878,7 +4917,13 @@ fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
     }
     if sword && g.melee_t > 0. {
         let t = SWING_DURATION - g.melee_t;
-        (pos, rot) = sword_swing(pos, rot, g.melee_side, cut_time(t, g.blade_contact));
+        (pos, rot) = sword_swing(
+            pos,
+            rot,
+            g.melee_side,
+            g.overhead,
+            cut_time(t, g.blade_contact),
+        );
     }
     let rocket_cycle = 1. - g.throw_t / GUNS[RPG].2;
     let load = if g.gun == RPG {
@@ -4914,27 +4959,45 @@ fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
     }
     let wm = Mat4::from_rotation_translation(rot, pos);
 
-    // Drop the old magazine and seat a fresh one.
+    // Drop the old magazine and seat a fresh one. Each firearm carries its
+    // own kinematics: the carbine rocks its curved magazine forward out of
+    // the well, the pistol strip falls straight from the grip, and the
+    // Meridian box magazine leaves to the left before reseating from above.
+    // The phase envelope matches the staged reload cues exactly.
     let (mag_off, mag_rot, mag_show) = if reload_t >= 0. && !sword {
         let t = reload_t;
+        let drop = |k: f32| match g.gun {
+            1 => (vec3(0., -k * 0.23, 0.), Quat::from_rotation_z(k * 0.05)),
+            2 => (
+                vec3(-k * 0.115, -k * 0.185, 0.),
+                Quat::from_rotation_z(k * 0.30),
+            ),
+            _ => (
+                vec3(0., -k * 0.26, -k * 0.075),
+                Quat::from_rotation_x(-k * 0.52),
+            ),
+        };
+        let seat = |k: f32| match g.gun {
+            1 => (vec3(0., -k * 0.22, 0.), Quat::IDENTITY),
+            2 => (
+                vec3(-k * 0.10, -k * 0.17, 0.008),
+                Quat::from_rotation_z(k * 0.26),
+            ),
+            _ => (
+                vec3(0., -k * 0.24, -k * 0.05),
+                Quat::from_rotation_x(-k * 0.42),
+            ),
+        };
         if t < 0.12 {
             (Vec3::ZERO, Quat::IDENTITY, true)
         } else if t < 0.42 {
-            let k = (t - 0.12) / 0.30;
-            (
-                vec3(0., -k * 0.24, -k * 0.03),
-                Quat::from_rotation_x(-k * 0.35),
-                true,
-            )
+            let (off, rot) = drop((t - 0.12) / 0.30);
+            (off, rot, true)
         } else if t < 0.62 {
             (vec3(0., -0.24, -0.03), Quat::IDENTITY, false)
         } else if t < 0.84 {
-            let k = 1. - (t - 0.62) / 0.22;
-            (
-                vec3(0., -k * 0.22, -k * 0.03),
-                Quat::from_rotation_x(-k * 0.3),
-                true,
-            )
+            let (off, rot) = seat(1. - (t - 0.62) / 0.22);
+            (off, rot, true)
         } else {
             (Vec3::ZERO, Quat::IDENTITY, true)
         }
@@ -5174,6 +5237,7 @@ fn sword_trail(g: &Game, cam: Mat4) {
             Vec3::ZERO,
             Quat::IDENTITY,
             g.melee_side,
+            g.overhead,
             cut_time(t, g.blade_contact),
         );
         let at = |f: f32| cam.transform_point3(p + r * (SWORD_TIP * f));

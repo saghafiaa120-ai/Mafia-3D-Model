@@ -243,6 +243,9 @@ pub struct Game {
     pub difficulty: u8,
     pub melee_t: f32,
     pub melee_side: f32,
+    /// Strikes landed this session; every third sword blow is an overhead chop.
+    pub combo: u8,
+    pub overhead: bool,
     pub blade_contact: bool,
     pub heat: f32,
     pub shot_n: u32,
@@ -341,6 +344,8 @@ impl Game {
             difficulty: difficulty.min(2),
             melee_t: 0.,
             melee_side: 1.,
+            combo: 0,
+            overhead: false,
             blade_contact: false,
             heat: 0.,
             shot_n: 0,
@@ -1312,6 +1317,10 @@ pub fn tick(g: &mut Game, c: &Controls) {
             g.cool = rate;
             g.melee_t = SWING_DURATION;
             g.melee_side = -g.melee_side;
+            g.combo = g.combo.wrapping_add(1);
+            // Two diagonal sweeps, then an overhead chop: the combo stays
+            // varied while every strike keeps the same reach and cadence.
+            g.overhead = g.combo.is_multiple_of(3);
             g.blade_contact = false;
             g.cues.push(Cue::Slash);
         }
@@ -1346,7 +1355,13 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 let e = &mut g.guards[i];
                 e.hp -= power;
                 e.hit_t = 0.4;
-                let slash = (dir - side * g.melee_side * 0.92).normalize_or_zero();
+                let slash = if g.overhead {
+                    // The chop drives down through the guard instead of
+                    // sweeping across, so the stagger reads vertically.
+                    (dir * 0.62 - Vec3::Y * 0.55 + side * g.melee_side * 0.2).normalize_or_zero()
+                } else {
+                    (dir - side * g.melee_side * 0.92).normalize_or_zero()
+                };
                 e.hit_dir = slash;
                 e.hit_head = false;
                 e.death = 2;
@@ -1363,7 +1378,11 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 if killed {
                     g.kills += 1;
                 }
-                g.kick_y.impulse(-g.melee_side * 1.8);
+                g.kick_y.impulse(if g.overhead {
+                    -g.melee_side * 0.9
+                } else {
+                    -g.melee_side * 1.8
+                });
                 for k in 0..5 {
                     let a = rr[k % 6] * std::f32::consts::TAU;
                     let sp = 1.0 + rr[(k + 1) % 6] * 1.6;

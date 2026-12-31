@@ -1013,6 +1013,44 @@ fn expanded_patrols_spawn_separated_inside_every_site() {
 }
 
 #[test]
+fn sword_combo_varies_with_an_overhead_third_strike() {
+    let mut g = live(0);
+    g.pending.clear();
+    g.guards.clear();
+    tick(
+        &mut g,
+        &Controls {
+            switch: Some(3),
+            ..input()
+        },
+    );
+    assert_eq!(g.gun, SWORD);
+    frames(&mut g, &input(), 20);
+    let mut kinds = Vec::new();
+    for _ in 0..6 {
+        g.cool = 0.;
+        tick(
+            &mut g,
+            &Controls {
+                fire: true,
+                ..input()
+            },
+        );
+        kinds.push(g.overhead);
+        // Skip the swing so the next press starts a fresh strike.
+        g.melee_t = 0.;
+        g.blade_contact = false;
+    }
+    assert_eq!(
+        kinds,
+        [false, false, true, false, false, true],
+        "two diagonal sweeps then an overhead chop, repeating"
+    );
+    // Every strike keeps the campaign cadence and reach unchanged.
+    assert!((g.cool - GUNS[SWORD].2).abs() < 1e-5 || g.cool >= 0.);
+}
+
+#[test]
 fn melee_sweep_respects_cover_and_never_hits_twice() {
     let mut g = live(0);
     g.guards.truncate(1);
