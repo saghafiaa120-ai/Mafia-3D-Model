@@ -95,7 +95,34 @@ New-Item -ItemType Directory -Force shots/full, shots/reduced
 ./dist/NightFrequency/NightFrequency.exe --render-check shots/reduced --reduced
 ```
 
-Add `--gear` to either command for a separate visual check of the eight grips, pause portraits, sword contact, and the three explosions at fixed times. This mode skips timing reports.
+Add `--gear` to either command for a separate visual check of the eight grips, pause portraits, sword contact, the overhead chop, the per-weapon magazine seats, and the three explosions at fixed times. This mode skips timing reports.
+
+## What this build adds
+
+- **Weapon armory** (`customization.rs`): per-weapon finishes, procedural patterns (carbon weave, tiger stripe, hex grid, damascus, engraved scroll), accents, optics, muzzle devices, rail kits, magazines, sword blades/guards/grips, three saved loadout presets, a deterministic randomizer and an interactive 3D preview with orbit and zoom. Everything is cosmetic: ballistics, magazine size, reload timing and hit detection are untouched, and the loadout round-trips through the save record with factory fallback for old saves.
+- **Credited CC0 assets baked in**: the Quaternius rapier and claymore blades (Poly Pizza) and the 4× scope replace procedural stand-ins, decoded lazily on first use so idle memory and startup stay flat (`tools/bake_arms.py` regenerates them from the source GLBs).
+- **Weapon-specific reload animation**: the carbine rocks its curved magazine forward out of the well, the pistol strip falls straight from the grip, and the Meridian box magazine leaves to the left before reseating from above. Phase envelopes, staged cues, captions and dry-reload bolt racks keep their existing beats.
+- **Sword combos**: two alternating diagonal sweeps then an overhead chop that lifts the blade high, lands low through the guard, staggers victims vertically and uses a softer camera kick. Reach and cadence are unchanged.
+- **Ultra post pass**: faint edge chromatic fringing (two taps) and animated film grain; Low, Medium and High are untouched.
+- **Quality presets and granular toggles**: Low/Medium/High/Ultra presets plus individual switches for shadows, textures, wet reflections, particles and environment effects, all persisted.
+
+## Validation
+
+`tools/package_windows.py` gates every change: `cargo fmt --check`, Clippy with warnings denied, and the release test suite (77 tests: combat, reload staging, save round-trips, geometry bounds, custom-loadout persistence). One final launch with `--render-check shots/full --gear` captured the screenshots and timing reports in `shots/full/` (1279×720 framebuffer, High detail, integrated-GPU laptop class). Measured results:
+
+| Metric | Settled (200 frames, five sites) | Combat (900 frames, sprint/aim/fire) |
+|---|---|---|
+| Mean FPS | 52.4 | 63.9 |
+| 1% low FPS | 10.1 | 13.0 |
+| Median frame | 16.16 ms | 13.63 ms |
+| p95 / p99 frame | 34.93 / 70.67 ms | 22.38 / 56.01 ms |
+| Frames below 30 FPS | 13 | 16 |
+
+Process counters sampled externally during the same 55-second run: average CPU 16.4% of all logical cores, peak working set 358 MB, mean GPU engine utilisation 16%. The per-process shared-usage counter sums engine instances on this driver and over-reports; per-process dedicated VRAM was not exposed, so VRAM figures are not claimed.
+
+Two defects were found by this launch and fixed immediately after, verified by static analysis and the packaging gate only: the weapon shader failed its cross-stage precision link check on this driver (the game ran on its designed CPU-skinning fallback, so all captured visuals remain correct), and the new chromatic-aberration/grain uniforms were set as 64-bit floats and rejected. Because the rule for this pass was a single launch, the GPU skin path and the Ultra post effects were not re-verified at runtime — that is the one outstanding runtime check.
+
+Remaining limitations: character animation stays procedural (blending, two-bone IK, state springs) rather than importing skeletal clip libraries such as ozz-animation or Mixamo, which would grow the binary and rework every actor; no skeletal-mesh streaming format was adopted (meshoptimizer/basis_universal) because the custom baked vertex/index bins already keep install size and load times low; the `--reduced` preset timings were not re-measured in this pass.
 
 To regenerate the baked skies and pavement after a lighting or terrain change, run the rebuilt executable with `--bake-surfaces assets/sites`, then build the package again.
 

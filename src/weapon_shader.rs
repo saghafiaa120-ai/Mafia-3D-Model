@@ -11,8 +11,10 @@ attribute vec4 color0;
 attribute vec4 normal;
 uniform mat4 Projection, Bones[BONE_COUNT];
 uniform vec3 Eye, KeyDir;
-uniform vec4 SkinTint, SkinAccent;
-uniform vec2 SkinPattern;
+// Matching mediump qualifiers keep the driver's cross-stage link check happy;
+// the fragment stage declares these with its global mediump default.
+uniform mediump vec4 SkinTint, SkinAccent;
+uniform mediump vec2 SkinPattern;
 varying lowp vec3 tint;
 varying mediump vec2 uv;
 varying highp vec3 local;

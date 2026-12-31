@@ -201,8 +201,8 @@ impl Post {
                 let native = self.w as f32 >= sw - 1.;
                 m.set_uniform("antialias", if native { quality as f32 - 1. } else { 0. });
                 m.set_uniform("dust", if native && quality >= 2 { p.dust } else { 0. });
-                m.set_uniform("ca", if native && quality >= 3 { 1. } else { 0. });
-                m.set_uniform("grain", if quality >= 3 { 0.028 } else { 0. });
+                m.set_uniform("ca", if native && quality >= 3 { 1.0f32 } else { 0.0 });
+                m.set_uniform("grain", if quality >= 3 { 0.028f32 } else { 0.0 });
                 m.set_uniform("vignette", p.vignette);
                 m.set_uniform("sat", p.sat);
                 m.set_uniform("lift", p.lift);
