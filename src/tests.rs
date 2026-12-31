@@ -104,6 +104,225 @@ fn magazines_switch_and_hit_detection() {
     assert_eq!(g.gun, 2);
 }
 #[test]
+fn reload_beats_match_weapon_classes_and_cancel_on_switch() {
+    let run = |gun: usize, empty: bool| {
+        let mut g = live(0);
+        g.guards.clear();
+        g.pending.clear();
+        g.gun = gun;
+        g.switch_t = 0.;
+        g.loading = 0.;
+        g.mags[gun] = if empty { 0 } else { (GUNS[gun].1 - 1).max(0) };
+        g.cues.clear();
+        tick(
+            &mut g,
+            &Controls {
+                reload: true,
+                ..input()
+            },
+        );
+        assert!(g.loading > 0.);
+        assert_eq!(g.reload_empty, empty);
+        assert_eq!(g.reload_stage, 0);
+        let start_cues = g.cues.clone();
+        let mut cues = Vec::new();
+        let mut labels: Vec<&'static str> = vec![g.reload_label()];
+        let mut ticks = 0;
+        while g.loading > 0. && ticks < 400 {
+            ticks += 1;
+            g.cues.clear();
+            tick(&mut g, &input());
+            for &c in &g.cues {
+                if matches!(c, Cue::Load | Cue::Key | Cue::Bolt | Cue::Pump) {
+                    cues.push(c);
+                }
+            }
+            let label = g.reload_label();
+            if !label.is_empty() && labels.last().copied() != Some(label) {
+                labels.push(label);
+            }
+        }
+        assert_eq!(g.loading, 0.);
+        assert_eq!(g.mags[gun], GUNS[gun].1);
+        assert!(!g.reload_empty && g.reload_stage == 0);
+        assert!(g.reload_label().is_empty());
+        (start_cues, cues, labels)
+    };
+    // Dry and tactical reloads differ by the final bolt/charging-handle beat.
+    let (start, cues, labels) = run(0, true);
+    assert_eq!(start, vec![Cue::Empty]);
+    assert_eq!(cues, vec![Cue::Load, Cue::Key, Cue::Bolt]);
+    assert_eq!(
+        labels,
+        vec![
+            "MAG RELEASE",
+            "STRIPPING MAG",
+            "SEATING MAG",
+            "RACKING BOLT"
+        ]
+    );
+    let (start, cues, labels) = run(0, false);
+    assert_eq!(start, vec![Cue::Load]);
+    assert_eq!(cues, vec![Cue::Load, Cue::Load]);
+    assert_eq!(
+        labels,
+        vec!["MAG RELEASE", "STRIPPING MAG", "SEATING MAG", "MAG SEATED"]
+    );
+    let (start, cues, labels) = run(1, true);
+    assert_eq!(start, vec![Cue::Empty]);
+    assert_eq!(cues, vec![Cue::Load, Cue::Key, Cue::Bolt]);
+    assert_eq!(labels.last().copied(), Some("RACKING BOLT"));
+    let (start, cues, labels) = run(2, false);
+    assert_eq!(start, vec![Cue::Load]);
+    assert_eq!(cues, vec![Cue::Load, Cue::Load]);
+    assert_eq!(labels.last().copied(), Some("MAG SEATED"));
+    // Shotgun: shell-by-shell feeding with four load clicks and a closing pump.
+    let (start, cues, labels) = run(SHOTGUN, true);
+    assert_eq!(start, vec![Cue::Empty]);
+    assert_eq!(
+        cues,
+        vec![Cue::Load, Cue::Load, Cue::Load, Cue::Load, Cue::Pump]
+    );
+    assert_eq!(labels, vec!["SHELL PORT", "FEEDING SHELLS", "RACKING PUMP"]);
+    let (start, cues, _) = run(SHOTGUN, false);
+    assert_eq!(start, vec![Cue::Load]);
+    assert_eq!(
+        cues,
+        vec![Cue::Load, Cue::Load, Cue::Load, Cue::Load, Cue::Pump]
+    );
+    // Switching weapons aborts the reload without refilling the old magazine.
+    let mut g = live(0);
+    g.guards.clear();
+    g.pending.clear();
+    g.gun = SHOTGUN;
+    g.mags[SHOTGUN] = 0;
+    g.loading = 0.;
+    tick(
+        &mut g,
+        &Controls {
+            reload: true,
+            ..input()
+        },
+    );
+    for _ in 0..30 {
+        g.cues.clear();
+        tick(&mut g, &input());
+    }
+    assert!(g.loading > 0. && g.reload_empty && g.reload_stage > 0);
+    tick(
+        &mut g,
+        &Controls {
+            switch: Some(1),
+            ..input()
+        },
+    );
+    assert_eq!(g.gun, 1);
+    assert_eq!(g.loading, 0.);
+    assert!(!g.reload_empty);
+    assert_eq!(g.reload_stage, 0);
+    assert_eq!(g.mags[SHOTGUN], 0, "aborted reload keeps the empty tube");
+    assert!(g.reload_label().is_empty());
+}
+
+#[test]
+fn reload_labels_follow_progress_for_each_weapon_class() {
+    let mut g = live(0);
+    g.guards.clear();
+    let total = GUNS[0].4;
+    g.loading = total * (1. - 0.05);
+    assert_eq!(g.reload_label(), "MAG RELEASE");
+    g.loading = total * (1. - 0.5);
+    assert_eq!(g.reload_label(), "STRIPPING MAG");
+    g.reload_empty = false;
+    g.loading = total * (1. - 0.7);
+    assert_eq!(g.reload_label(), "SEATING MAG");
+    g.loading = total * (1. - 0.92);
+    assert_eq!(g.reload_label(), "MAG SEATED");
+    g.reload_empty = true;
+    assert_eq!(g.reload_label(), "RACKING BOLT");
+    g.gun = SHOTGUN;
+    let total = GUNS[SHOTGUN].4;
+    g.loading = total * (1. - 0.04);
+    assert_eq!(g.reload_label(), "SHELL PORT");
+    g.loading = total * (1. - 0.5);
+    assert_eq!(g.reload_label(), "FEEDING SHELLS");
+    g.loading = total * (1. - 0.92);
+    assert_eq!(g.reload_label(), "RACKING PUMP");
+    g.gun = RPG;
+    g.loading = 0.5;
+    assert_eq!(g.reload_label(), "RELOADING");
+    g.loading = 0.;
+    assert_eq!(g.reload_label(), "");
+}
+
+#[test]
+fn fx_overrides_and_customization_round_trip_with_legacy_fallback() {
+    use crate::customization::{self, Customization};
+    // Minimal legacy string: no FX token, no cosmetic payload.
+    let bare = Profile::parse("NF2 4 0 0 1 3 2 0 1 0 0 0 0 0 0").unwrap();
+    assert_eq!(bare.quality, 2);
+    assert_eq!(bare.fx, profile::preset_flags(2));
+    assert_eq!(bare.custom, Customization::default());
+    // Previous release record: trailing quality token but no FX token.
+    let prev = Profile::parse("NF2 4 0 0 1 3 2 0 1 0 0 0 0 0 0 0 0 0 0 0 1").unwrap();
+    assert_eq!(prev.quality, 1);
+    assert_eq!(prev.fx, profile::FX_TEXTURES | profile::FX_PARTICLES);
+    assert_eq!(prev.custom, Customization::default());
+    // Explicit overrides apply only the five known effect bits.
+    let flags = profile::FX_SHADOWS | profile::FX_ATMOSPHERE;
+    let over = Profile::parse(&format!(
+        "NF2 4 0 0 1 3 2 0 1 0 0 0 0 0 0 0 0 0 0 0 1 x{flags:02x}"
+    ))
+    .unwrap();
+    assert_eq!(over.quality, 1);
+    assert_eq!(over.fx, flags);
+    let dirty = Profile::parse("NF2 4 0 0 1 3 2 0 1 0 0 0 0 0 0 0 0 0 0 0 1 xff").unwrap();
+    assert_eq!(dirty.fx, profile::FX_ALL);
+    // Low/Medium/High/Ultra preset defaults.
+    assert_eq!(profile::preset_flags(0), 0);
+    assert_eq!(
+        profile::preset_flags(1),
+        profile::FX_TEXTURES | profile::FX_PARTICLES
+    );
+    assert_eq!(profile::preset_flags(2), profile::FX_ALL);
+    assert_eq!(profile::preset_flags(3), profile::FX_ALL);
+    // Full record with effects, cosmetics and a saved preset round-trips.
+    let path = std::env::temp_dir().join(format!("nf-fx-{}.txt", std::process::id()));
+    let mut p = Profile {
+        quality: 1,
+        fx: profile::FX_SHADOWS | profile::FX_PARTICLES | profile::FX_REFLECTIONS,
+        ..Default::default()
+    };
+    p.custom.weapons[0].set(customization::SLOT_FINISH, 4);
+    p.custom.weapons[0].set(customization::SLOT_PATTERN, 2);
+    p.custom.weapons[0].set(customization::SLOT_ACCENT, 5);
+    p.custom.weapons[0].set(customization::SLOT_OPTIC, 2);
+    p.custom.weapons[0].set(customization::SLOT_MUZZLE, 1);
+    p.custom.weapons[0].set(customization::SLOT_MAG, 1);
+    p.custom.weapons[SWORD].set(customization::SLOT_BLADE, 2);
+    p.custom.weapons[SWORD].set(customization::SLOT_GUARD, 1);
+    p.custom.weapons[SWORD].set(customization::SLOT_WRAP, 3);
+    p.custom.save_preset(2);
+    p.custom.weapons[SHOTGUN].set(customization::SLOT_FINISH, 7);
+    p.write(&path).unwrap();
+    let loaded = Profile::read(&path);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(loaded, p);
+    assert_eq!(loaded.custom.presets[2].unwrap()[SWORD].wrap, 3);
+    // A damaged cosmetic tail falls back to factory gear without losing flags.
+    let text = format!(
+        "NF2 4 0 0 1 3 2 0 1 0 0 0 0 0 0 0 0 0 0 0 1 x0b {} not-hex",
+        WeaponCustom::default().token()
+    );
+    let damaged = Profile::parse(&text).unwrap();
+    assert_eq!(
+        damaged.fx,
+        profile::FX_SHADOWS | profile::FX_TEXTURES | profile::FX_PARTICLES
+    );
+    assert_eq!(damaged.custom, Customization::default());
+}
+
+#[test]
 fn opaque_cover_stops_both_directions() {
     let mut g = live(0);
     g.guards.truncate(1);

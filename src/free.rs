@@ -896,6 +896,7 @@ impl World {
         view: &Frustum,
         center: Vec3,
         detail: bool,
+        glow: bool,
         damage: &crate::damage::Damage,
     ) {
         transformed(Mat4::from_translation(center), || draw_mesh(&self.sky));
@@ -924,6 +925,8 @@ impl World {
                     chunk.trim.draw(view);
                 }
             }
+        }
+        if glow {
             for (key, chunk) in &self.chunks {
                 if visible(key) {
                     chunk.glow.draw(view);

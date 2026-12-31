@@ -1,11 +1,12 @@
 # Windows performance counters and in-game wall clock timings for the same fixed route.
 param([string]$Folder = "shots/profile", [string]$Exe = "./target/release/night-frequency.exe",
-      [switch]$Reduced, [switch]$Adaptive)
+      [switch]$Reduced, [switch]$Adaptive, [switch]$Gear)
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path $Folder | Out-Null
 $arguments = "--render-check ""$Folder"""
 if (!$Adaptive) { $arguments += ' --fixed' }
 if ($Reduced) { $arguments += ' --reduced' }
+if ($Gear) { $arguments += ' --gear' }
 $game = Start-Process -FilePath $Exe -ArgumentList $arguments -WindowStyle Hidden -PassThru
 $cpu = $peak = 0
 $paths = '\GPU Engine(*)\Utilization Percentage','\GPU Process Memory(*)\Shared Usage','\GPU Process Memory(*)\Dedicated Usage'

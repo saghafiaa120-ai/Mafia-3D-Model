@@ -1,3 +1,4 @@
+use crate::customization::Customization;
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -7,18 +8,49 @@ pub const QUALITY: [&str; 4] = ["Low", "Medium", "High", "Ultra"];
 pub const MISSIONS: usize = 5;
 pub const XP_PER_LEVEL: u32 = 600;
 
+/// Granular effect switches. Each quality preset supplies defaults, and the
+/// settings screen lets the player override any of them individually.
+pub const FX_SHADOWS: u8 = 1;
+pub const FX_TEXTURES: u8 = 2;
+pub const FX_REFLECTIONS: u8 = 4;
+pub const FX_PARTICLES: u8 = 8;
+pub const FX_ATMOSPHERE: u8 = 16;
+pub const FX_ALL: u8 = FX_SHADOWS | FX_TEXTURES | FX_REFLECTIONS | FX_PARTICLES | FX_ATMOSPHERE;
+pub const FX_LABELS: [(&str, &str); 5] = [
+    ("Dynamic shadows", "Blob contact shadows under hostiles"),
+    (
+        "Texture detail",
+        "Full character skin weights and surface layers",
+    ),
+    ("Wet reflections", "Water and harbour reflection pass"),
+    ("Particles", "Sparks, tracers, glows and post dust"),
+    ("Environment FX", "Lamp bloom, halos and landmark lighting"),
+];
+
+/// Low keeps only the authored base surfaces, Medium enables textures and
+/// particles, High and Ultra enable every optional pass.
+pub fn preset_flags(quality: u8) -> u8 {
+    match quality {
+        0 => 0,
+        1 => FX_TEXTURES | FX_PARTICLES,
+        _ => FX_ALL,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Profile {
     pub op: usize,
     pub checkpoints: [u8; MISSIONS],
     pub started: bool,
     pub quality: u8,
+    pub fx: u8,
     pub volume: u8,
     pub sens: u8,
     pub small: bool,
     pub difficulty: u8,
     pub best: [u32; MISSIONS],
     pub xp: u32,
+    pub custom: Customization,
 }
 impl Default for Profile {
     fn default() -> Self {
@@ -27,12 +59,14 @@ impl Default for Profile {
             checkpoints: [0; MISSIONS],
             started: false,
             quality: 2,
+            fx: preset_flags(2),
             volume: 3,
             sens: 2,
             small: false,
             difficulty: 1,
             best: [0; MISSIONS],
             xp: 0,
+            custom: Customization::default(),
         }
     }
 }
@@ -93,6 +127,25 @@ impl Profile {
         if let Some(q) = a.next().and_then(|v| v.parse::<u8>().ok()) {
             p.quality = q.min(3);
         }
+        p.fx = preset_flags(p.quality);
+        // Effect overrides are stored as a single x-prefixed two-digit hex
+        // token ahead of the cosmetic payload; a missing token derives the
+        // per-preset defaults above.
+        let mut rest: Vec<&str> = a.collect();
+        if let Some(flags) = rest
+            .first()
+            .and_then(|t| t.strip_prefix('x'))
+            .filter(|h| h.len() == 2)
+            .and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            p.fx = flags & FX_ALL;
+            rest.remove(0);
+        }
+        // Cosmetic loadout and saved presets are appended last so records
+        // written before customization existed still load with factory gear.
+        if !rest.is_empty() {
+            p.custom = Customization::from_tokens(&rest);
+        }
         (p.volume <= 4 && p.sens <= 4 && p.difficulty <= 2).then_some(p)
     }
     pub fn write(&self, path: &Path) -> io::Result<()> {
@@ -118,7 +171,12 @@ impl Profile {
         for stage in self.checkpoints {
             line.push_str(&format!(" {stage}"));
         }
-        line.push_str(&format!(" {}\n", self.quality));
+        line.push_str(&format!(" {} x{:02x}", self.quality, self.fx & FX_ALL));
+        for token in self.custom.tokens() {
+            line.push(' ');
+            line.push_str(&token);
+        }
+        line.push('\n');
         f.write_all(line.as_bytes())?;
         f.sync_all()?;
         drop(f);

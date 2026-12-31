@@ -1,5 +1,6 @@
 use crate::{
     campaign::*,
+    customization::{self, ArmoryView},
     geometry::ink,
     profile::{Profile, MISSIONS, XP_PER_LEVEL},
     sim::*,
@@ -42,6 +43,18 @@ pub enum Action {
     Mission(usize),
     RestartMission,
     Difficulty(u8),
+    OpenArmory,
+    CloseArmory,
+    ArmorySet(usize, usize),
+    ArmorySavePreset(usize),
+    ArmoryLoadPreset(usize),
+    ArmoryClearPreset(usize),
+    ArmoryReset,
+    ArmoryResetGun,
+    ArmoryRandomize,
+    ArmoryResetView,
+    Fx(usize),
+    FxReset,
 }
 pub fn grade_of(score: u32) -> char {
     if score >= 1500 {
@@ -268,7 +281,15 @@ impl Hud {
         );
     }
 
-    pub fn overlay(&self, g: &Game, p: &Profile, fps: f32) -> Action {
+    /// True when a screen-space pointer position lies in the 3D turntable
+    /// area between the armory side panels.
+    pub fn preview_hit(&self, x: f32, y: f32) -> bool {
+        let gx = (x - self.x) / self.s.max(0.01);
+        let gy = (y - self.y) / self.s.max(0.01);
+        (350. ..=930.).contains(&gx) && (78. ..=650.).contains(&gy)
+    }
+
+    pub fn overlay(&self, g: &Game, p: &Profile, fps: f32, armory: &mut ArmoryView) -> Action {
         let op = &OPS[g.op.min(OPS.len() - 1)];
         let action = match g.mode {
             Mode::Live => self.live(g, op),
@@ -277,6 +298,7 @@ impl Hud {
             Mode::Brief => self.brief(g, p, op),
             Mode::Pause | Mode::Down => self.pause(g, op),
             Mode::Settings => self.settings(p),
+            Mode::Armory => self.armory(p, armory),
             Mode::Report | Mode::End => self.report(g, p, op),
         };
         let label = if fps > 0. {
@@ -515,15 +537,12 @@ impl Hud {
             }
         }
         if g.loading > 0. {
-            self.txt(1120., 662., 17., "RELOADING", GOLD, true);
-            self.rect(
-                1120.,
-                672.,
-                101. * (1. - g.loading / GUNS[g.gun].4),
-                3.,
-                GOLD,
-                1.,
-            );
+            let stage = g.reload_label();
+            if !stage.is_empty() {
+                self.txt(1108., 662., 13., stage, GOLD, true);
+            }
+            let bar = (1. - g.loading.max(0.) / GUNS[g.gun].4.max(0.01)).clamp(0., 1.);
+            self.rect(1108., 670., 137. * bar, 3., GOLD, 1.);
         }
         for i in 0..GUNS.len() {
             let active = i == g.gun;
@@ -635,16 +654,18 @@ impl Hud {
                 "Open campaign"
             },
             "Free roam  /  endless patrol",
+            "The Armory  /  cosmetic loadout",
             "Field settings",
             "Exit to desktop",
         ];
         let actions = [
             Action::OpenSelect,
             Action::FreeRoam,
+            Action::OpenArmory,
             Action::Settings,
             Action::Quit,
         ];
-        let shortcuts = ["ENTER", "F1", "F2", "ESC"];
+        let shortcuts = ["ENTER", "F1", "F3", "F2", "ESC"];
         let count = labels.len();
         let mut cursor = self.desk_cursor.get().min(count - 1);
         if is_key_pressed(KeyCode::Down) {
@@ -658,7 +679,7 @@ impl Hud {
             let act = actions[i];
             if self.button(
                 50.,
-                436. + 48. * i as f32,
+                424. + 45. * i as f32,
                 476.,
                 label,
                 shortcuts[i],
@@ -676,6 +697,9 @@ impl Hud {
         }
         if is_key_pressed(KeyCode::F2) {
             return Action::Settings;
+        }
+        if is_key_pressed(KeyCode::F3) {
+            return Action::OpenArmory;
         }
         // Operator service record card
         self.rect(610., 636., 651., 68., PANEL, 0.96);
@@ -958,7 +982,7 @@ impl Hud {
             let enter = is_key_pressed(KeyCode::Enter);
             if self.button(
                 50.,
-                460.,
+                430.,
                 476.,
                 if dead { "Redeploy" } else { "Resume patrol" },
                 "ENTER",
@@ -967,12 +991,17 @@ impl Hud {
             {
                 return Action::Play;
             }
-            if self.button(50., 514., 476., "Field settings", "F2", false)
+            if self.button(50., 480., 476., "The Armory", "F3", false)
+                || is_key_pressed(KeyCode::F3)
+            {
+                return Action::OpenArmory;
+            }
+            if self.button(50., 530., 476., "Field settings", "F2", false)
                 || is_key_pressed(KeyCode::F2)
             {
                 return Action::Settings;
             }
-            if self.button(50., 568., 476., "Return to dossier", "", false) {
+            if self.button(50., 580., 476., "Return to dossier", "", false) {
                 return Action::Desk;
             }
             self.small(50., 690., "FREE ROAM    /    SIGNAL SECTION");
@@ -1007,7 +1036,7 @@ impl Hud {
         let enter = is_key_pressed(KeyCode::Enter);
         if self.button(
             50.,
-            460.,
+            430.,
             476.,
             if dead {
                 "Retry checkpoint"
@@ -1020,12 +1049,15 @@ impl Hud {
         {
             return Action::Play;
         }
-        if self.button(50., 514., 476., "Field settings", "F2", false)
+        if self.button(50., 480., 476., "The Armory", "F3", false) || is_key_pressed(KeyCode::F3) {
+            return Action::OpenArmory;
+        }
+        if self.button(50., 530., 476., "Field settings", "F2", false)
             || is_key_pressed(KeyCode::F2)
         {
             return Action::Settings;
         }
-        if self.button(50., 568., 476., "Return to dossier", "", false) {
+        if self.button(50., 580., 476., "Return to dossier", "", false) {
             return Action::Desk;
         }
         self.small(50., 690., "NIGHT FREQUENCY    /    SIGNAL SECTION");
@@ -1054,10 +1086,10 @@ impl Hud {
     }
 
     fn settings(&self, p: &Profile) -> Action {
-        self.rect(-300., -300., 1900., 1400., DEEP, 0.92);
+        self.rect(-300., -300., 1900., 1400., DEEP, 0.94);
         self.draw_emblem();
         self.small(100., 50., "SIGNAL SECTION    /    FIELD SETTINGS");
-        self.txt(48., 142., 57., "Field settings", WHITE_INK, false);
+        self.txt(48., 124., 50., "Field settings", WHITE_INK, false);
         for (i, (label, a)) in [
             (
                 format!(
@@ -1082,31 +1114,333 @@ impl Hud {
         .iter()
         .enumerate()
         {
-            if self.button(50., 172. + i as f32 * 48., 476., label, " + ", false) {
+            if self.button(50., 148. + i as f32 * 45., 476., label, " + ", false) {
                 return *a;
             }
         }
-        self.small(50., 382., "DIFFICULTY   /   LEFT + RIGHT");
-        if let Some(d) = self.difficulty_picker(p, 393.) {
+        self.small(50., 350., "DIFFICULTY   /   LEFT + RIGHT");
+        if let Some(d) = self.difficulty_picker(p, 362.) {
             return Action::Difficulty(d);
         }
-        self.small(50., 464., "FIELD CONTROLS");
+        self.small(50., 436., "FIELD CONTROLS");
         for (i, line) in [
             "WASD  Move      Shift  Sprint      Space  Jump",
             "Ctrl / C  Crouch     Sprint + crouch  Slide",
             "LMB  Fire / Slash    RMB  Aim     R  Reload",
             "1-8 / Wheel  Weapons   E Use   H Heal   M Map",
-            "Esc  Pause / Back",
+            "F3  The Armory        Esc  Pause / Back",
         ]
         .iter()
         .enumerate()
         {
-            self.txt(50., 492. + i as f32 * 25., 19., line, WHITE_INK, false);
+            self.txt(50., 462. + i as f32 * 23., 18., line, WHITE_INK, false);
         }
-        if self.button(50., 636., 476., "Return", "ESC", true) || is_key_pressed(KeyCode::Enter) {
+        if self.button(50., 594., 476., "Return", "ESC", true) || is_key_pressed(KeyCode::Enter) {
             return Action::Back;
         }
-        self.small(50., 698., "NIGHT FREQUENCY    /    SIGNAL SECTION");
+        if is_key_pressed(KeyCode::F3) {
+            return Action::OpenArmory;
+        }
+        self.small(50., 694., "NIGHT FREQUENCY    /    SIGNAL SECTION");
+        // Granular effects column. Presets fill these switches; each row can
+        // then be toggled independently without changing the base preset.
+        self.rect(628., 136., 604., 482., PANEL, 0.92);
+        self.rect(628., 136., 4., 482., GOLD, 1.);
+        self.small(648., 164., "EFFECT OVERRIDES   /   PRESET DEFAULTS");
+        self.txt(
+            648.,
+            198.,
+            22.,
+            &format!(
+                "{} preset profile",
+                crate::profile::QUALITY[p.quality as usize]
+            ),
+            WHITE_INK,
+            false,
+        );
+        for i in 0..5 {
+            let on = p.fx & (1 << i) != 0;
+            let y = 216. + i as f32 * 50.;
+            let hov = self.hover(648., y, 564., 44.);
+            self.rect(
+                648.,
+                y,
+                564.,
+                44.,
+                if hov { 0x20383f } else { 0x162a32 },
+                0.97,
+            );
+            self.rect(648., y, 4., 44., if on { TEAL } else { 0x44565b }, 1.);
+            self.txt(
+                664.,
+                y + 21.,
+                20.,
+                crate::profile::FX_LABELS[i].0,
+                WHITE_INK,
+                false,
+            );
+            self.txt(
+                664.,
+                y + 37.,
+                13.,
+                crate::profile::FX_LABELS[i].1,
+                MUTED,
+                true,
+            );
+            self.txt(
+                1128.,
+                y + 29.,
+                17.,
+                if on { "ON" } else { "OFF" },
+                if on { GOLD } else { MUTED },
+                true,
+            );
+            if hov && self.clicked() {
+                return Action::Fx(i);
+            }
+        }
+        if self.button(
+            648.,
+            486.,
+            564.,
+            &format!(
+                "Match {} preset defaults",
+                crate::profile::QUALITY[p.quality as usize]
+            ),
+            "R",
+            false,
+        ) || is_key_pressed(KeyCode::R)
+        {
+            return Action::FxReset;
+        }
+        self.small(650., 562., "TOGGLE AN EFFECT TO OVERRIDE THE ACTIVE PRESET");
+        Action::None
+    }
+
+    fn mini_button(&self, x: f32, y: f32, w: f32, h: f32, label: &str, enabled: bool) -> bool {
+        let hover = enabled && self.hover(x, y, w, h);
+        let (bg, fg) = if !enabled {
+            (0x16252b, 0x50656a)
+        } else if hover {
+            (GOLD, PANEL)
+        } else {
+            (0x233940, WHITE_INK)
+        };
+        self.rect(x, y, w, h, bg, 0.98);
+        self.frame(x, y, w, h, if hover { GOLD } else { 0x314b54 }, 0.92, 1.);
+        let size = if h < 35. { 14. } else { 15. };
+        self.txt(x + 10., y + h * 0.5 + size * 0.36, size, label, fg, true);
+        hover && self.clicked()
+    }
+
+    fn armory(&self, p: &Profile, view: &mut ArmoryView) -> Action {
+        let gun = view.gun.min(GUN_COUNT - 1);
+        view.gun = gun;
+        let slots = customization::slots(gun);
+        if !slots.contains(&view.slot) {
+            view.slot = slots[0];
+        }
+        let slot = view.slot;
+        let style = &p.custom.weapons[gun];
+        // Header band
+        self.rect(-300., -300., 1900., 378., DEEP, 0.96);
+        self.rect(-300., 78., 1900., 2., 0x2b464e, 1.);
+        self.draw_emblem();
+        self.small(100., 50., "SIGNAL SECTION   /   THE ARMORY");
+        self.txt(
+            326.,
+            51.,
+            15.,
+            "COSMETIC WORKBENCH   /   DRAG TO ROTATE   /   WHEEL TO ZOOM   /   Q E CYCLE",
+            MUTED,
+            true,
+        );
+        if self.mini_button(1090., 20., 162., 38., "RETURN  ESC", true) {
+            return Action::CloseArmory;
+        }
+        // Left panel: weapon list, presets and factory reset.
+        self.rect(24., 92., 318., 600., PANEL, 0.95);
+        self.frame(24., 92., 318., 600., 0x2c464f, 0.9, 1.);
+        self.small(40., 120., "ARSENAL   /   08 WEAPONS");
+        for (i, def) in GUNS.iter().enumerate() {
+            let y = 134. + i as f32 * 43.;
+            let active = i == gun;
+            let hover = self.hover(36., y, 294., 36.);
+            let bg = if active {
+                GOLD
+            } else if hover {
+                0x28424a
+            } else {
+                0x182b33
+            };
+            let fg = if active { PANEL } else { WHITE_INK };
+            self.rect(36., y, 294., 36., bg, 0.98);
+            self.txt(
+                48.,
+                y + 25.,
+                15.,
+                &format!("{:02}", i + 1),
+                if active { PANEL } else { GOLD },
+                true,
+            );
+            self.txt(82., y + 25., 20., def.0, fg, false);
+            if hover && self.clicked() {
+                view.select_gun(i);
+            }
+        }
+        self.small(40., 518., "LOADOUT PRESETS   /   ENTIRE KIT");
+        for (i, preset) in p.custom.presets.iter().enumerate() {
+            let y = 530. + i as f32 * 38.;
+            let occupied = preset.is_some();
+            let hov = self.hover(36., y, 152., 32.);
+            let bg = if hov && occupied {
+                0x2a444d
+            } else if occupied {
+                0x1c323b
+            } else {
+                0x15252c
+            };
+            self.rect(36., y, 152., 32., bg, 0.98);
+            self.txt(
+                44.,
+                y + 22.,
+                15.,
+                &format!("Preset 0{}", i + 1),
+                if occupied { WHITE_INK } else { 0x5d7479 },
+                true,
+            );
+            self.small(140., y + 21., if occupied { "LOAD" } else { "EMPTY" });
+            if hov && self.clicked() && occupied {
+                return Action::ArmoryLoadPreset(i);
+            }
+            if self.mini_button(192., y, 68., 32., "SAVE", true) {
+                return Action::ArmorySavePreset(i);
+            }
+            if self.mini_button(264., y, 66., 32., "CLR", occupied) {
+                return Action::ArmoryClearPreset(i);
+            }
+        }
+        if self.mini_button(36., 648., 294., 34., "RESET ALL TO FACTORY", true) {
+            return Action::ArmoryReset;
+        }
+        // Right panel: fitting slots then the option list for the active slot.
+        self.rect(938., 92., 318., 600., PANEL, 0.95);
+        self.frame(938., 92., 318., 600., 0x2c464f, 0.9, 1.);
+        self.small(952., 114., "FITTINGS");
+        self.txt(952., 143., 23., GUNS[gun].0, WHITE_INK, false);
+        let slot_y = 166.;
+        for (row, &s) in slots.iter().enumerate() {
+            let y = slot_y + row as f32 * 31.;
+            let active = s == slot;
+            let hover = self.hover(952., y, 290., 26.);
+            let bg = if active {
+                GOLD
+            } else if hover {
+                0x28424a
+            } else {
+                0x182b33
+            };
+            let fg = if active { PANEL } else { WHITE_INK };
+            self.rect(952., y, 290., 26., bg, 0.98);
+            self.txt(962., y + 19., 16., customization::SLOT_NAMES[s], fg, false);
+            let value = customization::option_label(gun, s, style.get(s) as usize);
+            let px = (15. * self.s).max(8.).round() as u16;
+            let wv = measure_text(value, self.mono.as_ref(), px, 1.).width / self.s;
+            self.txt(
+                1236. - wv,
+                y + 18.,
+                15.,
+                value,
+                if active { PANEL } else { MUTED },
+                true,
+            );
+            if hover && self.clicked() {
+                view.slot = s;
+            }
+        }
+        let opt_y = slot_y + slots.len() as f32 * 31. + 24.;
+        self.small(952., opt_y - 8., "OPTIONS   /   LEFT + RIGHT");
+        let count = customization::option_count(slot);
+        let current = style.get(slot) as usize % count.max(1);
+        for v in 0..count {
+            let y = opt_y + v as f32 * 28.;
+            let active = v == current;
+            let hover = self.hover(952., y, 290., 25.);
+            let bg = if active {
+                GOLD
+            } else if hover {
+                0x28424a
+            } else {
+                0x182b33
+            };
+            let fg = if active { PANEL } else { WHITE_INK };
+            self.rect(952., y, 290., 25., bg, 0.98);
+            self.txt(
+                962.,
+                y + 18.,
+                16.,
+                customization::option_label(gun, slot, v),
+                fg,
+                false,
+            );
+            if slot == customization::SLOT_FINISH || slot == customization::SLOT_ACCENT {
+                let c = if slot == customization::SLOT_FINISH {
+                    customization::finish_color(v as u8)
+                } else {
+                    customization::accent_color(v as u8)
+                };
+                if slot == customization::SLOT_FINISH || v > 0 {
+                    draw_rectangle(
+                        self.x + 1220. * self.s,
+                        self.y + (y + 5.) * self.s,
+                        13. * self.s,
+                        15. * self.s,
+                        c,
+                    );
+                }
+            }
+            if hover && self.clicked() {
+                return Action::ArmorySet(slot, v);
+            }
+        }
+        // Keyboard: adjust values, cycle slots and weapons.
+        if is_key_pressed(KeyCode::Right) {
+            return Action::ArmorySet(slot, (current + 1) % count);
+        }
+        if is_key_pressed(KeyCode::Left) {
+            return Action::ArmorySet(slot, (current + count - 1) % count);
+        }
+        if is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::Tab) {
+            view.cycle_slot(1);
+        }
+        if is_key_pressed(KeyCode::Up) {
+            view.cycle_slot(-1);
+        }
+        if is_key_pressed(KeyCode::E) {
+            view.select_gun((gun + 1) % GUN_COUNT);
+        }
+        if is_key_pressed(KeyCode::Q) {
+            view.select_gun((gun + GUN_COUNT - 1) % GUN_COUNT);
+        }
+        if self.mini_button(952., 648., 138., 34., "RANDOMIZE", true) {
+            return Action::ArmoryRandomize;
+        }
+        if self.mini_button(1100., 648., 142., 34., "FACTORY SPEC", true) {
+            return Action::ArmoryResetGun;
+        }
+        // Caption strip and preview reset in the open centre column.
+        self.rect(350., 654., 576., 42., PANEL, 0.93);
+        self.frame(350., 654., 576., 42., 0x2c464f, 0.9, 1.);
+        let caption = format!(
+            "{}   /   {} : {}",
+            GUNS[gun].0.to_uppercase(),
+            customization::SLOT_NAMES[slot].to_uppercase(),
+            customization::option_label(gun, slot, current).to_uppercase()
+        );
+        self.txt(364., 681., 16., &caption, GOLD, true);
+        if self.mini_button(806., 659., 108., 32., "RESET VIEW", true) {
+            return Action::ArmoryResetView;
+        }
         Action::None
     }
 

@@ -1,6 +1,8 @@
 //! Pause display. All transforms belong to the studio, not the live simulation.
 use crate::{
-    actors, drone,
+    actors,
+    customization::WeaponCustom,
+    drone,
     geometry::{transformed, OperatorPart},
     sim::*,
 };
@@ -76,7 +78,7 @@ fn studio_root(t: f32) -> Mat4 {
         * Mat4::from_rotation_y(-0.12 + 0.018 * (0.6 * t).sin())
         * Mat4::from_scale(vec3(1., 1. + 0.003 * (1.4 * t).sin(), 1.))
 }
-pub fn draw(hero: &[(Mesh, OperatorPart)], g: &Game, t: f32) {
+pub fn draw(hero: &[(Mesh, OperatorPart)], g: &Game, t: f32, style: &WeaponCustom) {
     let pose = pose(g.gun);
     transformed(studio_root(t), || {
         for (mesh, part) in hero {
@@ -92,7 +94,7 @@ pub fn draw(hero: &[(Mesh, OperatorPart)], g: &Game, t: f32) {
             };
             transformed(transform, || draw_mesh(mesh));
         }
-        transformed(pose.weapon, || actors::display_weapon(g.gun));
+        transformed(pose.weapon, || actors::display_weapon(g.gun, style));
     });
     drone::portrait(t, g.drone.active);
 }

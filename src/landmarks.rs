@@ -930,22 +930,29 @@ fn floodgate(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, halo: &mut Ba
     let _ = t;
 }
 
-/// Animated landmarks: ferry, rotating dish, birds, pulsing beacons.
-pub fn animate(id: usize, time: f32, detail: bool, t: &Theme) {
+/// Animated landmarks: ferry, rotating dish, birds, pulsing beacons. `lights`
+/// follows the granular environment-effects toggle so beacon halos can be
+/// disabled independently from the moving geometry.
+pub fn animate(id: usize, time: f32, detail: bool, lights: bool, t: &Theme) {
+    let pulse = |p: Vec3, color: u32, tm: f32, speed: f32| {
+        if lights {
+            pulse_lamp(p, color, tm, speed);
+        }
+    };
     match id {
         0 => {
             gulls(time, detail);
-            pulse_lamp(vec3(-8., 6.3, -34.), 0xff5a45, time, 0.6);
+            pulse(vec3(-8., 6.3, -34.), 0xff5a45, time, 0.6);
         }
         1 => {
             rotating_dish(time, detail, t);
-            pulse_lamp(vec3(-23.5, 23.4, -40.), 0xff5a45, time * 1.4, 0.7);
-            pulse_lamp(vec3(23.5, 15.4, -12.), 0xff5a45, time * 1.1 + 1., 0.7);
+            pulse(vec3(-23.5, 23.4, -40.), 0xff5a45, time * 1.4, 0.7);
+            pulse(vec3(23.5, 15.4, -12.), 0xff5a45, time * 1.1 + 1., 0.7);
         }
         2 => {
             ferry(time, t);
             for (i, x) in [-13.5f32, 7.5].iter().enumerate() {
-                pulse_lamp(
+                pulse(
                     vec3(*x, 15.0, -62.4),
                     0xff5a45,
                     time * 1.6 + i as f32 * 0.9,
@@ -956,17 +963,17 @@ pub fn animate(id: usize, time: f32, detail: bool, t: &Theme) {
         }
         3 => {
             gulls(time * 0.8 + 6., detail);
-            pulse_lamp(vec3(-33.1, 11.25, -39.8), 0x9fe6ff, time * 0.7, 0.8);
-            pulse_lamp(vec3(36.5, 11.7, -13.2), 0x9fe6ff, time * 0.9 + 1.2, 0.75);
-            pulse_lamp(vec3(-27.5, 8.45, -57.5), 0x9fe6ff, time * 1.1 + 2.1, 0.65);
+            pulse(vec3(-33.1, 11.25, -39.8), 0x9fe6ff, time * 0.7, 0.8);
+            pulse(vec3(36.5, 11.7, -13.2), 0x9fe6ff, time * 0.9 + 1.2, 0.75);
+            pulse(vec3(-27.5, 8.45, -57.5), 0x9fe6ff, time * 1.1 + 2.1, 0.65);
         }
         _ => {
-            pulse_lamp(vec3(4.8, 33.2, -68.2), 0xff5a45, time * 1.5, 0.85);
-            pulse_lamp(vec3(4.8, 29.2, -68.2), 0x7ddbc9, time * 1.1 + 0.8, 0.7);
-            pulse_lamp(vec3(-5.6, 16.4, -66.6), 0xff5a45, time * 0.9 + 1.8, 0.6);
-            pulse_lamp(vec3(-17.0, 18.5, -64.5), 0xff5a45, time * 1.3 + 2.6, 0.75);
-            pulse_lamp(vec3(19.0, 21.4, -65.5), 0xff5a45, time * 1.2 + 0.4, 0.75);
-            pulse_lamp(vec3(31.0, 14.5, -68.0), 0xff5a45, time * 1.0 + 3.1, 0.65);
+            pulse(vec3(4.8, 33.2, -68.2), 0xff5a45, time * 1.5, 0.85);
+            pulse(vec3(4.8, 29.2, -68.2), 0x7ddbc9, time * 1.1 + 0.8, 0.7);
+            pulse(vec3(-5.6, 16.4, -66.6), 0xff5a45, time * 0.9 + 1.8, 0.6);
+            pulse(vec3(-17.0, 18.5, -64.5), 0xff5a45, time * 1.3 + 2.6, 0.75);
+            pulse(vec3(19.0, 21.4, -65.5), 0xff5a45, time * 1.2 + 0.4, 0.75);
+            pulse(vec3(31.0, 14.5, -68.0), 0xff5a45, time * 1.0 + 3.1, 0.65);
         }
     }
 }

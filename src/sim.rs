@@ -136,6 +136,7 @@ pub enum Mode {
     Live,
     Pause,
     Settings,
+    Armory,
     Down,
     Report,
     End,
@@ -193,6 +194,11 @@ pub struct Game {
     pub bolt: f32,
     trigger_held: bool,
     pub loading: f32,
+    /// True when the active reload began from an empty magazine, selecting
+    /// the full bolt/pump rack and its sound cues.
+    pub reload_empty: bool,
+    /// Next reload cue stage to fire; reset whenever a reload starts or ends.
+    pub reload_stage: u8,
     pub kits: u8,
     pub healing: f32,
     pub recoil: f32,
@@ -291,6 +297,8 @@ impl Game {
             bolt: 0.,
             trigger_held: false,
             loading: 0.,
+            reload_empty: false,
+            reload_stage: 0,
             kits: 2,
             healing: 0.,
             recoil: 0.,
@@ -682,6 +690,40 @@ impl Game {
             self.site.console
         } else {
             self.site.exit
+        }
+    }
+    /// Short HUD caption for the active reload's beat, synchronized with the
+    /// viewmodel magazine, bolt and pump phases.
+    pub fn reload_label(&self) -> &'static str {
+        if self.loading <= 0. {
+            return "";
+        }
+        let total = GUNS[self.gun].4.max(0.01);
+        let t = (1. - self.loading / total).clamp(0., 1.);
+        match self.gun {
+            SHOTGUN => {
+                if t < 0.08 {
+                    "SHELL PORT"
+                } else if t < 0.84 {
+                    "FEEDING SHELLS"
+                } else {
+                    "RACKING PUMP"
+                }
+            }
+            0..=2 => {
+                if t < 0.12 {
+                    "MAG RELEASE"
+                } else if t < 0.62 {
+                    "STRIPPING MAG"
+                } else if t < 0.84 {
+                    "SEATING MAG"
+                } else if self.reload_empty {
+                    "RACKING BOLT"
+                } else {
+                    "MAG SEATED"
+                }
+            }
+            _ => "RELOADING",
         }
     }
     pub fn objective(&self) -> &'static str {
@@ -1234,6 +1276,8 @@ pub fn tick(g: &mut Game, c: &Controls) {
         if n != g.gun {
             g.gun = n;
             g.loading = 0.;
+            g.reload_stage = 0;
+            g.reload_empty = false;
             g.cool = 0.22;
             g.aim = 0.;
             g.bolt = 0.;
@@ -1405,15 +1449,28 @@ pub fn tick(g: &mut Game, c: &Controls) {
         }
     } else if g.loading > 0. {
         g.loading -= dt;
+        let t = (1. - g.loading.max(0.) / reload.max(0.01)).clamp(0., 1.);
+        let stage = reload_stage_at(g.gun, g.reload_empty, t);
+        while g.reload_stage < stage {
+            g.reload_stage += 1;
+            if let Some(cue) = reload_cue(g.gun, g.reload_empty, g.reload_stage) {
+                g.cues.push(cue);
+            }
+        }
         if g.loading <= 0. {
             g.mags[g.gun] = cap;
             g.loading = 0.;
+            g.reload_stage = 0;
+            g.reload_empty = false;
         }
     } else if g.bolt > 0. {
         // Finish extracting and chambering before accepting another round.
     } else if (c.reload || c.fire && g.mags[g.gun] == 0) && g.mags[g.gun] < cap {
+        let empty = g.mags[g.gun] == 0;
+        g.reload_empty = empty;
+        g.reload_stage = 0;
         g.loading = reload;
-        g.cues.push(Cue::Load);
+        g.cues.push(if empty { Cue::Empty } else { Cue::Load });
     } else if (if one_shot { pressed } else { c.fire }) && g.cool <= 0. && g.switch_t <= 0. {
         if one_shot {
             g.bolt = 0.68;
@@ -1910,6 +1967,46 @@ pub fn tick(g: &mut Game, c: &Controls) {
 }
 fn fast_evade(c: &Controls) -> bool {
     (c.sprint && c.walk.y > 0.) || c.duck
+}
+/// Reload beats at normalized progress `t`, chosen per weapon and whether the
+/// magazine started empty. The viewmodel uses these same phase boundaries.
+fn reload_stage_at(gun: usize, empty: bool, t: f32) -> u8 {
+    match gun {
+        SHOTGUN => [0.14, 0.36, 0.58, 0.80, 0.88]
+            .into_iter()
+            .filter(|&th| t >= th)
+            .count() as u8,
+        0..=2 => {
+            let mut n = 0;
+            if t >= 0.62 {
+                n += 1;
+            }
+            if t >= 0.82 {
+                n += 1;
+            }
+            if empty && t >= 0.86 {
+                n += 1;
+            }
+            n
+        }
+        _ => 0,
+    }
+}
+fn reload_cue(gun: usize, empty: bool, stage: u8) -> Option<Cue> {
+    match gun {
+        SHOTGUN => match stage {
+            1..=4 => Some(Cue::Load),
+            5 => Some(Cue::Pump),
+            _ => None,
+        },
+        0..=2 => match stage {
+            1 => Some(Cue::Load),
+            2 => Some(if empty { Cue::Key } else { Cue::Load }),
+            3 if empty => Some(Cue::Bolt),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 fn checkpoint(g: &mut Game) {
     g.stage = 1;
@@ -2561,5 +2658,51 @@ fn update_throwables(g: &mut Game, dt: f32, release_delay: f32) {
         }
         g.fires = kept;
         g.rng = rng;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reload_stages_and_cues_follow_magazine_and_shell_beats() {
+        // Magazine-fed firearms: three beats, plus a bolt rack only when dry.
+        for gun in [0usize, 1, 2] {
+            assert_eq!(reload_stage_at(gun, false, 0.0), 0);
+            assert_eq!(reload_stage_at(gun, false, 0.61), 0);
+            assert_eq!(reload_stage_at(gun, false, 0.62), 1);
+            assert_eq!(reload_stage_at(gun, false, 0.82), 2);
+            assert_eq!(reload_stage_at(gun, false, 0.99), 2);
+            assert_eq!(reload_stage_at(gun, true, 0.84), 2);
+            assert_eq!(reload_stage_at(gun, true, 0.86), 3);
+            assert_eq!(reload_stage_at(gun, true, 1.0), 3);
+            assert_eq!(reload_cue(gun, false, 0), None);
+            assert_eq!(reload_cue(gun, false, 1), Some(Cue::Load));
+            assert_eq!(reload_cue(gun, false, 2), Some(Cue::Load));
+            assert_eq!(reload_cue(gun, false, 3), None);
+            assert_eq!(reload_cue(gun, true, 1), Some(Cue::Load));
+            assert_eq!(reload_cue(gun, true, 2), Some(Cue::Key));
+            assert_eq!(reload_cue(gun, true, 3), Some(Cue::Bolt));
+            assert_eq!(reload_cue(gun, true, 4), None);
+        }
+        // Pump shotgun: four shell feeds and a closing rack, never a bolt cue.
+        let stages = [0.14, 0.36, 0.58, 0.80, 0.88];
+        for n in 0..=5 {
+            let t = if n == 0 { 0.0 } else { stages[n - 1] };
+            assert_eq!(reload_stage_at(SHOTGUN, false, t), n as u8);
+            assert_eq!(reload_stage_at(SHOTGUN, true, t), n as u8);
+        }
+        assert_eq!(reload_stage_at(SHOTGUN, false, 0.999), 5);
+        for stage in 1..=4 {
+            assert_eq!(reload_cue(SHOTGUN, false, stage), Some(Cue::Load));
+        }
+        assert_eq!(reload_cue(SHOTGUN, false, 5), Some(Cue::Pump));
+        assert_eq!(reload_cue(SHOTGUN, false, 6), None);
+        // Weapons that do not reload from a magazine stay silent.
+        for gun in [SWORD, FRAG, MOLOTOV, RPG] {
+            assert_eq!(reload_stage_at(gun, true, 0.99), 0);
+            assert_eq!(reload_cue(gun, true, 1), None);
+        }
     }
 }

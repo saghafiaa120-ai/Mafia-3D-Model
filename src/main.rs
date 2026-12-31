@@ -4,6 +4,7 @@ mod architecture;
 mod atmosphere;
 mod burst;
 mod campaign;
+mod customization;
 mod damage;
 mod drone;
 mod free;
@@ -27,6 +28,7 @@ mod weapon_shader;
 mod yard;
 use bevy_app::{App, Update};
 use campaign::OPS;
+use customization::{ArmoryView, WeaponCustom};
 use geometry::*;
 use interface::{Action, Hud};
 use macroquad::prelude::*;
@@ -315,7 +317,7 @@ fn plinth_mesh() -> Batch {
     b
 }
 
-fn studio(hero: &[(Mesh, OperatorPart)], t: f32, g: &Game) {
+fn studio(hero: &[(Mesh, OperatorPart)], t: f32, g: &Game, style: &WeaponCustom) {
     thread_local! {
         static STUDIO: Batch = studio_mesh();
         static STUDIO_FX: Batch = studio_fx();
@@ -324,7 +326,7 @@ fn studio(hero: &[(Mesh, OperatorPart)], t: f32, g: &Game) {
     STUDIO.with(Batch::draw);
     PLINTH.with(Batch::draw);
     if g.mode == Mode::Pause {
-        portrait::draw(hero, g, t);
+        portrait::draw(hero, g, t, style);
         STUDIO_FX.with(Batch::draw);
         return;
     }
@@ -348,9 +350,17 @@ fn render(
     free: &mut free::World,
     hero: &[(Mesh, OperatorPart)],
     post: &Post,
-    quality: u8,
+    p: &Profile,
+    armory: &ArmoryView,
 ) {
-    let detail = quality > 0;
+    let quality = p.quality.min(3);
+    let quality = quality as usize;
+    let fx = p.fx;
+    let shadows = fx & profile::FX_SHADOWS != 0;
+    let detail = fx & profile::FX_TEXTURES != 0;
+    let reflections = fx & profile::FX_REFLECTIONS != 0;
+    let particles = fx & profile::FX_PARTICLES != 0;
+    let atmosphere = fx & profile::FX_ATMOSPHERE != 0;
     let live = matches!(g.mode, Mode::Live | Mode::Down);
     let t = get_time() as f32;
     let op = &OPS[g.op.min(OPS.len() - 1)];
@@ -380,14 +390,16 @@ fn render(
         let view = Frustum::from_matrix(projection);
         if g.free {
             free.sync(&view, g.p, &g.site.blocks);
-            free.draw(&view, g.p, detail, &g.site.damage);
+            free.draw(&view, g.p, detail, atmosphere, &g.site.damage);
         } else {
             scene.base.draw(&view, &projection, &post.rt);
             if detail {
                 scene.trim.draw(&view, &projection, &post.rt);
             }
-            if let Some(w) = &scene.water {
-                w.draw();
+            if reflections {
+                if let Some(w) = &scene.water {
+                    w.draw();
+                }
             }
             scene.paving.draw(&g.site.damage.craters);
             scene.crates.draw(&view, detail, &g.site.damage);
@@ -397,12 +409,12 @@ fn render(
             for sign in &scene.signs {
                 draw_mesh(sign);
             }
-            if detail {
+            if atmosphere {
                 scene.glow.draw(&view);
             }
             transformed(Mat4::from_translation(cam_pos), || draw_mesh(&scene.sky));
-            landmarks::animate(g.op, t, detail, &scene.theme);
-            if detail {
+            landmarks::animate(g.op, t, detail, atmosphere, &scene.theme);
+            if atmosphere {
                 scene.halo.draw(&view);
             }
         }
@@ -411,8 +423,12 @@ fn render(
         } else {
             &scene.lighting
         };
-        let projection_scale =
-            [1.32, 1.15, 1., 0.82][quality as usize] * (fov * 0.5).tan() * 720. / (0.7 * rh);
+        let lod = if detail {
+            [1.32, 1.15, 1., 0.82][quality]
+        } else {
+            1.32
+        };
+        let projection_scale = lod * (fov * 0.5).tan() * 720. / (0.7 * rh);
         for e in &g.guards {
             if view.intersects(e.p + Vec3::Y * 0.9, vec3(1.65, 1.3, 1.65)) {
                 let hidden = if g.free {
@@ -421,12 +437,14 @@ fn render(
                     campaign::hidden_guard(g.site.structures(), cam_pos, e.p)
                 };
                 if !hidden {
-                    actors::guard(e, g.timer, cam_pos, lighting, projection_scale);
+                    actors::guard(e, g.timer, cam_pos, lighting, projection_scale, shadows);
                 }
             }
         }
         drone::draw(&g.drone, g.timer, cam_pos);
-        fx::trails(&g.tracers, cam_pos, &g.site.damage, &view);
+        if particles {
+            fx::trails(&g.tracers, cam_pos, &g.site.damage, &view);
+        }
         let body = Mat4::from_translation(g.p - g.dir() * 0.22)
             * Mat4::from_rotation_y(std::f32::consts::PI - g.yaw)
             * Mat4::from_scale(vec3(1., (g.height / 1.55).max(0.65), 1.));
@@ -452,10 +470,13 @@ fn render(
             }
         }
         actors::airborne(&g.shells);
+        let style = &p.custom.weapons[g.gun.min(GUN_COUNT - 1)];
         if g.debug_cam.is_none() && g.scope() < 0.5 {
-            actors::viewmodel(g, t, cam_pos, cam_dir, cam_up, lighting);
+            actors::viewmodel(g, t, cam_pos, cam_dir, cam_up, lighting, style);
         }
-        burst::draw(&g.blasts, &g.particles, &camera, detail);
+        if particles {
+            burst::draw(&g.blasts, &g.particles, &camera, detail);
+        }
         set_default_camera();
         let hurt = (g.hurt / 0.34).clamp(0., 1.) * 0.85
             + if g.hp < 30. {
@@ -466,88 +487,134 @@ fn render(
         let theme = if g.free { &free.theme } else { &scene.theme };
         let params = PostParams {
             time: t,
-            dust: theme.dust,
+            dust: if particles { theme.dust } else { 0. },
             vignette: theme.grade[3],
             sat: theme.grade[2],
             lift: theme.grade[0],
             gain: theme.grade[1],
             hurt,
         };
-        post.present(&params, quality);
-        // Screen-space light bloom and particles.
-        let mut glows = if g.free {
-            free.glows.clone()
-        } else {
-            scene.glows.clone()
-        };
-        for e in &g.guards {
-            if e.flash > 0. && e.hp > 0. {
-                let mp = e.muzzle();
-                let k = (e.flash / 0.12).clamp(0., 1.);
-                glows.push((mp, 0.55 + k * 0.3, Color::new(1., 0.82, 0.5, k)));
-            }
-        }
-        // Burning Molotov pools: several soft orange bloom points per patch.
-        for f in &g.fires {
-            let fade = (f.life / f.max).clamp(0., 1.);
-            let a = (0.22 + 0.62 * fade).min(1.);
-            let flicker = 0.9 + 0.1 * (t * 11. + f.p.x * 3. + f.p.z * 5.).sin();
-            glows.push((
-                f.p + Vec3::Y * 0.55,
-                f.radius * 0.72 * flicker,
-                Color::new(1., 0.52, 0.18, a),
-            ));
-            for k in 0..4 {
-                let ang = k as f32 * std::f32::consts::FRAC_PI_2 + (t * 1.7 + f.p.x).sin() * 0.4;
-                let r = f.radius * (0.36 + 0.2 * ((t * 5.3 + k as f32 * 1.9).sin() * 0.5 + 0.5));
-                let sample = f.p
-                    + vec3(
-                        ang.cos() * r,
-                        0.35 + 0.2 * ((t * 7. + k as f32).sin() * 0.5 + 0.5),
-                        ang.sin() * r,
-                    );
-                if campaign::obstruction(&g.site.blocks, f.p, sample).is_some() {
-                    continue;
+        post.present(&params, quality as u8);
+        if particles {
+            // Screen-space light bloom and particles.
+            let mut glows = if g.free {
+                free.glows.clone()
+            } else {
+                scene.glows.clone()
+            };
+            for e in &g.guards {
+                if e.flash > 0. && e.hp > 0. {
+                    let mp = e.muzzle();
+                    let k = (e.flash / 0.12).clamp(0., 1.);
+                    glows.push((mp, 0.55 + k * 0.3, Color::new(1., 0.82, 0.5, k)));
                 }
+            }
+            // Burning Molotov pools: several soft orange bloom points per patch.
+            for f in &g.fires {
+                let fade = (f.life / f.max).clamp(0., 1.);
+                let a = (0.22 + 0.62 * fade).min(1.);
+                let flicker = 0.9 + 0.1 * (t * 11. + f.p.x * 3. + f.p.z * 5.).sin();
                 glows.push((
-                    sample,
-                    f.radius * 0.34 * flicker,
-                    Color::new(1., 0.68, 0.28, a * 0.8),
+                    f.p + Vec3::Y * 0.55,
+                    f.radius * 0.72 * flicker,
+                    Color::new(1., 0.52, 0.18, a),
+                ));
+                for k in 0..4 {
+                    let ang =
+                        k as f32 * std::f32::consts::FRAC_PI_2 + (t * 1.7 + f.p.x).sin() * 0.4;
+                    let r =
+                        f.radius * (0.36 + 0.2 * ((t * 5.3 + k as f32 * 1.9).sin() * 0.5 + 0.5));
+                    let sample = f.p
+                        + vec3(
+                            ang.cos() * r,
+                            0.35 + 0.2 * ((t * 7. + k as f32).sin() * 0.5 + 0.5),
+                            ang.sin() * r,
+                        );
+                    if campaign::obstruction(&g.site.blocks, f.p, sample).is_some() {
+                        continue;
+                    }
+                    glows.push((
+                        sample,
+                        f.radius * 0.34 * flicker,
+                        Color::new(1., 0.68, 0.28, a * 0.8),
+                    ));
+                }
+            }
+            for b in &g.blasts {
+                let k = (b.life / b.max).clamp(0., 1.);
+                let radius = match b.kind {
+                    BlastKind::Frag => 1.35,
+                    BlastKind::Rocket => 2.45,
+                    BlastKind::Bottle => 1.02,
+                };
+                glows.push((
+                    b.p + Vec3::Y * 0.19,
+                    radius * (1.45 - k * 0.5),
+                    Color::new(1., 0.61, 0.24, k * k * 0.76),
                 ));
             }
+            // In-flight ordnance carries its own small marker light.
+            for s in &g.shells {
+                let col = if s.kind == sim::SHELL_MOLOTOV {
+                    Color::new(1., 0.56, 0.2, 0.85)
+                } else {
+                    Color::new(1., 0.82, 0.54, 0.5)
+                };
+                glows.push((s.p, 0.34, col));
+            }
+            if g.flash > 0. {
+                let mp = actors::vm_muzzle(g, cam_pos, cam_dir, cam_up);
+                let k = (g.flash / 0.065).clamp(0., 1.);
+                glows.push((mp, 0.4, Color::new(1., 0.85, 0.55, k * 0.95)));
+            }
+            fx::draw_glows(&glows, &camera, &g.site.blocks);
+            fx::draw_overlay(&g.particles, &camera, &g.site.blocks);
+            if g.gun == SWORD && g.melee_t > 0. && g.debug_cam.is_none() {
+                fx::sword_flash(SWING_DURATION - g.melee_t, g.blade_contact);
+            }
         }
-        for b in &g.blasts {
-            let k = (b.life / b.max).clamp(0., 1.);
-            let radius = match b.kind {
-                BlastKind::Frag => 1.35,
-                BlastKind::Rocket => 2.45,
-                BlastKind::Bottle => 1.02,
-            };
-            glows.push((
-                b.p + Vec3::Y * 0.19,
-                radius * (1.45 - k * 0.5),
-                Color::new(1., 0.61, 0.24, k * k * 0.76),
-            ));
+    } else if g.mode == Mode::Armory {
+        // Interactive turntable: dark stage behind the armoury panels.
+        camera.position = vec3(0., 0.55, 5.0);
+        camera.target = vec3(0., 0.03, 0.);
+        camera.fovy = 26f32.to_radians();
+        camera.z_near = 0.05;
+        camera.z_far = 40.;
+        set_camera(&camera);
+        clear_background(ink(0x131f27));
+        let floor = ink(0x2a4650);
+        let bright = ink(0x8f6b3d);
+        for i in 0..32 {
+            let a0 = i as f32 * std::f32::consts::TAU / 32.;
+            let a1 = (i as f32 + 1.) * std::f32::consts::TAU / 32.;
+            draw_line_3d(
+                vec3(a0.cos() * 1.42, -0.64, a0.sin() * 1.42),
+                vec3(a1.cos() * 1.42, -0.64, a1.sin() * 1.42),
+                floor,
+            );
         }
-        // In-flight ordnance carries its own small marker light.
-        for s in &g.shells {
-            let col = if s.kind == sim::SHELL_MOLOTOV {
-                Color::new(1., 0.56, 0.2, 0.85)
-            } else {
-                Color::new(1., 0.82, 0.54, 0.5)
-            };
-            glows.push((s.p, 0.34, col));
+        for k in 0..4 {
+            let a = k as f32 * std::f32::consts::FRAC_PI_2 + armory.yaw * 0.25;
+            draw_line_3d(
+                vec3(a.cos() * 0.32, -0.64, a.sin() * 0.32),
+                vec3(a.cos() * 1.1, -0.64, a.sin() * 1.1),
+                bright2(bright, 0.35),
+            );
         }
-        if g.flash > 0. {
-            let mp = actors::vm_muzzle(g, cam_pos, cam_dir, cam_up);
-            let k = (g.flash / 0.065).clamp(0., 1.);
-            glows.push((mp, 0.4, Color::new(1., 0.85, 0.55, k * 0.95)));
-        }
-        fx::draw_glows(&glows, &camera, &g.site.blocks);
-        fx::draw_overlay(&g.particles, &camera, &g.site.blocks);
-        if g.gun == SWORD && g.melee_t > 0. && g.debug_cam.is_none() {
-            fx::sword_flash(SWING_DURATION - g.melee_t, g.blade_contact);
-        }
+        let gun = armory.gun.min(GUN_COUNT - 1);
+        let style = &p.custom.weapons[gun];
+        actors::armory_preview(gun, style, armory.yaw, armory.pitch, armory.zoom);
+        set_default_camera();
+        let params = PostParams {
+            time: t,
+            dust: 0.,
+            vignette: 0.34,
+            sat: 1.06,
+            lift: 0.012,
+            gain: 1.04,
+            hurt: 0.,
+        };
+        post.present(&params, quality as u8);
     } else {
         camera.position = vec3(-0.88, 1.35, 5.48);
         camera.target = vec3(-0.88, 1.01, 2.0);
@@ -557,7 +624,8 @@ fn render(
         }
         set_camera(&camera);
         clear_background(ink(0x2a4a66));
-        studio(hero, t, g);
+        let style = &p.custom.weapons[g.gun.min(GUN_COUNT - 1)];
+        studio(hero, t, g, style);
         set_default_camera();
         let params = PostParams {
             time: t,
@@ -570,6 +638,9 @@ fn render(
         };
         post.present(&params, 2);
     }
+}
+fn bright2(c: Color, k: f32) -> Color {
+    Color::new(c.r * k, c.g * k, c.b * k, 1.)
 }
 #[cfg(windows)]
 fn keep_awake() {
@@ -656,6 +727,7 @@ async fn main() {
                 p.quality = i as u8;
             }
         }
+        p.fx = profile::preset_flags(p.quality);
     }
     if p.small {
         request_new_screen_size(960. / screen_dpi_scale(), 540. / screen_dpi_scale());
@@ -677,6 +749,9 @@ async fn main() {
     let mut audio = sound::Audio::new().await;
     let mut hud = Hud::new();
     let mut back = Mode::Desk;
+    let mut armory_back = Mode::Desk;
+    let mut armory = ArmoryView::default();
+    let mut last_mouse = mouse_position();
     let mut grabbed = false;
     let mut suppress_look = true;
     let mut save_error = false;
@@ -701,10 +776,19 @@ async fn main() {
             g.guards.clear();
             g.mode = Mode::Pause;
             g.drone.active = true;
+            let mut armory_view = ArmoryView::default();
             let mut capture = |g: &Game, name: &str| {
-                render(g, &mut scene, &mut free_world, &hero, &post, p.quality);
+                render(
+                    g,
+                    &mut scene,
+                    &mut free_world,
+                    &hero,
+                    &post,
+                    &p,
+                    &armory_view,
+                );
                 hud.resize();
-                hud.overlay(g, &p, 0.);
+                hud.overlay(g, &p, 0., &mut armory_view);
                 get_screen_data()
                     .export_png(dir.join(format!("{name}-{}.png", id + 1)).to_str().unwrap());
             };
@@ -741,7 +825,8 @@ async fn main() {
                 }
             }
         }
-        return;
+        // `--gear` captures the arsenal first, then continues into the full
+        // render check so one launch produces both sets of evidence.
     }
     loop {
         let was_live = app.world().resource::<Game>().mode == Mode::Live;
@@ -784,9 +869,30 @@ async fn main() {
             (w * scale).round().max(1.) as u32,
             (h * scale).round().max(1.) as u32,
         );
-        render(&g, &mut scene, &mut free_world, &hero, &post, p.quality);
         hud.resize();
-        let mut a = hud.overlay(&g, &p, pacing.fps);
+        // Turntable gestures: drag inside the centre preview to orbit and use
+        // the wheel to zoom. Nothing here touches the persisted profile.
+        let mouse = mouse_position();
+        if g.mode == Mode::Armory {
+            if hud.preview_hit(mouse.0, mouse.1) {
+                let wheel = mouse_wheel().1;
+                if wheel != 0. {
+                    armory.zoom_by(wheel);
+                }
+                if is_mouse_button_down(MouseButton::Left) {
+                    armory.drag(vec2(mouse.0 - last_mouse.0, mouse.1 - last_mouse.1));
+                    armory.dragging = true;
+                } else {
+                    armory.dragging = false;
+                }
+            } else {
+                armory.dragging = false;
+            }
+        }
+        last_mouse = mouse;
+        render(&g, &mut scene, &mut free_world, &hero, &post, &p, &armory);
+        hud.resize();
+        let mut a = hud.overlay(&g, &p, pacing.fps, &mut armory);
         if g.mode == Mode::Live && is_key_pressed(KeyCode::F2) {
             a = Action::Settings;
         }
@@ -811,6 +917,7 @@ async fn main() {
                     }
                 }
                 Mode::Select | Mode::Down | Mode::End => Action::Desk,
+                Mode::Armory => Action::CloseArmory,
                 Mode::Pause => Action::Play,
                 Mode::Live => {
                     g.mode = Mode::Pause;
@@ -890,7 +997,11 @@ async fn main() {
             }
             Action::Detail | Action::Volume | Action::Sens | Action::Size => {
                 match a {
-                    Action::Detail => p.quality = (p.quality + 1) % 4,
+                    Action::Detail => {
+                        p.quality = (p.quality + 1) % 4;
+                        // A new base preset resets any granular overrides.
+                        p.fx = profile::preset_flags(p.quality);
+                    }
                     Action::Volume => {
                         p.volume = (p.volume + 1) % 5;
                         audio.set_volume(p.volume);
@@ -903,6 +1014,69 @@ async fn main() {
                     }
                     _ => {}
                 }
+                save_error = p.write(&path).is_err();
+            }
+            Action::OpenArmory => {
+                armory_back = if matches!(g.mode, Mode::Armory) {
+                    Mode::Desk
+                } else {
+                    g.mode
+                };
+                armory.gun = armory.gun.min(GUN_COUNT - 1);
+                armory.slot = customization::slots(armory.gun)[0];
+                g.mode = Mode::Armory;
+            }
+            Action::CloseArmory => {
+                g.mode = if matches!(armory_back, Mode::Armory) {
+                    Mode::Desk
+                } else {
+                    armory_back
+                };
+            }
+            Action::ArmorySet(slot, value) => {
+                let gun = armory.gun.min(GUN_COUNT - 1);
+                p.custom.weapons[gun].set(slot, value);
+                save_error = p.write(&path).is_err();
+            }
+            Action::ArmorySavePreset(i) => {
+                p.custom.save_preset(i);
+                save_error = p.write(&path).is_err();
+            }
+            Action::ArmoryLoadPreset(i) => {
+                if p.custom.load_preset(i) {
+                    save_error = p.write(&path).is_err();
+                }
+            }
+            Action::ArmoryClearPreset(i) => {
+                p.custom.clear_preset(i);
+                save_error = p.write(&path).is_err();
+            }
+            Action::ArmoryReset => {
+                p.custom.reset();
+                save_error = p.write(&path).is_err();
+            }
+            Action::ArmoryResetGun => {
+                let gun = armory.gun.min(GUN_COUNT - 1);
+                p.custom.weapons[gun] = WeaponCustom::default();
+                save_error = p.write(&path).is_err();
+            }
+            Action::ArmoryRandomize => {
+                let gun = armory.gun.min(GUN_COUNT - 1);
+                let seed = (frame as u32)
+                    .wrapping_mul(2654435761)
+                    .wrapping_add((get_time() * 1000.) as u32);
+                customization::randomize_weapon(&mut p.custom.weapons[gun], gun, seed);
+                save_error = p.write(&path).is_err();
+            }
+            Action::ArmoryResetView => armory.reset_view(),
+            Action::Fx(i) => {
+                if i < 5 {
+                    p.fx ^= 1 << i;
+                    save_error = p.write(&path).is_err();
+                }
+            }
+            Action::FxReset => {
+                p.fx = profile::preset_flags(p.quality);
                 save_error = p.write(&path).is_err();
             }
             Action::None => {}
@@ -930,12 +1104,52 @@ async fn main() {
                 get_screen_data().export_png(dir.join("settings.png").to_str().unwrap());
             }
             if frame == 15 {
+                g.mode = Mode::Armory;
+                armory.gun = 0;
+                armory.slot = customization::SLOT_FINISH;
+                armory.yaw = -0.65;
+                armory.pitch = 0.18;
+                armory.zoom = 1.;
+            }
+            if frame == 17 {
+                get_screen_data().export_png(dir.join("armory.png").to_str().unwrap());
+                let sword = &mut p.custom.weapons[SWORD];
+                sword.set(customization::SLOT_FINISH, 1);
+                sword.set(customization::SLOT_PATTERN, 4);
+                sword.set(customization::SLOT_ACCENT, 2);
+                sword.set(customization::SLOT_BLADE, 2);
+                sword.set(customization::SLOT_GUARD, 1);
+                sword.set(customization::SLOT_WRAP, 1);
+                armory.gun = SWORD;
+                armory.slot = customization::SLOT_BLADE;
+                armory.yaw = -0.55;
+                armory.pitch = 0.2;
+                armory.zoom = 0.95;
+            }
+            if frame == 20 {
+                get_screen_data().export_png(dir.join("armory-sword.png").to_str().unwrap());
+                let rifle = &mut p.custom.weapons[0];
+                rifle.set(customization::SLOT_FINISH, 2);
+                rifle.set(customization::SLOT_PATTERN, 2);
+                rifle.set(customization::SLOT_ACCENT, 2);
+                rifle.set(customization::SLOT_OPTIC, 2);
+                rifle.set(customization::SLOT_MUZZLE, 1);
+                rifle.set(customization::SLOT_RAIL, 1);
+                rifle.set(customization::SLOT_MAG, 1);
+                armory.gun = 0;
+                armory.slot = customization::SLOT_OPTIC;
+                armory.yaw = -0.95;
+                armory.pitch = 0.22;
+                armory.zoom = 1.05;
+            }
+            if frame == 23 {
+                get_screen_data().export_png(dir.join("armory-rifle.png").to_str().unwrap());
                 *g = Game::new(0, 0);
                 g.mode = Mode::Live;
                 g.p = vec3(-2., 0., -13.);
                 g.yaw = -0.48;
             }
-            if frame == 45 {
+            if frame == 47 {
                 get_screen_data().export_png(dir.join("field.png").to_str().unwrap());
             }
             if frame == 116 || frame == 176 {
@@ -1055,10 +1269,38 @@ async fn main() {
                 g.p = vec3(-2., 0., -13.);
                 g.yaw = -0.48;
                 g.loading = 0.85;
+                g.reload_empty = false;
             }
             if frame == 294 {
                 get_screen_data().export_png(dir.join("reload.png").to_str().unwrap());
+            }
+            if frame == 295 {
+                // Dry reload at the closing bolt rack. State is set on the
+                // frame before each capture so the staged beat cannot finish
+                // while an unrelated slow frame is still settling.
+                g.loading = GUNS[0].4 * 0.10;
+                g.reload_empty = true;
+                g.reload_stage = 3;
+            }
+            if frame == 296 {
+                get_screen_data().export_png(dir.join("reload-empty.png").to_str().unwrap());
                 g.loading = 0.;
+                g.reload_empty = false;
+                g.reload_stage = 0;
+            }
+            if frame == 297 {
+                g.gun = SHOTGUN;
+                g.loading = GUNS[SHOTGUN].4 * 0.45;
+                g.reload_empty = true;
+                g.reload_stage = 2;
+                g.mags[SHOTGUN] = 0;
+            }
+            if frame == 298 {
+                get_screen_data().export_png(dir.join("reload-shotgun.png").to_str().unwrap());
+                g.loading = 0.;
+                g.reload_empty = false;
+                g.reload_stage = 0;
+                g.gun = 0;
                 g.hp = 40.;
                 g.healing = 0.6;
             }

@@ -77,13 +77,13 @@ impl Mix {
                     _ => {}
                 }
             }
-        } else if !matches!(g.mode, Mode::Pause | Mode::Settings) {
+        } else if !matches!(g.mode, Mode::Pause | Mode::Settings | Mode::Armory) {
             self.combat = 0.;
             self.duck = 0.;
         }
         let target = match g.mode {
             Mode::Down => [0., 0.],
-            Mode::Pause | Mode::Settings => [0.105, 0.],
+            Mode::Pause | Mode::Settings | Mode::Armory => [0.105, 0.],
             Mode::Live if self.combat > 0. => [0., 0.20 - self.duck * 0.27],
             Mode::Live => [0.16, 0.],
             _ => [0.29, 0.],
