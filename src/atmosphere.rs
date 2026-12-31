@@ -38,9 +38,9 @@ pub struct Theme {
 pub fn theme(id: usize) -> Theme {
     match id {
         0 => Theme {
-            sky_top: 0x1d3554,
-            sky_mid: 0x5f8ba3,
-            horizon: 0xf0b48c,
+            sky_top: 0x10213e,
+            sky_mid: 0x365679,
+            horizon: 0xff956b,
             sun_color: 0xffe2b4,
             sun_dir: vec3(-0.46, 0.17, -0.87).normalize(),
             sun_radius: 0.055,
@@ -334,7 +334,7 @@ pub fn bake_sky(id: usize) -> Image {
             if band > 0.001 {
                 let n = fbm(u, v * 1.6, seed);
                 let n2 = fbm(u + 0.37, v * 3.1 + 0.2, seed + 99);
-                let dens = smoothstep(0.5, 0.74, n * 0.75 + n2 * 0.25);
+                let dens = smoothstep(0.47, 0.69, n * 0.62 + n2 * 0.38);
                 let dens = dens * band * if id == 2 { 0.72 } else { 0.88 };
                 if dens > 0.002 {
                     let lit =
@@ -442,6 +442,10 @@ pub fn sky(id: usize) -> Mesh {
 }
 
 pub fn patina() -> Texture2D {
+    thread_local! { static GRAIN: Texture2D = make_patina(); }
+    GRAIN.with(Clone::clone)
+}
+fn make_patina() -> Texture2D {
     let n = 256usize;
     let mut bytes = Vec::with_capacity(n * n * 4);
     for y in 0..n {
@@ -461,7 +465,10 @@ pub fn patina() -> Texture2D {
                 + (streak - 0.5) * 0.035
                 - (1. - border) * 0.09;
             let b = (v.clamp(0., 1.) * 255.) as u8;
-            bytes.extend([b, b, b, 255]);
+            let rust = (smoothstep(0.58, 0.84, coarse * 0.55 + mid * 0.45)
+                * (1. - border * 0.76)
+                * 58.) as u8;
+            bytes.extend([b, b.saturating_sub(rust / 2), b.saturating_sub(rust), 255]);
         }
     }
     let tex = Texture2D::from_rgba8(n as u16, n as u16, &bytes);
@@ -479,7 +486,6 @@ pub struct Water {
     z0: f32,
     z1: f32,
     y: f32,
-    base: Vec<Vec3>,
 }
 
 impl Water {
@@ -518,7 +524,6 @@ impl Water {
             z0,
             z1,
             y,
-            base,
         }
     }
     pub fn update(&mut self, time: f32, t: &Theme) {
@@ -539,7 +544,7 @@ impl Water {
                 let w3 = (x * 1.25 + z * 0.9 + time * 2.2).sin();
                 let wave = (w1 * 0.05 + w2 * 0.04 + w3 * 0.018) * 1.4;
                 let crest = ((w1 + w2) * 0.5 + 1.).max(0.).powf(2.);
-                let glint = ((w3 * 0.5 + 0.5).powf(18.)) * 0.5 + crest * 0.12;
+                let glint = ((w3 * 0.5 + 0.5).powi(18)) * 0.5 + crest * 0.12;
                 let depth_t = (wx * 0.35 + wz * 0.2).min(1.);
                 let mut c = mixc(shallow, deep, depth_t * 0.65);
                 c = mixc(c, sun, (glint * 0.55).min(0.6));
@@ -548,7 +553,6 @@ impl Water {
                 k += 1;
             }
         }
-        let _ = &self.base;
     }
     pub fn draw(&self) {
         draw_mesh(&self.mesh);

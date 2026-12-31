@@ -1061,8 +1061,8 @@ impl Hud {
         for (i, (label, a)) in [
             (
                 format!(
-                    "Scenery detail     {}",
-                    if p.detail { "Full" } else { "Reduced" }
+                    "Graphics preset    {}",
+                    crate::profile::QUALITY[p.quality as usize]
                 ),
                 Action::Detail,
             ),

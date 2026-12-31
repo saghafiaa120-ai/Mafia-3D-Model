@@ -56,7 +56,7 @@ void main() {
     vec3 col = texture2D(Texture, uv).rgb;
     // Bilinear reconstruction already filters a downscaled frame. Avoid
     // four to six additional full-window reads when the GPU is behind.
-    if (antialias > 0.5) {
+    if (antialias > 1.5) {
         vec3 nw = texture2D(Texture, uv - px * 0.5).rgb;
         vec3 ne = texture2D(Texture, uv + vec2(px.x, -px.y) * 0.5).rgb;
         vec3 sw = texture2D(Texture, uv + vec2(-px.x, px.y) * 0.5).rgb;
@@ -71,22 +71,32 @@ void main() {
             col = mix(col, along, 0.65);
         }
     }
+    else if (antialias > 0.5) {
+        // Two bilinear taps soften high-contrast stair steps only.
+        vec3 a = texture2D(Texture, uv - px * 0.46).rgb;
+        vec3 b = texture2D(Texture, uv + px * 0.46).rgb;
+        vec3 mid = (a+b)*0.5;
+        float contrast = dot(abs(a-b)+abs(col-mid), vec3(0.25,0.6,0.15));
+        col = mix(col,mid,smoothstep(0.055,0.31,contrast)*0.65);
+    }
     // Colour grade.
     col = col * gain + vec3(lift, lift, lift);
     float l = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(l, l, l), col, sat);
     // Keep detail in the toe and shoulder, with warmer lit surfaces.
-    col += col * (1.0 - col) * (l * vec3(0.38, 0.31, 0.19) - vec3(0.15, 0.13, 0.085));
+    col += col * (1.0 - col) * (l * vec3(0.67, 0.45, 0.18) - vec3(0.29, 0.19, 0.06));
 
     // Damage vignette.
-    col = mix(col, vec3(0.58, 0.08, 0.05), hurt * smoothstep(0.06, 0.42, r2) * 0.8);
+    vec2 border = 4.0 * uv * (1.0-uv);
+    float wound = hurt * (1.0-smoothstep(0.0,0.63,border.x*border.y));
+    col = mix(col,vec3(0.61,0.035,0.014),wound*0.86);
 
     // Drifting dust motes in the desert light.
     if (dust > 0.001) {
         vec2 dp = uv * vec2(res.x / res.y, 1.0);
-        dp.x += time * 0.012;
+        dp += time * vec2(0.012, -0.007);
         vec2 cell = floor(dp * 70.0);
-        float n = hash(cell + floor(time * 2.0));
+        float n = hash(cell);
         vec2 f = fract(dp * 70.0) - 0.5;
         float mote = (1.0 - smoothstep(0.0, 0.18, length(f))) * step(0.985, n);
         col += vec3(1.0, 0.82, 0.58) * mote * dust * 0.22;
@@ -163,7 +173,7 @@ impl Post {
         (self.w as f32, self.h as f32)
     }
     /// Blit the scene target to the window with the cinematic grade applied.
-    pub fn present(&self, p: &PostParams, post_fx: bool) {
+    pub fn present(&self, p: &PostParams, quality: u8) {
         let sw = screen_width();
         let sh = screen_height();
         let params = DrawTextureParams {
@@ -171,12 +181,12 @@ impl Post {
             flip_y: true,
             ..Default::default()
         };
-        if post_fx {
+        if quality > 0 {
             if let Some(m) = &self.mat {
                 m.set_uniform("time", p.time);
                 let native = self.w as f32 >= sw - 1.;
-                m.set_uniform("antialias", if native { 1.0f32 } else { 0.0 });
-                m.set_uniform("dust", if native { p.dust } else { 0. });
+                m.set_uniform("antialias", if native { quality as f32 - 1. } else { 0. });
+                m.set_uniform("dust", if native && quality >= 2 { p.dust } else { 0. });
                 m.set_uniform("vignette", p.vignette);
                 m.set_uniform("sat", p.sat);
                 m.set_uniform("lift", p.lift);

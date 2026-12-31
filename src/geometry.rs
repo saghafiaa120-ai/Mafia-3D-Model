@@ -141,7 +141,7 @@ impl Lighting {
 
 // Group nearby primitives for culling. Macroquad batches visible groups
 // together again when they use the same material.
-const CHUNK_VERTS: usize = 1024;
+const CHUNK_VERTS: usize = 512;
 const CHUNK_INDICES: usize = 36000;
 
 pub struct Batch {
@@ -201,7 +201,16 @@ impl Batch {
         } else {
             self.lighting.shade(color, center, n)
         };
-        self.push(pts, &[n; 4], &[c; 4]);
+        let mut colors = [c; 4];
+        if !self.unlit && n.y.abs() < 0.45 && center.y > 0.35 {
+            for (shade, p) in colors.iter_mut().zip(pts) {
+                let k = 0.69 + 0.37 * (p.y * 0.68).clamp(0., 1.);
+                *shade = Color::new(c.r * k, c.g * k, c.b * k, c.a);
+                let depth = ((p.y - 5.) * 0.018).clamp(0., 0.24);
+                *shade = mixc(*shade, self.lighting.fog, depth);
+            }
+        }
+        self.push(pts, &[n; 4], &colors);
     }
     /// A flat quad with per-corner colours (already lit or emissive).
     pub fn quad(&mut self, pts: [Vec3; 4], colors: [Color; 4]) {

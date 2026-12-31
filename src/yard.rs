@@ -62,10 +62,14 @@ fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
 pub fn bake_paving(site: &Site, id: usize, theme: &Theme, lights: &[PointLight]) -> Image {
     let (w, h) = (760usize, 1240usize);
     let mut pixels = vec![0u8; w * h * 4];
-    let wet = [0.42f32, 0.14, 0.78, 0.52, 0.2][id.min(4)];
+    let wet = [0.69f32, 0.1, 0.90, 0.58, 0.2][id.min(4)];
     let base = theme.paving;
     let sky_ref = {
-        let c = crate::geometry::ink(theme.horizon);
+        let c = crate::geometry::mixc(
+            crate::geometry::ink(theme.sky_mid),
+            crate::geometry::ink(theme.horizon),
+            0.19,
+        );
         [c.r * 255., c.g * 255., c.b * 255.]
     };
     for y in 0..h {
@@ -88,7 +92,7 @@ pub fn bake_paving(site: &Site, id: usize, theme: &Theme, lights: &[PointLight])
             let mid = fbm(wx * 1.6, wz * 1.6, 29 + id as u32);
             let crack_n = fbm(wx * 0.9 + 5., wz * 0.9, 47 + id as u32);
             let crack =
-                (1. - (crack_n - 0.5).abs() * 42.).clamp(0., 1.) * smoothstep(0.52, 0.62, crack_n);
+                (1. - (crack_n - 0.5).abs() * 42.).clamp(0., 1.) * smoothstep(0.48, 0.69, coarse);
             let stain = smoothstep(
                 0.56,
                 0.78,
@@ -146,7 +150,7 @@ pub fn bake_paving(site: &Site, id: usize, theme: &Theme, lights: &[PointLight])
             let puddle = smoothstep(0.62 - wet * 0.16, 0.68 - wet * 0.16, pn) * wet;
             if puddle > 0.01 {
                 let ripple = (wx * 3.1 + wz * 0.7).sin() * (wz * 4.3 - wx * 0.6).sin();
-                let refl = 0.55 + ripple * 0.08;
+                let refl = 0.94 + ripple * 0.13 + mid * 0.20;
                 for k in 0..3 {
                     let mirrored = sky_ref[k] * refl * 0.9;
                     col[k] = col[k] * (1. - puddle * 0.72) + mirrored * puddle * 0.72;
@@ -162,7 +166,7 @@ pub fn bake_paving(site: &Site, id: usize, theme: &Theme, lights: &[PointLight])
                 let high = ((dx + half.x) / 0.82)
                     .min((dz + half.z) / 0.48)
                     .min(block.size.y);
-                light = light.min(1. - 0.42 * ((high - low + 0.1) * 2.6).clamp(0., 1.));
+                light = light.min(1. - 0.48 * smoothstep(-0.15, 0.21 + low * 0.18, high - low));
                 let cdx = (dx.abs() - half.x).max(0.);
                 let cdz = (dz.abs() - half.z).max(0.);
                 let cd = (cdx * cdx + cdz * cdz).sqrt();
@@ -177,7 +181,10 @@ pub fn bake_paving(site: &Site, id: usize, theme: &Theme, lights: &[PointLight])
                     && crate::campaign::obstruction(&site.blocks, vec3(wx, 0.01, wz), l.p).is_none()
                 {
                     let att = 1. - d / l.radius;
-                    let att = att * att * l.power * 0.55;
+                    // Broken wet streak under each lamp, stretched along the quay.
+                    let stripe = (dx + (mid - 0.5) * 0.55).abs() / (0.32 + d * 0.12);
+                    let reflection = puddle * (0.24 + grit * 0.76) / (1. + stripe * stripe);
+                    let att = att * l.power * (att * 0.56 + reflection * 1.65);
                     let warm = [l.color.r, l.color.g, l.color.b];
                     for k in 0..3 {
                         col[k] += warm[k] * att * base[k] * 1.35;

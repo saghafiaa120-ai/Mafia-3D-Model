@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 mod actors;
+mod architecture;
 mod atmosphere;
 mod burst;
 mod campaign;
@@ -347,8 +348,9 @@ fn render(
     free: &mut free::World,
     hero: &[(Mesh, OperatorPart)],
     post: &Post,
-    detail: bool,
+    quality: u8,
 ) {
+    let detail = quality > 0;
     let live = matches!(g.mode, Mode::Live | Mode::Down);
     let t = get_time() as f32;
     let op = &OPS[g.op.min(OPS.len() - 1)];
@@ -372,16 +374,18 @@ fn render(
         camera.up = cam_up;
         camera.fovy = fov;
         let sky = if g.free { free.theme.sky_top } else { op.sky };
-        clear_background(ink(sky));
         set_camera(&camera);
         clear_background(ink(sky));
-        let view = Frustum::from_matrix(macroquad::camera::Camera::matrix(&camera));
+        let projection = macroquad::camera::Camera::matrix(&camera);
+        let view = Frustum::from_matrix(projection);
         if g.free {
             free.sync(&view, g.p, &g.site.blocks);
             free.draw(&view, g.p, detail, &g.site.damage);
         } else {
-            transformed(Mat4::from_translation(cam_pos), || draw_mesh(&scene.sky));
-            scene.base.draw(&view);
+            scene.base.draw(&view, &projection, &post.rt);
+            if detail {
+                scene.trim.draw(&view, &projection, &post.rt);
+            }
             if let Some(w) = &scene.water {
                 w.draw();
             }
@@ -394,9 +398,9 @@ fn render(
                 draw_mesh(sign);
             }
             if detail {
-                scene.trim.draw(&view);
                 scene.glow.draw(&view);
             }
+            transformed(Mat4::from_translation(cam_pos), || draw_mesh(&scene.sky));
             landmarks::animate(g.op, t, detail, &scene.theme);
             if detail {
                 scene.halo.draw(&view);
@@ -407,7 +411,8 @@ fn render(
         } else {
             &scene.lighting
         };
-        let projection_scale = (fov * 0.5).tan() * 720. / (0.7 * rh);
+        let projection_scale =
+            [1.32, 1.15, 1., 0.82][quality as usize] * (fov * 0.5).tan() * 720. / (0.7 * rh);
         for e in &g.guards {
             if view.intersects(e.p + Vec3::Y * 0.9, vec3(1.65, 1.3, 1.65)) {
                 let hidden = if g.free {
@@ -468,7 +473,7 @@ fn render(
             gain: theme.grade[1],
             hurt,
         };
-        post.present(&params, detail);
+        post.present(&params, quality);
         // Screen-space light bloom and particles.
         let mut glows = if g.free {
             free.glows.clone()
@@ -550,7 +555,6 @@ fn render(
         if g.mode == Mode::Pause {
             portrait::camera(&mut camera);
         }
-        clear_background(ink(0x2a4a66));
         set_camera(&camera);
         clear_background(ink(0x2a4a66));
         studio(hero, t, g);
@@ -564,7 +568,7 @@ fn render(
             gain: 1.03,
             hurt: 0.,
         };
-        post.present(&params, true);
+        post.present(&params, 2);
     }
 }
 #[cfg(windows)]
@@ -596,7 +600,7 @@ fn focused() -> bool {
 fn focused() -> bool {
     true
 }
-fn write_timings(path: std::path::PathBuf, detail: bool, times: &mut [f32]) {
+fn write_timings(path: std::path::PathBuf, quality: u8, times: &mut [f32]) {
     times.sort_by(f32::total_cmp);
     let count = times.len();
     let mean = times.iter().sum::<f32>() / count as f32;
@@ -605,7 +609,7 @@ fn write_timings(path: std::path::PathBuf, detail: bool, times: &mut [f32]) {
     let percentile = |pct: usize| times[(count - 1) * pct / 100];
     let slow = times.iter().filter(|&&ms| ms > 1000. / 30.).count();
     let (w, h) = macroquad::miniquad::window::screen_size();
-    let preset = if detail { "Full" } else { "Reduced" };
+    let preset = profile::QUALITY[quality as usize];
     let report=format!(
         "{w}x{h}, {preset} detail, {count} frames across five sites\nmean {:.1} FPS\n1% low {low:.1} FPS\nmedian {:.2} ms\np95 {:.2} ms\np99 {:.2} ms\nframes below 30 FPS {slow}\n",
         1000./mean,percentile(50),percentile(95),percentile(99)
@@ -644,7 +648,14 @@ async fn main() {
     }
     if bench.is_some() && std::env::args_os().any(|a| a == "--reduced") {
         p.small = true;
-        p.detail = false;
+        p.quality = 0;
+    }
+    if bench.is_some() {
+        for (i, name) in profile::QUALITY.iter().enumerate() {
+            if std::env::args_os().any(|a| a == format!("--{}", name.to_lowercase()).as_str()) {
+                p.quality = i as u8;
+            }
+        }
     }
     if p.small {
         request_new_screen_size(960. / screen_dpi_scale(), 540. / screen_dpi_scale());
@@ -691,7 +702,7 @@ async fn main() {
             g.mode = Mode::Pause;
             g.drone.active = true;
             let mut capture = |g: &Game, name: &str| {
-                render(g, &mut scene, &mut free_world, &hero, &post, p.detail);
+                render(g, &mut scene, &mut free_world, &hero, &post, p.quality);
                 hud.resize();
                 hud.overlay(g, &p, 0.);
                 get_screen_data()
@@ -773,7 +784,7 @@ async fn main() {
             (w * scale).round().max(1.) as u32,
             (h * scale).round().max(1.) as u32,
         );
-        render(&g, &mut scene, &mut free_world, &hero, &post, p.detail);
+        render(&g, &mut scene, &mut free_world, &hero, &post, p.quality);
         hud.resize();
         let mut a = hud.overlay(&g, &p, pacing.fps);
         if g.mode == Mode::Live && is_key_pressed(KeyCode::F2) {
@@ -879,7 +890,7 @@ async fn main() {
             }
             Action::Detail | Action::Volume | Action::Sens | Action::Size => {
                 match a {
-                    Action::Detail => p.detail = !p.detail,
+                    Action::Detail => p.quality = (p.quality + 1) % 4,
                     Action::Volume => {
                         p.volume = (p.volume + 1) % 5;
                         audio.set_volume(p.volume);
@@ -1095,7 +1106,7 @@ async fn main() {
             }
             if frame == 453 {
                 get_screen_data().export_png(dir.join("site-5.png").to_str().unwrap());
-                write_timings(dir.join("frames.txt"), p.detail, &mut times);
+                write_timings(dir.join("frames.txt"), p.quality, &mut times);
                 times.clear();
             }
             // Exercise the same movement, shooting and camera systems used by
@@ -1105,7 +1116,7 @@ async fn main() {
                 let local = elapsed % 200;
                 let site = elapsed / 200;
                 if site == MISSIONS {
-                    write_timings(dir.join("combat.txt"), p.detail, &mut times);
+                    write_timings(dir.join("combat.txt"), p.quality, &mut times);
                     break;
                 }
                 if local == 0 {

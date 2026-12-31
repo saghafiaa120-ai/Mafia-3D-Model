@@ -3,6 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub const QUALITY: [&str; 4] = ["Low", "Medium", "High", "Ultra"];
 pub const MISSIONS: usize = 5;
 pub const XP_PER_LEVEL: u32 = 600;
 
@@ -11,7 +12,7 @@ pub struct Profile {
     pub op: usize,
     pub checkpoints: [u8; MISSIONS],
     pub started: bool,
-    pub detail: bool,
+    pub quality: u8,
     pub volume: u8,
     pub sens: u8,
     pub small: bool,
@@ -25,7 +26,7 @@ impl Default for Profile {
             op: 0,
             checkpoints: [0; MISSIONS],
             started: false,
-            detail: true,
+            quality: 2,
             volume: 3,
             sens: 2,
             small: false,
@@ -64,7 +65,7 @@ impl Profile {
         let mut p = Self {
             op,
             started: n()? == 1,
-            detail: n()? == 1,
+            quality: if n()? == 1 { 2 } else { 0 },
             volume: n()?,
             sens: n()?,
             small: n()? == 1,
@@ -89,6 +90,9 @@ impl Profile {
             }
         }
         p.checkpoints[op] = stage;
+        if let Some(q) = a.next().and_then(|v| v.parse::<u8>().ok()) {
+            p.quality = q.min(3);
+        }
         (p.volume <= 4 && p.sens <= 4 && p.difficulty <= 2).then_some(p)
     }
     pub fn write(&self, path: &Path) -> io::Result<()> {
@@ -101,7 +105,7 @@ impl Profile {
             self.op,
             self.checkpoints[self.op],
             self.started as u8,
-            self.detail as u8,
+            (self.quality > 0) as u8,
             self.volume,
             self.sens,
             self.small as u8,
@@ -114,7 +118,7 @@ impl Profile {
         for stage in self.checkpoints {
             line.push_str(&format!(" {stage}"));
         }
-        line.push('\n');
+        line.push_str(&format!(" {}\n", self.quality));
         f.write_all(line.as_bytes())?;
         f.sync_all()?;
         drop(f);

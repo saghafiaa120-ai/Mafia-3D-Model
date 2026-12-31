@@ -129,7 +129,7 @@ fn saves_round_trip_and_replace() {
     p.checkpoints[2] = 1;
     p.checkpoints[4] = 1;
     p.started = true;
-    p.detail = false;
+    p.quality = 0;
     p.write(&path).unwrap();
     assert_eq!(Profile::read(&path), p);
     std::fs::write(&path, "NF1 250 0 1 1 2 0 0").unwrap();

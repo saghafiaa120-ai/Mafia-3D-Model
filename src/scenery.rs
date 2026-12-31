@@ -1,4 +1,5 @@
 use crate::{
+    architecture::Architecture,
     atmosphere::{self, Theme, Water},
     campaign::*,
     geometry::*,
@@ -7,8 +8,8 @@ use crate::{
 use macroquad::prelude::*;
 
 pub struct Environment {
-    pub base: StaticLayer,
-    pub trim: StaticLayer,
+    pub base: Architecture,
+    pub trim: Architecture,
     pub glow: StaticLayer,
     pub halo: StaticLayer,
     pub signs: Vec<Mesh>,
@@ -415,8 +416,8 @@ pub fn build(id: usize, map: &Site) -> Environment {
         with_alpha(ink(0x83ffbd), 0.7),
     ));
     Environment {
-        base: StaticLayer::new(base),
-        trim: StaticLayer::new(trim),
+        base: Architecture::new(base, Some(grain)),
+        trim: Architecture::new(trim, None),
         glow: StaticLayer::new(glow),
         halo: StaticLayer::new(halo),
         signs: yard::signage(map, id),
@@ -475,18 +476,40 @@ fn skyline(base: &mut Batch, trim: &mut Batch, glow: &mut Batch, t: &Theme, id: 
             let rows = (h / 2.2) as usize;
             for r in 0..rows {
                 for k in 0..cols {
-                    if (i * 7 + r * 3 + k * 5) % 7 == 0 {
+                    if (i * 5 + r * 3 + k * 5) % 7 < 2 {
                         continue;
                     }
-                    let wx = x - w * 0.3 + k as f32 * w * 0.3;
+                    let offset = (k as f32 - 1.) * w * 0.26;
                     let wy = 1.6 + r as f32 * 2.2;
-                    let toward = vec3(-x, 0., -22. - z).normalize_or_zero() * (w * 0.42);
+                    let (center, side) = if x.abs() > (z + 22.).abs() {
+                        (
+                            vec3(x - x.signum() * (w * 0.5 + 0.06), wy, z + offset),
+                            Vec3::Z,
+                        )
+                    } else {
+                        (
+                            vec3(x + offset, wy, z - (z + 22.).signum() * (w * 0.4 + 0.06)),
+                            Vec3::X,
+                        )
+                    };
                     let cw = if (i + r + k) % 3 == 0 {
                         0xffd28a
                     } else {
                         0xffe6b8
                     };
-                    glow.brick(vec3(wx, wy, z) + toward, vec3(0.8, 0.6, 0.05), cw);
+                    let dx = side * 0.47;
+                    let dy = Vec3::Y * 0.36;
+                    let top = mixc(ink(cw), fog, 0.32);
+                    let bottom = mixc(top, ink(u), 0.38);
+                    glow.quad(
+                        [
+                            center - dx - dy,
+                            center + dx - dy,
+                            center + dx + dy,
+                            center - dx + dy,
+                        ],
+                        [bottom, bottom, top, top],
+                    );
                 }
             }
         }
@@ -526,14 +549,26 @@ pub fn bake_surfaces(dir: &std::path::Path) -> std::io::Result<()> {
             &ground_lights,
         );
         for (name, img) in [("sky", atmosphere::bake_sky(id)), ("yard", yard)] {
-            image::save_buffer(
+            use image::{
+                codecs::png::{CompressionType, FilterType, PngEncoder},
+                ImageEncoder,
+            };
+            let rgb: Vec<u8> = img
+                .bytes
+                .chunks_exact(4)
+                .flat_map(|p| p[..3].iter().copied())
+                .collect();
+            let out = std::io::BufWriter::new(std::fs::File::create(
                 dir.join(format!("{name}-{id}.png")),
-                &img.bytes,
-                img.width.into(),
-                img.height.into(),
-                image::ColorType::Rgba8,
-            )
-            .map_err(std::io::Error::other)?;
+            )?);
+            PngEncoder::new_with_quality(out, CompressionType::Best, FilterType::Adaptive)
+                .write_image(
+                    &rgb,
+                    img.width.into(),
+                    img.height.into(),
+                    image::ColorType::Rgb8,
+                )
+                .map_err(std::io::Error::other)?;
         }
     }
     Ok(())
