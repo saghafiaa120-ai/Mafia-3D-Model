@@ -136,6 +136,7 @@ fn controls(p: &Profile, skip_look: bool) -> Controls {
         aim: is_mouse_button_down(MouseButton::Right),
         fire: is_mouse_button_down(MouseButton::Left) && !skip_look,
         reload: is_key_pressed(KeyCode::R),
+        inspect: is_key_down(KeyCode::V),
         heal: is_key_pressed(KeyCode::H),
         drone: is_key_pressed(KeyCode::G),
         switch: [

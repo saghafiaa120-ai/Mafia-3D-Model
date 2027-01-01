@@ -309,6 +309,9 @@ impl Hud {
             Mode::Armory => self.armory(p, armory),
             Mode::Report | Mode::End => self.report(g, p, op),
         };
+        if g.mode != Mode::Live || fps <= 0. {
+            return action;
+        }
         let label = if fps > 0. {
             format!("{fps:.1} FPS")
         } else {
@@ -513,8 +516,17 @@ impl Hud {
             &format!("0{}  {}", g.gun + 1, GUNS[g.gun].0.to_uppercase()),
         );
         if g.gun == SWORD {
-            self.txt(960., 672., 30., "MELEE", WHITE_INK, false);
-            self.txt(1090., 670., 14., "LMB  SLASH", GOLD, true);
+            let label = if g.parry > 0. {
+                "BLOCK"
+            } else if g.guarding() {
+                "GUARD"
+            } else if g.melee_t > 0. && g.overhead {
+                "CHOP"
+            } else {
+                "SABRE"
+            };
+            self.txt(960., 672., 30., label, WHITE_INK, false);
+            self.txt(1078., 669., 13., "LMB CUT  RMB GUARD", GOLD, true);
         } else {
             let low = g.mags[g.gun] <= GUNS[g.gun].1 / 4;
             self.txt(
@@ -541,6 +553,25 @@ impl Hud {
                     },
                     GOLD,
                     true,
+                );
+            }
+        }
+        if is_firearm(g.gun) {
+            let capacity = GUNS[g.gun].1;
+            let count = if g.loading > 0. && g.gun == SHOTGUN {
+                g.mags[g.gun] + i32::from(g.reload_stage.min(g.feed_count()))
+            } else {
+                g.mags[g.gun]
+            };
+            let spacing = 272. / capacity as f32;
+            for i in 0..capacity {
+                self.rect(
+                    960. + spacing * i as f32,
+                    640.,
+                    spacing - 2.,
+                    4.,
+                    if i < count { GOLD } else { 0x435050 },
+                    0.96,
                 );
             }
         }
@@ -1134,9 +1165,9 @@ impl Hud {
         for (i, line) in [
             "WASD  Move      Shift  Sprint      Space  Jump",
             "Ctrl / C  Crouch     Sprint + crouch  Slide",
-            "LMB  Fire / Slash    RMB  Aim     R  Reload",
+            "LMB  Fire / Cut     RMB  Aim / Guard    R  Reload",
             "1-8 / Wheel  Weapons   E Use   H Heal   M Map",
-            "F3  The Armory        Esc  Pause / Back",
+            "V  Inspect     G  Drone     Esc  Pause / Back",
         ]
         .iter()
         .enumerate()

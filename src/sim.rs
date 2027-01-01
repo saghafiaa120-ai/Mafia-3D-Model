@@ -19,6 +19,7 @@ pub struct Controls {
     pub aim: bool,
     pub fire: bool,
     pub reload: bool,
+    pub inspect: bool,
     pub heal: bool,
     pub drone: bool,
     pub switch: Option<usize>,
@@ -171,6 +172,9 @@ pub struct Guard {
     pub turn: f32,
     pub bark: f32,
     pub idle_seed: f32,
+    pub service: f32,
+    stride_dt: f32,
+    fired: u8,
 }
 
 #[derive(Resource)]
@@ -233,6 +237,8 @@ pub struct Game {
     pub flinch: Spring,
     pub roll: f32,
     pub switch_t: f32,
+    pub inspect: f32,
+    pub parry: f32,
     pub flash: f32,
     pub particles: Vec<Particle>,
     pub rng: u32,
@@ -336,6 +342,8 @@ impl Game {
             flinch: Spring::default(),
             roll: 0.,
             switch_t: 0.,
+            inspect: 0.,
+            parry: 0.,
             flash: 0.,
             particles: Vec::new(),
             rng: 0x51f15e + op as u32 * 977 + stage as u32 * 131,
@@ -483,6 +491,9 @@ impl Game {
             kick: 0.,
             hit_t: 0.,
             hit_dir: Vec3::NEG_Z,
+            service: 0.,
+            stride_dt: 0.,
+            fired: 0,
             hit_head: false,
             dead_t: 0.,
             death: ((i as u32 * 7 + self.op as u32 * 3 + self.stage as u32) % 3) as u8,
@@ -669,6 +680,16 @@ impl Game {
             + Vec3::Y * (bob_y - self.land * 0.13 - self.slide_f * 0.08 - self.crouch_f * 0.02)
             + side * bob_x
     }
+    pub fn guarding(&self) -> bool {
+        self.gun == SWORD
+            && self.aim > 0.72
+            && self.melee_t == 0.
+            && self.healing == 0.
+            && self.switch_t == 0.
+    }
+    pub fn feed_count(&self) -> u8 {
+        (GUNS[SHOTGUN].1 - self.mags[SHOTGUN]).clamp(1, 6) as u8
+    }
     pub fn scope(&self) -> f32 {
         if self.gun != 2 || self.debug_cam.is_some() {
             return 0.;
@@ -687,7 +708,8 @@ impl Game {
         let strafe_roll = (phase).sin() * 0.006 * (1. - self.aim * 0.6);
         let roll = self.roll + strafe_roll - self.slide_f * 0.055;
         let up = Quat::from_axis_angle(dir, roll) * Vec3::Y;
-        let base = 70. + self.sprint_f * 4. + self.slide_f * 5. - self.aim * 24.;
+        let base = 70. + self.sprint_f * 4. + self.slide_f * 5.
+            - self.aim * if self.gun == SWORD { 5. } else { 24. };
         // Vertical FOV for 4x magnification relative to the 70 degree camera.
         let fov = base + (19.86 - base) * self.scope();
         (self.cam_pos(), dir, up, roll, fov)
@@ -814,8 +836,8 @@ fn pfx_to(
     rot: f32,
     spin: f32,
 ) {
-    if parts.len() > 360 {
-        parts.remove(0);
+    if parts.len() >= 360 {
+        parts.swap_remove(0);
     }
     parts.push(Particle {
         p,
@@ -961,7 +983,7 @@ fn shotgun_shot(g: &mut Game, eye: Vec3, base_dir: Vec3, side: Vec3, planar: f32
             e.kick = 1.;
             g.impact = 0.18;
             let hit_p = eye + dir * nearest;
-            let col = ink(0xd9c9a8);
+            let col = ink(0x861d21);
             for k in 0..2 {
                 let a = rr[k] * std::f32::consts::TAU;
                 let h = rr[k + 2];
@@ -970,9 +992,9 @@ fn shotgun_shot(g: &mut Game, eye: Vec3, base_dir: Vec3, side: Vec3, planar: f32
                     hit_p,
                     vec3(a.cos() * 1.1, 0.5 + h, a.sin() * 1.1),
                     0.34,
-                    0.06,
+                    0.019,
                     with_alpha(col, 0.45),
-                    1,
+                    3,
                     0.,
                     0.,
                 );
@@ -1048,6 +1070,7 @@ pub fn tick(g: &mut Game, c: &Controls) {
     g.timer += dt;
     g.quiet += dt;
     for t in [
+        &mut g.parry,
         &mut g.cool,
         &mut g.bolt,
         &mut g.recoil,
@@ -1282,6 +1305,17 @@ pub fn tick(g: &mut Game, c: &Controls) {
     if let Some(n) = pick {
         if n != g.gun {
             g.gun = n;
+            g.flash = 0.;
+            g.recoil = 0.;
+            g.parry = 0.;
+            g.inspect = 0.;
+            g.cues.push(match n {
+                SWORD => Cue::Steel,
+                FRAG | MOLOTOV => Cue::Throw,
+                SHOTGUN => Cue::Pump,
+                2 | RPG => Cue::Bolt,
+                _ => Cue::Load,
+            });
             g.loading = 0.;
             g.reload_stage = 0;
             g.reload_empty = false;
@@ -1293,6 +1327,15 @@ pub fn tick(g: &mut Game, c: &Controls) {
             g.throw_t = 0.;
         }
     }
+    let inspecting = c.inspect
+        && !c.fire
+        && !c.aim
+        && !c.sprint
+        && !c.reload
+        && !c.heal
+        && g.loading + g.healing + g.switch_t + g.throw_t + g.melee_t + g.bolt == 0.;
+    g.inspect +=
+        ((inspecting as u8 as f32) - g.inspect) * (dt * if inspecting { 8. } else { 18. }).min(1.);
     let (_, cap, rate, power, reload) = GUNS[g.gun];
     let one_shot = matches!(g.gun, 2 | SHOTGUN);
     if c.heal
@@ -1391,11 +1434,11 @@ pub fn tick(g: &mut Game, c: &Controls) {
                     pfx_to(
                         &mut g.particles,
                         hp,
-                        vec3(a.cos() * sp, 0.4 + rr[2] * 1.2, a.sin() * sp) + dir * 1.2,
+                        vec3(a.cos() * sp, 0.4 + rr[2] * 1.2, a.sin() * sp) + slash * 1.2,
                         0.3,
-                        0.05,
-                        with_alpha(ink(0xffd27a), 0.9),
-                        0,
+                        0.024,
+                        with_alpha(ink(0x841f21), 0.88),
+                        3,
                         0.,
                         0.,
                     );
@@ -1471,10 +1514,11 @@ pub fn tick(g: &mut Game, c: &Controls) {
     } else if g.loading > 0. {
         g.loading -= dt;
         let t = (1. - g.loading.max(0.) / reload.max(0.01)).clamp(0., 1.);
-        let stage = reload_stage_at(g.gun, g.reload_empty, t);
+        let feeds = g.feed_count();
+        let stage = reload_stage_at(g.gun, g.reload_empty, t, feeds);
         while g.reload_stage < stage {
             g.reload_stage += 1;
-            if let Some(cue) = reload_cue(g.gun, g.reload_empty, g.reload_stage) {
+            if let Some(cue) = reload_cue(g.gun, g.reload_empty, g.reload_stage, feeds) {
                 g.cues.push(cue);
             }
         }
@@ -1620,7 +1664,7 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 g.impact = 0.18;
                 g.cues.push(Cue::Hit);
                 let hit_p = eye + dir * nearest;
-                let col = ink(0xd9c9a8);
+                let col = ink(0x861d21);
                 for k in 0..4 {
                     let a = rr[k] * std::f32::consts::TAU;
                     let h = rr[k + 4];
@@ -1629,9 +1673,9 @@ pub fn tick(g: &mut Game, c: &Controls) {
                         hit_p,
                         vec3(a.cos() * 1.2, 0.5 + h, a.sin() * 1.2),
                         0.4,
-                        0.07,
+                        0.019,
                         with_alpha(col, 0.5),
-                        1,
+                        3,
                         0.,
                         0.,
                     );
@@ -1684,6 +1728,11 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 .push(crate::fx::Tracer::new(muzzle, impact, 0xffbb52));
         }
     }
+    let guard_forward = if g.guarding() {
+        Some(g.view_dir())
+    } else {
+        None
+    };
     // ---- Guards: perception, steering and animation state ------------------
     let eye = g.eye();
     let mut rng = g.rng;
@@ -1725,6 +1774,7 @@ pub fn tick(g: &mut Game, c: &Controls) {
             e.hit_t = (e.hit_t - dt).max(0.);
             e.bark = (e.bark - dt).max(0.);
             e.cd -= dt;
+            e.service = (e.service - dt).max(0.);
             let stride_drift = e.stride.feet[0]
                 .distance(e.p)
                 .max(e.stride.feet[1].distance(e.p));
@@ -1823,11 +1873,16 @@ pub fn tick(g: &mut Game, c: &Controls) {
             }
             e.p.y = g.site.damage.height(e.p);
             e.phase += actual * dt * 3.4;
-            e.stride
-                .update(e.p, e.yaw, (e.p - before) / dt.max(0.001), dt);
-            for leg in 0..2 {
-                e.stride.feet[leg].y =
-                    g.site.damage.height(e.stride.feet[leg]) + e.stride.leg_lift(leg);
+            // Stagger distant foot placement while keeping movement and shots at full rate.
+            e.stride_dt += dt;
+            if dist < 24. || e.stride_dt >= 1. / 24. || e.hit_t > 0. {
+                e.stride
+                    .update(e.p, e.yaw, (e.p - before) / dt.max(0.001), e.stride_dt);
+                e.stride_dt = 0.;
+                for leg in 0..2 {
+                    e.stride.feet[leg].y =
+                        g.site.damage.height(e.stride.feet[leg]) + e.stride.leg_lift(leg);
+                }
             }
             e.aim += ((if alert { 1. } else { 0. }) - e.aim) * (dt * 5.5).min(1.);
             // Head look: track the player when alert, scan slowly when idle.
@@ -1857,6 +1912,11 @@ pub fn tick(g: &mut Game, c: &Controls) {
                     continue;
                 }
                 e.flash = 0.12;
+                e.fired += 1;
+                if e.fired == 5 {
+                    e.service = 0.54;
+                    e.fired = 0;
+                }
                 e.kick = 1.;
                 let pace = if difficulty == 2 { 0.78 } else { 1. };
                 e.cd = ((1.5 + (i as f32 + t).sin().abs() * 0.9 - op * 0.16) * pace).max(0.55);
@@ -1864,6 +1924,26 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 let evasion = if fast_evade(c) { 0.58 } else { 1. };
                 let accuracy = (0.91 - dist * 0.014 + difficulty as f32 * 0.035).clamp(0.35, 0.96);
                 let hit = next_rand() < accuracy * e.aim * evasion;
+                // A raised guard absorbs part of a frontal hit, never flank or blast damage.
+                let blocked = hit
+                    && guard_forward.is_some_and(|f| f.dot((mp - eye).normalize_or_zero()) > 0.86);
+                if blocked {
+                    g.parry = 0.24;
+                    cues.push(Cue::Steel);
+                    for j in 0..4 {
+                        pfx_to(
+                            parts,
+                            eye + forward * 0.66,
+                            side * (j as f32 - 1.4) + Vec3::Y * (0.55 * j as f32),
+                            0.16,
+                            0.024,
+                            ink(0xffd98e),
+                            0,
+                            0.,
+                            0.,
+                        );
+                    }
+                }
                 let end = if hit {
                     eye + (mp - eye).normalize_or_zero() * 0.55
                 } else {
@@ -1872,7 +1952,9 @@ pub fn tick(g: &mut Game, c: &Controls) {
                 let stop = obstruction(blocks, mp, end).unwrap_or(end);
                 g.tracers.push(crate::fx::Tracer::new(mp, stop, 0xff7048));
                 if hit {
-                    g.hp -= ((9. + op * 1.3) - dist * 0.17).max(1.5) * dmg_mult;
+                    g.hp -= ((9. + op * 1.3) - dist * 0.17).max(1.5)
+                        * dmg_mult
+                        * if blocked { 0.65 } else { 1. };
                     g.quiet = 0.;
                     if g.hurt <= 0. {
                         cues.push(Cue::Hurt);
@@ -1994,12 +2076,14 @@ fn fast_evade(c: &Controls) -> bool {
 }
 /// Reload beats at normalized progress `t`, chosen per weapon and whether the
 /// magazine started empty. The viewmodel uses these same phase boundaries.
-fn reload_stage_at(gun: usize, empty: bool, t: f32) -> u8 {
+pub fn feed_time(index: u8, count: u8) -> f32 {
+    0.08 + 0.72 * (index + 1) as f32 / count as f32
+}
+fn reload_stage_at(gun: usize, empty: bool, t: f32, feeds: u8) -> u8 {
     match gun {
-        SHOTGUN => [0.14, 0.36, 0.58, 0.80, 0.88]
-            .into_iter()
-            .filter(|&th| t >= th)
-            .count() as u8,
+        SHOTGUN => {
+            (0..feeds).filter(|&i| t >= feed_time(i, feeds)).count() as u8 + (t >= 0.88) as u8
+        }
         0..=2 => {
             let mut n = 0;
             if t >= 0.62 {
@@ -2016,13 +2100,10 @@ fn reload_stage_at(gun: usize, empty: bool, t: f32) -> u8 {
         _ => 0,
     }
 }
-fn reload_cue(gun: usize, empty: bool, stage: u8) -> Option<Cue> {
+fn reload_cue(gun: usize, empty: bool, stage: u8, feeds: u8) -> Option<Cue> {
     match gun {
-        SHOTGUN => match stage {
-            1..=4 => Some(Cue::Load),
-            5 => Some(Cue::Pump),
-            _ => None,
-        },
+        SHOTGUN if stage == feeds + 1 => Some(Cue::Pump),
+        SHOTGUN if (1..=feeds).contains(&stage) => Some(Cue::Load),
         0..=2 => match stage {
             1 => Some(Cue::Load),
             2 => Some(if empty { Cue::Key } else { Cue::Load }),
@@ -2693,40 +2774,46 @@ mod tests {
     fn reload_stages_and_cues_follow_magazine_and_shell_beats() {
         // Magazine-fed firearms: three beats, plus a bolt rack only when dry.
         for gun in [0usize, 1, 2] {
-            assert_eq!(reload_stage_at(gun, false, 0.0), 0);
-            assert_eq!(reload_stage_at(gun, false, 0.61), 0);
-            assert_eq!(reload_stage_at(gun, false, 0.62), 1);
-            assert_eq!(reload_stage_at(gun, false, 0.82), 2);
-            assert_eq!(reload_stage_at(gun, false, 0.99), 2);
-            assert_eq!(reload_stage_at(gun, true, 0.84), 2);
-            assert_eq!(reload_stage_at(gun, true, 0.86), 3);
-            assert_eq!(reload_stage_at(gun, true, 1.0), 3);
-            assert_eq!(reload_cue(gun, false, 0), None);
-            assert_eq!(reload_cue(gun, false, 1), Some(Cue::Load));
-            assert_eq!(reload_cue(gun, false, 2), Some(Cue::Load));
-            assert_eq!(reload_cue(gun, false, 3), None);
-            assert_eq!(reload_cue(gun, true, 1), Some(Cue::Load));
-            assert_eq!(reload_cue(gun, true, 2), Some(Cue::Key));
-            assert_eq!(reload_cue(gun, true, 3), Some(Cue::Bolt));
-            assert_eq!(reload_cue(gun, true, 4), None);
+            assert_eq!(reload_stage_at(gun, false, 0.0, 4), 0);
+            assert_eq!(reload_stage_at(gun, false, 0.61, 4), 0);
+            assert_eq!(reload_stage_at(gun, false, 0.62, 4), 1);
+            assert_eq!(reload_stage_at(gun, false, 0.82, 4), 2);
+            assert_eq!(reload_stage_at(gun, false, 0.99, 4), 2);
+            assert_eq!(reload_stage_at(gun, true, 0.84, 4), 2);
+            assert_eq!(reload_stage_at(gun, true, 0.86, 4), 3);
+            assert_eq!(reload_stage_at(gun, true, 1.0, 4), 3);
+            assert_eq!(reload_cue(gun, false, 0, 4), None);
+            assert_eq!(reload_cue(gun, false, 1, 4), Some(Cue::Load));
+            assert_eq!(reload_cue(gun, false, 2, 4), Some(Cue::Load));
+            assert_eq!(reload_cue(gun, false, 3, 4), None);
+            assert_eq!(reload_cue(gun, true, 1, 4), Some(Cue::Load));
+            assert_eq!(reload_cue(gun, true, 2, 4), Some(Cue::Key));
+            assert_eq!(reload_cue(gun, true, 3, 4), Some(Cue::Bolt));
+            assert_eq!(reload_cue(gun, true, 4, 4), None);
         }
         // Pump shotgun: four shell feeds and a closing rack, never a bolt cue.
-        let stages = [0.14, 0.36, 0.58, 0.80, 0.88];
+        let stages = [
+            feed_time(0, 4),
+            feed_time(1, 4),
+            feed_time(2, 4),
+            feed_time(3, 4),
+            0.88,
+        ];
         for n in 0..=5 {
             let t = if n == 0 { 0.0 } else { stages[n - 1] };
-            assert_eq!(reload_stage_at(SHOTGUN, false, t), n as u8);
-            assert_eq!(reload_stage_at(SHOTGUN, true, t), n as u8);
+            assert_eq!(reload_stage_at(SHOTGUN, false, t, 4), n as u8);
+            assert_eq!(reload_stage_at(SHOTGUN, true, t, 4), n as u8);
         }
-        assert_eq!(reload_stage_at(SHOTGUN, false, 0.999), 5);
+        assert_eq!(reload_stage_at(SHOTGUN, false, 0.999, 4), 5);
         for stage in 1..=4 {
-            assert_eq!(reload_cue(SHOTGUN, false, stage), Some(Cue::Load));
+            assert_eq!(reload_cue(SHOTGUN, false, stage, 4), Some(Cue::Load));
         }
-        assert_eq!(reload_cue(SHOTGUN, false, 5), Some(Cue::Pump));
-        assert_eq!(reload_cue(SHOTGUN, false, 6), None);
+        assert_eq!(reload_cue(SHOTGUN, false, 5, 4), Some(Cue::Pump));
+        assert_eq!(reload_cue(SHOTGUN, false, 6, 4), None);
         // Weapons that do not reload from a magazine stay silent.
         for gun in [SWORD, FRAG, MOLOTOV, RPG] {
-            assert_eq!(reload_stage_at(gun, true, 0.99), 0);
-            assert_eq!(reload_cue(gun, true, 1), None);
+            assert_eq!(reload_stage_at(gun, true, 0.99, 4), 0);
+            assert_eq!(reload_cue(gun, true, 1, 4), None);
         }
     }
 }

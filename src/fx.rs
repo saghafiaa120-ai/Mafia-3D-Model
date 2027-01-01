@@ -10,7 +10,7 @@ pub struct Particle {
     pub max: f32,
     pub size: f32,
     pub color: Color,
-    /// 0 spark, 1 smoke/dust, 2 shell casing, 4 flame, 5 debris
+    /// 0 spark, 1 smoke/dust, 2 shell casing, 3 blood, 4 flame, 5 debris
     pub kind: u8,
     pub rot: f32,
     pub spin: f32,
@@ -138,6 +138,11 @@ pub fn draw_overlay(ps: &[Particle], cam: &Camera3D, blocks: &[Block]) {
                     with_alpha(p.color, 1.),
                 );
             }
+            3 => {
+                let size = (p.size * px_per_unit / wclip).clamp(0.9, 4.5);
+                let end = project(vp, p.p - p.v * 0.016, w, h).unwrap_or((x, y, wclip));
+                draw_line(x, y, end.0, end.1, size, with_alpha(p.color, t * 0.9));
+            }
             5 => {
                 let r = (p.size * px_per_unit / wclip).clamp(0.9, 27.);
                 let d = vec2(p.rot.cos(), p.rot.sin()) * r;
@@ -196,16 +201,10 @@ pub fn sword_flash(elapsed: f32, contact: bool) {
         return;
     }
     let (w, h) = (screen_width(), screen_height());
-    let alpha = fade * fade * if contact { 0.97 } else { 0.65 };
+    let alpha = fade * fade * if contact { 0.25 } else { 0.07 };
     for x in [0., w] {
         for y in [0., h] {
-            halo(
-                x,
-                y,
-                w * 0.47,
-                h * 0.65,
-                Color::new(0.94, 0.014, 0.048, alpha),
-            );
+            halo(x, y, w * 0.47, h * 0.65, Color::new(0.71, 0.86, 1., alpha));
         }
     }
 }

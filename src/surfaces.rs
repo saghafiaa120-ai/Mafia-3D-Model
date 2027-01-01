@@ -96,9 +96,9 @@ thread_local! {
     static ROAD:Option<Material>=load_material(ShaderSource::Glsl{vertex:VERT,fragment:FRAG},MaterialParams{
         pipeline_params:mq::PipelineParams{depth_test:mq::Comparison::LessOrEqual,depth_write:true,..Default::default()},
         uniforms:["Eye","Fog","Sun"].map(|n|mq::UniformDesc::new(n,mq::UniformType::Float4)).to_vec(),
-        textures:vec!["Aggregate".into()],..Default::default()
-    }).map(|mat|{
-        mat.set_texture("Aggregate",tile(include_bytes!("../assets/asphalt_02.png")));mat
+        textures:vec!["Aggregate".into()],
+    }).inspect(|mat|{
+        mat.set_texture("Aggregate",tile(include_bytes!("../assets/asphalt_02.png")));
     }).map_err(|e|eprintln!("Road shader: {e:?}")).ok();
 }
 

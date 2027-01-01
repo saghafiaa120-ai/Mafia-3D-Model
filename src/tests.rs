@@ -176,20 +176,25 @@ fn reload_beats_match_weapon_classes_and_cancel_on_switch() {
     assert_eq!(start, vec![Cue::Load]);
     assert_eq!(cues, vec![Cue::Load, Cue::Load]);
     assert_eq!(labels.last().copied(), Some("MAG SEATED"));
-    // Shotgun: shell-by-shell feeding with four load clicks and a closing pump.
+    // One click per missing shell, followed by the closing pump.
     let (start, cues, labels) = run(SHOTGUN, true);
     assert_eq!(start, vec![Cue::Empty]);
     assert_eq!(
         cues,
-        vec![Cue::Load, Cue::Load, Cue::Load, Cue::Load, Cue::Pump]
+        vec![
+            Cue::Load,
+            Cue::Load,
+            Cue::Load,
+            Cue::Load,
+            Cue::Load,
+            Cue::Load,
+            Cue::Pump
+        ]
     );
     assert_eq!(labels, vec!["SHELL PORT", "FEEDING SHELLS", "RACKING PUMP"]);
     let (start, cues, _) = run(SHOTGUN, false);
     assert_eq!(start, vec![Cue::Load]);
-    assert_eq!(
-        cues,
-        vec![Cue::Load, Cue::Load, Cue::Load, Cue::Load, Cue::Pump]
-    );
+    assert_eq!(cues, vec![Cue::Load, Cue::Pump]);
     // Switching weapons aborts the reload without refilling the old magazine.
     let mut g = live(0);
     g.guards.clear();
@@ -204,7 +209,8 @@ fn reload_beats_match_weapon_classes_and_cancel_on_switch() {
             ..input()
         },
     );
-    for _ in 0..30 {
+    // Interrupt just after the first physical shell reaches the gate.
+    for _ in 0..((feed_time(0, 6) * GUNS[SHOTGUN].4 * 60.).ceil() as usize) {
         g.cues.clear();
         tick(&mut g, &input());
     }
@@ -2102,4 +2108,66 @@ fn video_choices_are_bounded_and_do_not_consume_preset_tokens() {
         assert_eq!(restored.video, profile::Video::preset(p.quality));
         assert_eq!(restored.custom, p.custom);
     }
+}
+
+#[test]
+fn guard_only_covers_frontal_fire_while_braced() {
+    fn shot(yaw: f32, guard: bool) -> (f32, bool) {
+        let mut g = live(0);
+        g.gun = SWORD;
+        g.yaw = yaw;
+        g.aim = guard as u8 as f32;
+        g.guards.truncate(1);
+        g.site.blocks.clear();
+        let e = &mut g.guards[0];
+        e.p = g.p - Vec3::Z * 4.;
+        e.yaw = std::f32::consts::PI;
+        e.cd = 0.;
+        e.aim = 1.;
+        g.rng = 1;
+        tick(
+            &mut g,
+            &Controls {
+                aim: guard,
+                ..input()
+            },
+        );
+        (100. - g.hp, g.parry > 0.)
+    }
+    let (normal, _) = shot(0., false);
+    let (block, parry) = shot(0., true);
+    let (rear, uncovered) = shot(std::f32::consts::PI, true);
+    assert!(normal > 0. && parry && !uncovered);
+    assert!((block - normal * 0.65).abs() < 0.001 && (rear - normal).abs() < 0.001);
+}
+
+#[test]
+fn inspect_yields_to_fire_and_switch_clears_transients() {
+    let mut g = live(0);
+    frames(
+        &mut g,
+        &Controls {
+            inspect: true,
+            ..input()
+        },
+        30,
+    );
+    assert!(g.inspect > 0.9);
+    tick(
+        &mut g,
+        &Controls {
+            inspect: true,
+            fire: true,
+            ..input()
+        },
+    );
+    assert_eq!(g.shots, 1);
+    tick(
+        &mut g,
+        &Controls {
+            switch: Some(SWORD),
+            ..input()
+        },
+    );
+    assert_eq!(g.inspect + g.flash + g.recoil + g.loading, 0.);
 }
