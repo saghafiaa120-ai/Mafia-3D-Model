@@ -5,7 +5,7 @@ use crate::sim::{FRAG, GUN_COUNT, MOLOTOV, RPG, SWORD};
 use macroquad::prelude::{Color, Vec2};
 
 pub const PRESET_SLOTS: usize = 3;
-pub const SLOT_COUNT: usize = 10;
+pub const SLOT_COUNT: usize = 11;
 
 pub const SLOT_FINISH: usize = 0;
 pub const SLOT_PATTERN: usize = 1;
@@ -17,10 +17,11 @@ pub const SLOT_MAG: usize = 6;
 pub const SLOT_BLADE: usize = 7;
 pub const SLOT_GUARD: usize = 8;
 pub const SLOT_WRAP: usize = 9;
+pub const SLOT_SHEEN: usize = 10;
 
 pub const SLOT_NAMES: [&str; SLOT_COUNT] = [
     "Finish", "Pattern", "Accent", "Optic", "Muzzle", "Rail kit", "Magazine", "Blade", "Guard",
-    "Grip",
+    "Grip", "Polish",
 ];
 
 #[derive(Clone, Copy)]
@@ -143,9 +144,9 @@ const BLADES: [&str; 3] = ["Dusk sabre", "Quaternius rapier", "Highland claymore
 const GUARDS: [&str; 3] = ["Swept quillons", "Cross guard", "Cup guard"];
 const WRAPS: [&str; 4] = ["Leather wrap", "Cord wrap", "Ivory grip", "Wire wrap"];
 
-const FIREARM_SLOTS: [usize; 7] = [0, 1, 2, 3, 4, 5, 6];
-const SWORD_SLOTS: [usize; 6] = [0, 1, 2, 7, 8, 9];
-const THROWABLE_SLOTS: [usize; 3] = [0, 1, 2];
+const FIREARM_SLOTS: [usize; 8] = [0, 1, 2, 10, 3, 4, 5, 6];
+const SWORD_SLOTS: [usize; 7] = [0, 1, 2, 10, 7, 8, 9];
+const THROWABLE_SLOTS: [usize; 4] = [0, 1, 2, 10];
 
 pub fn slots(gun: usize) -> &'static [usize] {
     match gun {
@@ -164,6 +165,7 @@ pub fn option_count(slot: usize) -> usize {
         6 => 2,
         7 | 8 => 3,
         9 => 4,
+        SLOT_SHEEN => 3,
         _ => 1,
     }
 }
@@ -182,6 +184,7 @@ pub fn option_label(gun: usize, slot: usize, value: usize) -> &'static str {
         7 => BLADES[v],
         8 => GUARDS[v],
         9 => WRAPS[v],
+        SLOT_SHEEN => ["Satin", "Matte", "Mirror steel"][v],
         _ => "",
     }
 }
@@ -208,6 +211,7 @@ pub struct WeaponCustom {
     pub blade: u8,
     pub guard: u8,
     pub wrap: u8,
+    pub sheen: u8,
 }
 
 impl WeaponCustom {
@@ -223,6 +227,7 @@ impl WeaponCustom {
             SLOT_BLADE => self.blade,
             SLOT_GUARD => self.guard,
             SLOT_WRAP => self.wrap,
+            SLOT_SHEEN => self.sheen,
             _ => 0,
         }
     }
@@ -239,6 +244,7 @@ impl WeaponCustom {
             SLOT_BLADE => self.blade = v,
             SLOT_GUARD => self.guard = v,
             SLOT_WRAP => self.wrap = v,
+            SLOT_SHEEN => self.sheen = v,
             _ => {}
         }
     }
@@ -251,19 +257,17 @@ impl WeaponCustom {
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
-    /// Ten four-bit fields packed into ten hexadecimal digits.
+    /// Keep original slots in the low 40 bits so old loadouts decode as satin.
     pub fn code(&self) -> u64 {
-        [0usize, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        [SLOT_SHEEN, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
             .into_iter()
             .fold(0u64, |acc, slot| (acc << 4) | (self.get(slot) as u64 & 15))
     }
     pub fn from_code(code: u64) -> Self {
         let mut w = Self::default();
-        for slot in (0..SLOT_COUNT).rev() {
-            w.set(
-                slot,
-                ((code >> (4 * (SLOT_COUNT - 1 - slot))) & 15) as usize,
-            );
+        w.set(SLOT_SHEEN, ((code >> 40) & 15) as usize);
+        for slot in (0..10).rev() {
+            w.set(slot, ((code >> (4 * (9 - slot))) & 15) as usize);
         }
         w
     }
@@ -424,7 +428,10 @@ impl SkinUniforms {
                 a[2],
                 ACCENTS[(w.accent as usize) % ACCENTS.len()].strength,
             ],
-            pattern: [(w.pattern as usize % PATTERNS.len()) as f32, 1.0],
+            pattern: [
+                (w.pattern as usize % PATTERNS.len()) as f32,
+                [1., 0.18, 1.85][(w.sheen % 3) as usize],
+            ],
         }
     }
 }
@@ -447,6 +454,10 @@ pub fn cpu_skin(base: Color, w: &WeaponCustom, p: macroquad::prelude::Vec3) -> C
         c.g += (target[1] - c.g) * f.strength;
         c.b += (target[2] - c.b) * f.strength;
     }
+    let sheen = [1., 0.84, 1.15][(w.sheen % 3) as usize];
+    c.r *= sheen;
+    c.g *= sheen;
+    c.b *= sheen;
     if a.strength > 0. && !w.pattern.is_multiple_of(PATTERNS.len() as u8) {
         let mask = pattern_mask(w.pattern, p);
         let ac = accent_color(w.accent);
@@ -608,6 +619,7 @@ mod tests {
             blade: 2,
             guard: 2,
             wrap: 3,
+            sheen: 2,
         };
         let code = w.code();
         assert_eq!(WeaponCustom::from_code(code), w);

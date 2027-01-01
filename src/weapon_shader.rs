@@ -1,7 +1,10 @@
 //! One draw for the weapon and both arms. Only the bone palette and the
 //! cosmetic skin uniforms move per frame; finish and pattern stay on-GPU.
-use crate::customization::SkinUniforms;
-use macroquad::miniquad::{Comparison, PipelineParams, UniformDesc, UniformType};
+use crate::{
+    customization::SkinUniforms,
+    rig::{Program, Rig, View},
+};
+use macroquad::miniquad::{UniformDesc, UniformType};
 use macroquad::prelude::*;
 
 const VERT: &str = r#"#version 100
@@ -10,20 +13,21 @@ attribute vec2 texcoord;
 attribute vec4 color0;
 attribute vec4 normal;
 uniform mat4 Projection, Bones[BONE_COUNT];
-uniform vec3 Eye, KeyDir;
+uniform vec4 Eye, KeyDir;
 // Matching mediump qualifiers keep the driver's cross-stage link check happy;
 // the fragment stage declares these with its global mediump default.
 uniform mediump vec4 SkinTint, SkinAccent;
-uniform mediump vec2 SkinPattern;
+uniform mediump vec4 SkinPattern;
 varying lowp vec3 tint;
 varying mediump vec2 uv;
 varying highp vec3 local;
 varying lowp float weapon_mask;
+varying mediump vec4 surface;
 void main(){
     mat4 bone = Bones[int(normal.w+0.5)];
     vec3 p = (bone*vec4(position,1.0)).xyz;
-    vec3 n = normalize(mat3(bone)*normal.xyz);
-    vec3 v = normalize(Eye-p);
+    vec3 n = normalize(mat3(bone)*(normal.xyz-128.0));
+    vec3 v = normalize(Eye.xyz-p);
     float bone_id = normal.w;
     float textured = step(0.01,texcoord.x);
     float metal = textured * ((bone_id<1.5 || (bone_id>8.5 && bone_id<9.5)) ? 1.0 : 0.0);
@@ -31,16 +35,22 @@ void main(){
     local = position;
     vec3 base = color0.rgb / 255.0;
     vec3 light = mix(vec3(0.21,0.23,0.25),vec3(0.45,0.53,0.65),n.y*0.5+0.5);
-    light += vec3(0.88,0.82,0.73)*max(0.0,dot(n,KeyDir));
-    float spec = max(0.0,dot(n,normalize(v+KeyDir)));
+    light += vec3(0.88,0.82,0.73)*max(0.0,dot(n,KeyDir.xyz));
+    float spec = max(0.0,dot(n,normalize(v+KeyDir.xyz)));
     spec *= spec;
     spec *= spec;
     spec *= spec;
     spec *= spec;
-    spec *= spec;
+    spec *= mix(1.0,spec,clamp(SkinPattern.y-0.65,0.0,1.0));
     float edge = max(0.0,1.0-abs(dot(n,v)));
     float rim = edge*edge*edge;
     vec3 highlight = vec3(0.65,0.84,1.0)*rim*0.18 + vec3(1.0,0.91,0.77)*spec*0.36;
+    // Reflected strip lights follow the camera and follow the armory turntable.
+    vec3 refl=reflect(-v,n);
+    float strip=1.0-smoothstep(0.025,0.21,abs(refl.y-0.42));
+    highlight+=vec3(0.32,0.46,0.59)*strip*0.55 + vec3(0.19,0.12,0.06)*max(0.0,-refl.y);
+    highlight*=mix(0.56,SkinPattern.y,metal);
+    surface=vec4(rim,spec,step(1.5,bone_id)*step(bone_id,7.5)*textured,metal);
     vec3 shaded;
     if (weapon_mask > 0.5 && SkinTint.a > 0.001) {
         float lum = dot(base, vec3(0.299,0.587,0.114));
@@ -52,22 +62,25 @@ void main(){
         base = mix(base, shifted, SkinTint.a * (1.0 - keep));
     }
     shaded = (base*light + highlight*(0.2+0.8*metal))*(1.0+0.32*textured);
-    tint = shaded;
+    tint = shaded+vec3(1.0,0.55,0.19)*KeyDir.w*max(0.0,n.z*0.5+0.5)*0.25;
     if (bone_id>8.5 && base.r>0.90 && SkinTint.a < 0.001) tint = base;
     if (base.g>0.84 && base.r<0.7 && SkinTint.a < 0.001) tint = base;
     uv = texcoord;
     gl_Position = Projection*vec4(p,1.0);
+    // Reserve a near depth slice for the hands without stretching their FOV.
+    if(Eye.w>0.5) gl_Position.z=gl_Position.z*0.10-gl_Position.w*0.88;
 }"#;
 
 const FRAG: &str = r#"#version 100
 precision mediump float;
-uniform sampler2D Texture;
+uniform sampler2D Texture,Leather;
 uniform vec4 SkinTint, SkinAccent;
-uniform vec2 SkinPattern;
+uniform vec4 SkinPattern;
 varying lowp vec3 tint;
 varying mediump vec2 uv;
 varying highp vec3 local;
 varying lowp float weapon_mask;
+varying mediump vec4 surface;
 float pattern_mask(float mode, vec3 p) {
     if (mode < 0.5) return 0.0;
     if (mode < 1.5) {
@@ -106,52 +119,63 @@ void main(){
         vec3 accent = SkinAccent.rgb * (0.34 + l * 1.18) * tex;
         col = mix(col, accent, clamp(m, 0.0, 0.94));
     }
+    if(surface.z>0.5){
+        vec4 hide=texture2D(Leather,vec2(local.x+local.z*0.71,local.y-local.z*0.46)*8.0);
+        col*=0.75+hide.b*0.61+dot(hide.rg-0.5,vec2(-0.45,0.7));
+        col+=vec3(0.11,0.14,0.16)*(1.0-hide.a)*(surface.x+surface.y);
+    }
     gl_FragColor = vec4(col, 1.0);
 }"#;
 
-pub fn material(count: usize) -> Option<Material> {
-    let source = VERT.replace("BONE_COUNT", &count.to_string());
-    load_material(
-        ShaderSource::Glsl {
-            vertex: &source,
-            fragment: FRAG,
-        },
-        MaterialParams {
-            pipeline_params: PipelineParams {
-                depth_test: Comparison::LessOrEqual,
-                depth_write: true,
-                ..Default::default()
-            },
-            uniforms: vec![
-                UniformDesc::new("Bones", UniformType::Mat4).array(count),
-                UniformDesc::new("Eye", UniformType::Float3),
-                UniformDesc::new("KeyDir", UniformType::Float3),
-                UniformDesc::new("SkinTint", UniformType::Float4),
-                UniformDesc::new("SkinAccent", UniformType::Float4),
-                UniformDesc::new("SkinPattern", UniformType::Float2),
-            ],
-            ..Default::default()
-        },
-    )
-    .map_err(|e| eprintln!("Weapon shader unavailable, using CPU skinning: {e:?}"))
-    .ok()
+#[repr(C)]
+struct Pose<const N: usize> {
+    projection: Mat4,
+    bones: [Mat4; N],
+    eye: Vec4,
+    key: Vec4,
+    tint: [f32; 4],
+    accent: [f32; 4],
+    pattern: [f32; 4],
 }
-
-pub fn draw(
-    mat: &Material,
-    mesh: &Mesh,
-    bones: &[Mat4],
-    eye: Vec3,
-    key: Vec3,
-    skin: &SkinUniforms,
+pub fn material(count: usize) -> Option<Program> {
+    let mut uniforms = vec![
+        UniformDesc::new("Projection", UniformType::Mat4),
+        UniformDesc::new("Bones", UniformType::Mat4).array(count),
+    ];
+    uniforms.extend(
+        ["Eye", "KeyDir", "SkinTint", "SkinAccent", "SkinPattern"]
+            .map(|name| UniformDesc::new(name, UniformType::Float4)),
+    );
+    Program::new(
+        &VERT.replace("BONE_COUNT", &count.to_string()),
+        FRAG,
+        uniforms,
+        Some((
+            "Leather",
+            crate::surfaces::tile(include_bytes!("../assets/leather_white.png")),
+        )),
+    )
+}
+pub fn draw<const N: usize>(
+    program: &Program,
+    rig: &Rig,
+    bones: [Mat4; N],
+    view: &View,
+    key: Vec4,
+    skin: SkinUniforms,
+    held: bool,
 ) {
-    mat.set_uniform_array("Bones", bones);
-    mat.set_uniform("Eye", eye);
-    mat.set_uniform("KeyDir", key);
-    mat.set_uniform("SkinTint", skin.tint);
-    mat.set_uniform("SkinAccent", skin.accent);
-    mat.set_uniform("SkinPattern", skin.pattern);
-    gl_use_material(mat);
-    draw_mesh(mesh);
-    gl_use_default_material();
+    program.submit(
+        view,
+        rig,
+        &Pose {
+            projection: view.projection,
+            bones,
+            eye: view.eye.extend(held as u8 as f32),
+            key,
+            tint: skin.tint,
+            accent: skin.accent,
+            pattern: [skin.pattern[0], skin.pattern[1], 0., 0.],
+        },
+    );
 }

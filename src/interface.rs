@@ -1305,9 +1305,9 @@ impl Hud {
         self.frame(938., 92., 318., 600., 0x2c464f, 0.9, 1.);
         self.small(952., 114., "FITTINGS");
         self.txt(952., 143., 23., GUNS[gun].0, WHITE_INK, false);
-        let slot_y = 166.;
+        let slot_y = 154.;
         for (row, &s) in slots.iter().enumerate() {
-            let y = slot_y + row as f32 * 31.;
+            let y = slot_y + row as f32 * 28.;
             let active = s == slot;
             let hover = self.hover(952., y, 290., 26.);
             let bg = if active {
@@ -1335,7 +1335,7 @@ impl Hud {
                 view.slot = s;
             }
         }
-        let opt_y = slot_y + slots.len() as f32 * 31. + 24.;
+        let opt_y = slot_y + slots.len() as f32 * 28. + 24.;
         self.small(952., opt_y - 8., "OPTIONS   /   LEFT + RIGHT");
         let count = customization::option_count(slot);
         let current = style.get(slot) as usize % count.max(1);

@@ -726,10 +726,7 @@ fn far_guard(mesh: &Mesh) -> Mesh {
 
 struct GuardCache {
     model: Model,
-    mesh: Mesh,
-    distant: Mesh,
-    far: Mesh,
-    shader: Option<Material>,
+    gpu: Option<(crate::rig::Program, [crate::rig::Rig; 3])>,
     fallback: Skin,
     uv: Vec<Vec2>,
 }
@@ -789,16 +786,25 @@ impl GuardCache {
         );
         let mesh = model.skinned_mesh(&uv, atlas.clone());
         let distant = compact_face(&mesh, base as usize, model.idx.len() - indices);
+        let gpu = crate::guard_shader::material().map(|program| {
+            let rigs = [
+                program.upload(&mesh),
+                program.upload(&distant),
+                program.upload(&far_guard(&distant)),
+            ];
+            (program, rigs)
+        });
+        if gpu.is_some() {
+            model = Model::new();
+            uv = vec![];
+        }
         let mut fallback = Skin::new(&model);
         fallback.mesh.texture = Some(atlas);
         Self {
             model,
             uv,
-            mesh,
-            far: far_guard(&distant),
-            distant,
+            gpu,
             fallback,
-            shader: crate::guard_shader::material(),
         }
     }
 }
@@ -1099,13 +1105,29 @@ pub fn hit_pose(e: &Guard, time: f32, eye: Vec3, dir: Vec3) -> Option<(f32, f32)
 pub fn guard(
     e: &Guard,
     time: f32,
-    view: Vec3,
+    frame: &crate::rig::View,
     lighting: &Lighting,
     projection_scale: f32,
     shadows: bool,
 ) {
+    let view = frame.eye;
     let pose = guard_pose(e, time);
     if shadows {
+        if view.distance_squared(e.p) < 16. * 16. && e.hp > 0. {
+            let dir = lighting.key_dir;
+            let cast = vec3(-dir.x, 0., -dir.z).normalize_or_zero();
+            draw_shadow(
+                pose.shadow_center + cast * 0.36,
+                0.23,
+                0.68,
+                cast.x.atan2(cast.z),
+            );
+            for foot in e.stride.feet {
+                if foot.y - e.p.y < 0.08 {
+                    draw_shadow(foot + Vec3::Y * 0.012, 0.12, 0.22, -e.yaw);
+                }
+            }
+        }
         draw_shadow(
             pose.shadow_center,
             pose.shadow_rx,
@@ -1121,16 +1143,18 @@ pub fn guard(
         } else {
             0.
         };
-        if let Some(mat) = &cache.shader {
-            let distance2 = view.distance_squared(e.p) * projection_scale * projection_scale;
-            let mesh = if distance2 > 23. * 23. {
-                &cache.far
-            } else if distance2 > 16. * 16. {
-                &cache.distant
-            } else {
-                &cache.mesh
-            };
-            crate::guard_shader::draw(mat, mesh, &pose.bones, lighting, e.p, view, offset);
+        if let Some((program, rigs)) = &cache.gpu {
+            let d = view.distance_squared(e.p) * projection_scale * projection_scale;
+            let level = usize::from(d > 16. * 16.) + usize::from(d > 23. * 23.);
+            crate::guard_shader::draw(
+                program,
+                &rigs[level],
+                pose.bones,
+                lighting,
+                e.p,
+                frame,
+                offset,
+            );
         } else {
             cache
                 .fallback
@@ -4381,12 +4405,43 @@ pub fn display_weapon(id: usize, style: &WeaponCustom) {
             .as_ref()
             .is_none_or(|(gun, c, _)| *gun != id || *c != code)
         {
-            let mut mesh = display_mesh(&cache.models[id], id, style);
-            mesh.texture = cache.skins[id].mesh.texture.clone();
+            let actual = if cache.shader.is_some() {
+                *style
+            } else {
+                WeaponCustom::default()
+            };
+            let mut mesh = display_mesh(&cache.models[id], id, &actual);
+            mesh.texture = Some(cache.atlas.clone());
             cache.display = Some((id, code, mesh));
         }
         draw_mesh(&cache.display.as_ref().unwrap().2);
     });
+}
+
+fn magazine_origin(id: usize) -> Vec3 {
+    match id {
+        RPG => vec3(0., 0., -0.569),
+        1 => vec3(0., -0.075, 0.045),
+        _ => vec3(0., -0.04, -0.16),
+    }
+}
+fn framing(model: &Model, id: usize) -> (Vec3, f32) {
+    let mount = magazine_origin(id);
+    let mut min = Vec3::splat(f32::INFINITY);
+    let mut max = Vec3::splat(f32::NEG_INFINITY);
+    for (i, &bone) in model.bone.iter().enumerate() {
+        if matches!(bone, V_WEAPON | V_MAG | V_BOLT) {
+            let p = model.pos[i] + if bone == V_MAG { mount } else { Vec3::ZERO };
+            min = min.min(p);
+            max = max.max(p);
+        }
+    }
+    if !min.is_finite() {
+        return (Vec3::ZERO, 1.);
+    }
+    let center = (min + max) * 0.5;
+    let extent = (max - min).max_element().max(0.2);
+    (center, 1.65 / extent)
 }
 
 struct PreviewMesh {
@@ -4404,26 +4459,8 @@ fn preview_mesh(model: &Model, id: usize, style: &WeaponCustom, atlas: Option<Te
         indices: vec![],
         texture: atlas,
     };
-    let mount = match id {
-        RPG => vec3(0., 0., -0.569),
-        1 => vec3(0., -0.075, 0.045),
-        _ => vec3(0., -0.04, -0.16),
-    };
-    let mut min = Vec3::splat(f32::INFINITY);
-    let mut max = Vec3::splat(f32::NEG_INFINITY);
-    for (i, &bone) in model.bone.iter().enumerate() {
-        if matches!(bone, V_WEAPON | V_MAG | V_BOLT) {
-            let p = model.pos[i] + if bone == V_MAG { mount } else { Vec3::ZERO };
-            min = min.min(p);
-            max = max.max(p);
-        }
-    }
-    if !min.is_finite() {
-        return mesh;
-    }
-    let center = (min + max) * 0.5;
-    let extent = (max - min).max_element().max(0.2);
-    let scale = 1.58 / extent;
+    let mount = magazine_origin(id);
+    let (center, scale) = framing(model, id);
     let key = vec3(-0.42, 0.78, 0.58).normalize();
     let rim = vec3(0.52, 0.78, 0.96).normalize();
     let mut ids = vec![u16::MAX; model.pos.len()];
@@ -4462,10 +4499,39 @@ fn preview_mesh(model: &Model, id: usize, style: &WeaponCustom, atlas: Option<Te
 
 /// Draw the selected weapon centred at the origin in armory view space.
 /// The armory camera orbits around the world origin.
-pub fn armory_preview(id: usize, style: &WeaponCustom, yaw: f32, pitch: f32, zoom: f32) {
+pub fn armory_preview(
+    id: usize,
+    style: &WeaponCustom,
+    yaw: f32,
+    pitch: f32,
+    zoom: f32,
+    frame: &crate::rig::View,
+) {
     VM.with(|cell| {
         let mut cache = cell.borrow_mut();
         cache.sync(id, style);
+        let m = Mat4::from_translation(vec3(0., 0.03, 0.))
+            * Mat4::from_scale(Vec3::splat(zoom))
+            * Mat4::from_rotation_y(yaw)
+            * Mat4::from_rotation_x(pitch);
+        if let (Some(program), Some(rig)) = (&cache.shader, &cache.rigs[id]) {
+            let (center, scale) = cache.bounds[id];
+            let root = m * Mat4::from_scale(Vec3::splat(scale)) * Mat4::from_translation(-center);
+            let mut bones = [Mat4::from_translation(Vec3::Y * 90.); VBONES];
+            bones[V_WEAPON as usize] = root;
+            bones[V_MAG as usize] = root * Mat4::from_translation(magazine_origin(id));
+            bones[V_BOLT as usize] = root;
+            crate::weapon_shader::draw(
+                program,
+                rig,
+                bones,
+                frame,
+                vec3(-0.42, 0.78, 0.58).normalize().extend(0.),
+                customization::SkinUniforms::from_custom(style),
+                false,
+            );
+            return;
+        }
         let code = style.code();
         if cache
             .preview
@@ -4473,7 +4539,7 @@ pub fn armory_preview(id: usize, style: &WeaponCustom, yaw: f32, pitch: f32, zoo
             .is_none_or(|p| p.gun != id || p.code != code)
         {
             let atlas = cache.skins[id].mesh.texture.clone();
-            let mesh = preview_mesh(&cache.models[id], id, style, atlas);
+            let mesh = preview_mesh(&cache.models[id], id, &WeaponCustom::default(), atlas);
             cache.preview = Some(PreviewMesh {
                 gun: id,
                 code,
@@ -4481,10 +4547,6 @@ pub fn armory_preview(id: usize, style: &WeaponCustom, yaw: f32, pitch: f32, zoo
             });
         }
         let preview = cache.preview.as_ref().unwrap();
-        let m = Mat4::from_translation(vec3(0., 0.03, 0.))
-            * Mat4::from_scale(Vec3::splat(zoom))
-            * Mat4::from_rotation_y(yaw)
-            * Mat4::from_rotation_x(pitch);
         transformed(m, || draw_mesh(&preview.mesh));
     });
 }
@@ -4495,7 +4557,9 @@ struct VmCache {
     models: [Model; GUN_COUNT],
     skins: [Skin; GUN_COUNT],
     custom: [WeaponCustom; GUN_COUNT],
-    shader: Option<Material>,
+    shader: Option<crate::rig::Program>,
+    rigs: [Option<crate::rig::Rig>; GUN_COUNT],
+    bounds: [(Vec3, f32); GUN_COUNT],
     preview: Option<PreviewMesh>,
     atlas: Texture2D,
 }
@@ -4505,25 +4569,42 @@ impl VmCache {
         let mut normalized = *style;
         normalized.normalize();
         if self.models[id].pos.is_empty() || self.custom[id] != normalized {
+            let old = self.custom[id];
             self.custom[id] = normalized;
-            self.rebuild(id);
+            // Paint and polish are uniforms on the GPU. Only fittings need geometry.
+            if self.shader.is_none()
+                || self.rigs[id].is_none()
+                || (WeaponCustom {
+                    finish: normalized.finish,
+                    pattern: normalized.pattern,
+                    accent: normalized.accent,
+                    sheen: normalized.sheen,
+                    ..old
+                })
+                .code()
+                    != normalized.code()
+            {
+                self.rebuild(id);
+            }
         }
     }
     fn rebuild(&mut self, id: usize) {
         let style = &self.custom[id];
         let model = vm_model_custom(id, style);
+        self.bounds[id] = framing(&model, id);
         let uv: Vec<_> = (0..model.pos.len())
             .map(|i| weapon_uv(&model, i, id))
             .collect();
         // The shader skins the GPU mesh from raw colours; the fallback
         // material needs the finish/pattern baked into its vertex colours.
-        let mesh = if self.shader.is_none() {
-            bake_cpu_skin(&model, style).skinned_mesh(&uv, self.atlas.clone())
+        let mesh = model.skinned_mesh(&uv, self.atlas.clone());
+        if let Some(program) = &self.shader {
+            self.rigs[id] = Some(program.upload(&mesh));
+            self.models[id] = model;
         } else {
-            model.skinned_mesh(&uv, self.atlas.clone())
-        };
-        self.skins[id] = Skin { mesh, spec: 0.34 };
-        self.models[id] = model;
+            self.skins[id] = Skin { mesh, spec: 0.34 };
+            self.models[id] = bake_cpu_skin(&model, style);
+        }
         if self.display.as_ref().is_some_and(|(gun, _, _)| *gun == id) {
             self.display = None;
         }
@@ -4541,7 +4622,7 @@ thread_local! {
         let models = std::array::from_fn(|_| Model::new());
         let skins=std::array::from_fn(|_| Skin{mesh:Mesh{vertices:vec![],indices:vec![],texture:None},spec:0.34});
         let airborne=std::array::from_fn(|i|airborne_mesh(i as u8,atlas.clone()));
-        std::cell::RefCell::new(VmCache { display:None, models, skins, custom, airborne, shader, preview:None, atlas })
+        std::cell::RefCell::new(VmCache {bounds:[(Vec3::ZERO,1.);GUN_COUNT],rigs:std::array::from_fn(|_|None), display:None, models, skins, custom, airborne, shader, preview:None, atlas })
     };
 }
 
@@ -4735,12 +4816,13 @@ fn throw_pose(rest: Pose, id: usize, t: f32) -> Pose {
 pub fn viewmodel(
     g: &Game,
     time: f32,
-    cam_pos: Vec3,
+    frame: &crate::rig::View,
     cam_dir: Vec3,
     cam_up: Vec3,
     lighting: &Lighting,
     style: &WeaponCustom,
 ) {
+    let cam_pos = frame.eye;
     let right = cam_dir.cross(cam_up).normalize();
     let up = right.cross(cam_dir).normalize();
     let cam = Mat4::from_cols(
@@ -4759,9 +4841,17 @@ pub fn viewmodel(
         let cache = &mut *cache;
         let skin = &mut cache.skins[g.gun];
         let key = (-cam_dir * 0.7 + cam_up * 0.55 - right * 0.35).normalize();
-        if let Some(mat) = &cache.shader {
+        if let (Some(mat), Some(rig)) = (&cache.shader, &cache.rigs[g.gun]) {
             let uniforms = crate::customization::SkinUniforms::from_custom(style);
-            crate::weapon_shader::draw(mat, &skin.mesh, &bones, cam_pos, key, &uniforms);
+            crate::weapon_shader::draw(
+                mat,
+                rig,
+                bones,
+                frame,
+                key.extend((g.flash / 0.065).clamp(0., 1.)),
+                uniforms,
+                true,
+            );
             return;
         }
         let mut vl = lighting.clone();

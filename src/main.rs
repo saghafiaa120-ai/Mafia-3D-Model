@@ -19,6 +19,7 @@ mod portrait;
 mod post;
 mod profile;
 mod props;
+mod rig;
 mod scenery;
 mod sim;
 mod sound;
@@ -436,6 +437,11 @@ fn render(
         } else {
             &scene.lighting
         };
+        let frame = rig::View {
+            projection,
+            target: &post.rt,
+            eye: cam_pos,
+        };
         let lod = if detail {
             [1.32, 1.15, 1., 0.82][quality]
         } else {
@@ -450,7 +456,7 @@ fn render(
                     campaign::hidden_guard(g.site.structures(), cam_pos, e.p)
                 };
                 if !hidden {
-                    actors::guard(e, g.timer, cam_pos, lighting, projection_scale, shadows);
+                    actors::guard(e, g.timer, &frame, lighting, projection_scale, shadows);
                 }
             }
         }
@@ -485,7 +491,7 @@ fn render(
         actors::airborne(&g.shells);
         let style = &p.custom.weapons[g.gun.min(GUN_COUNT - 1)];
         if g.debug_cam.is_none() && g.scope() < 0.5 {
-            actors::viewmodel(g, t, cam_pos, cam_dir, cam_up, lighting, style);
+            actors::viewmodel(g, t, &frame, cam_dir, cam_up, lighting, style);
         }
         if particles {
             burst::draw(&g.blasts, &g.particles, &camera, detail);
@@ -615,7 +621,18 @@ fn render(
         }
         let gun = armory.gun.min(GUN_COUNT - 1);
         let style = &p.custom.weapons[gun];
-        actors::armory_preview(gun, style, armory.yaw, armory.pitch, armory.zoom);
+        actors::armory_preview(
+            gun,
+            style,
+            armory.yaw,
+            armory.pitch,
+            armory.zoom,
+            &rig::View {
+                projection: macroquad::camera::Camera::matrix(&camera),
+                target: &post.rt,
+                eye: camera.position,
+            },
+        );
         set_default_camera();
         let params = PostParams {
             time: t,
