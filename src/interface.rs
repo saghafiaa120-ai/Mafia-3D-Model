@@ -407,17 +407,12 @@ impl Hud {
         self.rect(32., 26., 380., 76., PANEL, 0.88);
         self.rect(32., 26., 4., 76., GOLD, 1.);
         if g.free {
-            self.small(49., 52., "FREE ROAM   /   ENDLESS PATROL   /   OPEN SECTOR");
+            self.small(49., 52., "FREE ROAM   /   ENDLESS PATROL");
         } else {
             self.small(
                 49.,
                 52.,
-                &format!(
-                    "FIELD ORDER  0{} / 0{}  /  {}",
-                    g.op + 1,
-                    OPS.len(),
-                    op.site
-                ),
+                &format!("ORDER  0{} / 0{}  /  {}", g.op + 1, OPS.len(), op.site),
             );
         }
         self.txt(49., 82., 25., g.objective(), WHITE_INK, false);
@@ -1278,10 +1273,10 @@ impl Hud {
         self.draw_emblem();
         self.small(100., 50., "SIGNAL SECTION   /   THE ARMORY");
         self.txt(
-            326.,
+            420.,
             51.,
             15.,
-            "COSMETIC WORKBENCH   /   DRAG TO ROTATE   /   WHEEL TO ZOOM   /   Q E CYCLE",
+            "DRAG TO ROTATE   /   WHEEL TO ZOOM   /   Q E CYCLE",
             MUTED,
             true,
         );
