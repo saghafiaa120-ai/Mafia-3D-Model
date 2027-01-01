@@ -1,5 +1,6 @@
 use crate::customization::{self, WeaponCustom};
 use crate::geometry::*;
+use crate::hands::Grip;
 use crate::motion::two_bone_ik;
 use crate::sim::*;
 use macroquad::prelude::*;
@@ -367,7 +368,7 @@ fn guard_model() -> Model {
             farm,
             vec3(0., 0.02, 0.),
             vec3(0., -0.24, 0.),
-            vec2(0.068, 0.066),
+            vec2(0.062, 0.059),
             &[(0., 0.98), (0.25, 1.0), (0.85, 0.86), (1., 0.84)],
             10,
             CLOTH,
@@ -1202,9 +1203,8 @@ const V_LHAND: u8 = 6;
 const V_RHAND: u8 = 7;
 const V_INJ: u8 = 8;
 const V_BOLT: u8 = 9;
-const V_FINGERS: u8 = 10;
-const V_FEED: u8 = 11;
-const VBONES: usize = 12;
+const V_FEED: u8 = 10;
+const VBONES: usize = 11;
 
 const SLEEVE: u32 = 0x2c3c55;
 const CUFF: u32 = 0xa8a294;
@@ -1215,7 +1215,8 @@ const VM_MUZZLE_Z: [f32; GUN_COUNT] = [0.82, 0.275, 0.97, 0.3, 0.1, 0.1, 0.48, 0
 /// Forward offset of the weapon in full ADS (camera space, negative = forward).
 const VM_ADS_Z: f32 = -0.62;
 /// Wrist anchor for the support hand wrapped around the shotgun pump.
-const SHOTGUN_SUPPORT: Vec3 = Vec3::new(-0.016, -0.068, -0.395);
+const SHOTGUN_SUPPORT: Vec3 = Vec3::new(-0.076, -0.035, -0.404);
+const SHOTGUN_WRIST: Vec3 = Vec3::new(0.049, -0.052, 0.121);
 /// Rearward travel of the pump fore-end during the pump cycle.
 const SHOTGUN_PUMP_TRAVEL: f32 = 0.105;
 
@@ -2144,99 +2145,11 @@ fn shotgun_into(m: &mut Model) {
     );
 }
 
-const SWORD_WRIST: Vec3 = Vec3::new(0.054, -0.055, 0.037);
+// Centre the fitted wrap on the oval hilt. The wrist is turned out so
+// the blade exits between the index finger and thumb.
+const SWORD_WRIST: Vec3 = Vec3::new(0.044, 0.0737, 0.006);
+const HILT_ROLL: f32 = -0.78;
 const SWORD_TIP: Vec3 = Vec3::new(0., 0.006, -0.826);
-
-/// The blade runs along -Z. Build the closed glove around the grip, with
-/// the index finger beside the guard and the little finger at the pommel.
-fn sword_glove(m: &mut Model) {
-    let local = |x, y, z| vec3(x, y, z) - SWORD_WRIST;
-    let leather = 0x465052;
-    let pad = 0x2a3438;
-    m.ellipsoid(
-        V_RHAND,
-        local(0.036, -0.009, 0.012),
-        vec3(0.029, 0.039, 0.056),
-        12,
-        7,
-        pad,
-    );
-    m.shell(
-        V_RHAND,
-        local(0.049, -0.008, 0.012),
-        Vec3::ZERO,
-        vec2(0.031, 0.032),
-        &[(0., 1.12), (0.7, 1.), (1., 0.94)],
-        12,
-        pad,
-    );
-    let mut digit = |nodes: [Vec3; 5], width: f32, thumb: bool| {
-        for (i, pair) in nodes.windows(2).enumerate() {
-            let axis = (pair[1] - pair[0]).normalize();
-            m.shell(
-                V_RHAND,
-                pair[0] - axis * 0.004,
-                pair[1] + axis * 0.004,
-                Vec2::splat(width),
-                &[
-                    (0., 0.8),
-                    (0.23, 1.),
-                    (0.8, 0.97),
-                    (1., if i == 3 { 0.42 } else { 0.84 }),
-                ],
-                8,
-                [leather, leather, 0xb27355, 0xca8766][i],
-            );
-        }
-        m.ellipsoid(V_RHAND, nodes[4], Vec3::splat(width * 0.88), 9, 6, 0xc07b58);
-        if !thumb {
-            m.ellipsoid(
-                V_RHAND,
-                nodes[4] + vec3(-width * 0.81, 0.004, 0.),
-                vec3(0.0016, 0.006, 0.005),
-                7,
-                4,
-                0xd79c7d,
-            );
-        }
-    };
-    for (j, w) in [0.0125, 0.0127, 0.012, 0.011].into_iter().enumerate() {
-        let z = -0.030 + j as f32 * 0.023;
-        let curl = [0.001, -0.002, 0.002, 0.006][j];
-        digit(
-            [
-                local(0.039, -0.002, z),
-                local(0.031, 0.029 - 0.001 * j as f32, z),
-                local(-0.005, 0.040 - 0.002 * j as f32, z + 0.002),
-                local(-0.026 + curl, 0.018 - curl, z + 0.005),
-                local(-0.024 + curl, -0.013 + curl, z + 0.006),
-            ],
-            w,
-            false,
-        );
-    }
-    digit(
-        [
-            local(0.032, -0.029, 0.032),
-            local(0.003, -0.037, 0.008),
-            local(-0.026, -0.029, -0.016),
-            local(-0.046, -0.008, -0.029),
-            local(-0.044, 0.016, -0.021),
-        ],
-        0.014,
-        true,
-    );
-    for j in 0..4 {
-        m.ellipsoid(
-            V_RHAND,
-            local(0.046, 0.012, -0.031 + j as f32 * 0.023),
-            vec3(0.012, 0.015, 0.009),
-            7,
-            4,
-            0x353c3e,
-        );
-    }
-}
 
 fn sword_into(m: &mut Model, style: &WeaponCustom) {
     // Full-tang sabre with a wrapped oval grip and brass ferrules. The
@@ -3679,282 +3592,11 @@ fn rpg_into(m: &mut Model) {
     }
 }
 
-// Each finger curves around the grip in three tapered sections. Both hands
-// share the wrist transforms used by the two-bone arm solver.
-fn gloves(m: &mut Model, id: usize) {
-    let leather = 0x5c6262;
-    let trim = 0x969b94;
-    let palm = 0x353c3e;
-    let finger = |m: &mut Model, bone, points: [Vec3; 4], radius: f32| {
-        for (i, ends) in points.windows(2).enumerate() {
-            let axis = (ends[1] - ends[0]).normalize_or_zero();
-            let r = radius * (1. - 0.07 * i as f32);
-            m.shell(
-                bone,
-                ends[0] - axis * 0.004,
-                ends[1] + axis * 0.004,
-                vec2(r, r * 0.94),
-                &[
-                    (0., 0.74),
-                    (0.2, 1.),
-                    (0.75, 0.98),
-                    (1., if i == 2 { 0.42 } else { 0.85 }),
-                ],
-                7,
-                [leather, palm, 0x444c4e][i],
-            );
-        }
-    };
-    if id == SWORD {
-        sword_glove(m);
-    } else if matches!(id, FRAG | MOLOTOV) {
-        // A cylindrical grip. Local wrist origin stays fixed as the four
-        // fingertips rotate out around a common row of knuckles.
-        m.ellipsoid(
-            V_RHAND,
-            vec3(0.012, 0.036, -0.05),
-            vec3(0.028, 0.052, 0.045),
-            12,
-            7,
-            palm,
-        );
-        for j in 0..4 {
-            let y = 0.005 + j as f32 * 0.022;
-            let reach = if id == FRAG && (j == 0 || j == 3) {
-                0.01
-            } else {
-                0.
-            };
-            finger(
-                m,
-                V_FINGERS,
-                [
-                    vec3(0.013, y, -0.081),
-                    vec3(-0.004, y, -0.115 + reach),
-                    vec3(-0.046, y, -0.128 + reach),
-                    vec3(-0.085, y + 0.002, -0.093 + reach),
-                ],
-                0.011,
-            );
-            m.ellipsoid(
-                V_RHAND,
-                vec3(0.02, y, -0.078),
-                vec3(0.013, 0.011, 0.014),
-                8,
-                4,
-                leather,
-            );
-        }
-        finger(
-            m,
-            V_RHAND,
-            [
-                vec3(0.006, 0.052, -0.025),
-                vec3(-0.028, 0.068, -0.024),
-                vec3(-0.068, 0.078, -0.041),
-                vec3(-0.078, 0.07, -0.067),
-            ],
-            0.014,
-        );
-    } else {
-        m.ellipsoid(
-            V_RHAND,
-            vec3(0.021, 0.034, -0.047),
-            vec3(0.031, 0.05, 0.055),
-            12,
-            7,
-            palm,
-        );
-        m.ellipsoid(
-            V_RHAND,
-            vec3(0.041, 0.039, -0.054),
-            vec3(0.014, 0.041, 0.037),
-            10,
-            5,
-            leather,
-        );
-        for j in 0..4 {
-            let y = 0.005 + j as f32 * 0.021;
-            let z = if j == 3 && (id < SWORD || id == SHOTGUN) {
-                -0.129
-            } else {
-                -0.105 + (j as f32 - 2.).abs() * 0.004
-            };
-            finger(
-                m,
-                if j == 3 && is_firearm(id) {
-                    V_FINGERS
-                } else {
-                    V_RHAND
-                },
-                [
-                    vec3(0.034, y, -0.064),
-                    vec3(0.021, y + 0.003, z),
-                    vec3(-0.02, y, z - 0.007),
-                    vec3(-0.043, y - 0.003, z + 0.018),
-                ],
-                0.011,
-            );
-            m.ellipsoid(
-                V_RHAND,
-                vec3(0.038, y, -0.078),
-                vec3(0.013, 0.01, 0.013),
-                7,
-                4,
-                trim,
-            );
-        }
-        finger(
-            m,
-            V_RHAND,
-            [
-                vec3(0.016, 0.046, -0.024),
-                vec3(-0.018, 0.063, -0.034),
-                vec3(-0.041, 0.067, -0.048),
-                vec3(-0.046, 0.058, -0.078),
-            ],
-            0.016,
-        );
-    }
-    let free_hand = matches!(id, SWORD | FRAG | MOLOTOV);
-    if free_hand {
-        // Relaxed, palm down. Thumb on the medial side, with the little
-        // finger shorter and more tightly curled than the index.
-        m.shell(
-            V_LHAND,
-            vec3(0., 0., 0.015),
-            vec3(0., 0.004, -0.11),
-            vec2(0.045, 0.027),
-            &[(0., 0.8), (0.14, 0.9), (0.43, 1.), (0.79, 1.02), (1., 0.74)],
-            14,
-            palm,
-        );
-        m.ellipsoid(
-            V_LHAND,
-            vec3(0., 0.023, -0.059),
-            vec3(0.039, 0.012, 0.042),
-            12,
-            6,
-            0x485455,
-        );
-        for (i, length) in [0.061, 0.078, 0.086, 0.081].into_iter().enumerate() {
-            let x = (i as f32 - 1.5) * 0.021;
-            let root = vec3(x, 0.006, -0.092 + x.abs() * 0.22);
-            let bend = 0.49 - 0.11 * i as f32 + if id == SWORD { 0.17 } else { 0. };
-            let mut joints = [root; 4];
-            for j in 0..3 {
-                let a = bend + j as f32 * 0.46;
-                let axis = vec3(x * 5.2, -a.sin(), -a.cos());
-                joints[j + 1] = joints[j] + axis * length * [0.43, 0.32, 0.25][j];
-            }
-            finger(m, V_LHAND, joints, if i == 0 { 0.0097 } else { 0.011 });
-            m.ellipsoid(
-                V_LHAND,
-                root + Vec3::Y * 0.014,
-                vec3(0.0105, 0.010, 0.016),
-                8,
-                4,
-                0x232e33,
-            );
-            m.boxc(
-                V_LHAND,
-                vec3(x * 0.85, 0.034 - x.abs() * 0.13, -0.061),
-                vec3(0.003, 0.002, 0.022),
-                0x6a726a,
-            );
-        }
-        m.ellipsoid(
-            V_LHAND,
-            vec3(0.033, -0.006, -0.048),
-            vec3(0.02, 0.019, 0.032),
-            9,
-            5,
-            palm,
-        );
-        finger(
-            m,
-            V_LHAND,
-            [
-                vec3(0.033, -0.002, -0.033),
-                vec3(0.057, -0.011, -0.058),
-                vec3(0.079, -0.011, -0.077),
-                vec3(0.085, -0.028, -0.094),
-            ],
-            0.014,
-        );
-    } else {
-        m.ellipsoid(
-            V_LHAND,
-            vec3(0., 0.039, -0.046),
-            vec3(0.043, 0.035, 0.062),
-            12,
-            7,
-            palm,
-        );
-        m.ellipsoid(
-            V_LHAND,
-            vec3(-0.026, 0.048, -0.057),
-            vec3(0.019, 0.03, 0.046),
-            10,
-            6,
-            leather,
-        );
-        for j in 0..4 {
-            let z = -0.093 + j as f32 * 0.021;
-            let h = 0.103 - (j as f32 - 1.).abs() * 0.006;
-            finger(
-                m,
-                V_LHAND,
-                [
-                    vec3(0., 0.034, z),
-                    vec3(0.045, 0.043, z),
-                    vec3(0.062, 0.07, z),
-                    vec3(0.058, h, z),
-                ],
-                0.011,
-            );
-            m.ellipsoid(
-                V_LHAND,
-                vec3(-0.037, 0.063, z),
-                vec3(0.009, 0.015, 0.009),
-                7,
-                4,
-                0x838981,
-            );
-        }
-        finger(
-            m,
-            V_LHAND,
-            [
-                vec3(-0.023, 0.046, -0.013),
-                vec3(-0.037, 0.078, -0.037),
-                vec3(-0.025, 0.097, -0.068),
-                vec3(-0.019, 0.108, -0.099),
-            ],
-            0.015,
-        );
-    }
-    for bone in [V_LHAND, V_RHAND] {
-        if (id == SWORD && bone == V_RHAND) || (free_hand && bone == V_LHAND) {
-            continue;
-        }
-        m.shell(
-            bone,
-            vec3(0., -0.008, 0.012),
-            vec3(0., 0.035, -0.047),
-            vec2(0.041, 0.036),
-            &[(0., 0.9), (0.3, 1.), (1., 0.83)],
-            12,
-            palm,
-        );
-    }
-}
-
 // Forearm-local metres. The band is fitted around the glove, between
 // the shirt cuff and the wrist joint, and follows the same bone throughout.
 const FOREARM_LENGTH: f32 = 0.285;
 const WATCH_Y: f32 = -(FOREARM_LENGTH - 0.029);
-const WRIST_RADIUS: f32 = 0.038;
+const WRIST_RADIUS: f32 = 0.029;
 const BAND_RADIUS: f32 = WRIST_RADIUS + 0.002;
 const DIAL_RADIUS: f32 = 0.022;
 
@@ -4320,7 +3962,6 @@ fn vm_model_custom(id: usize, style: &WeaponCustom) -> Model {
     );
     fittings(&mut m, id);
     apply_attachments(&mut m, id, style);
-    gloves(&mut m, id);
     // Sleeves: upper arms along -Y from shoulder, forearms along -Y from elbow.
     for (arm, fore) in [(V_LARM, V_LFORE), (V_RARM, V_RFORE)] {
         m.shell(
@@ -4336,7 +3977,7 @@ fn vm_model_custom(id: usize, style: &WeaponCustom) -> Model {
             fore,
             vec3(0., 0.02, 0.),
             vec3(0., -0.214, 0.),
-            vec2(0.068, 0.066),
+            vec2(0.062, 0.059),
             &[
                 (0., 0.94),
                 (0.12, 1.04),
@@ -4353,36 +3994,70 @@ fn vm_model_custom(id: usize, style: &WeaponCustom) -> Model {
             14,
             SLEEVE,
         );
-        for y in [-0.186, -0.201] {
-            m.shell(
-                fore,
-                vec3(0., y, 0.),
-                vec3(0., y - 0.004, 0.),
-                vec2(0.054, 0.053),
-                &[(0., 0.94), (0.4, 1.), (1., 0.96)],
-                14,
-                0x202c40,
-            );
-        }
+        // A rolled edge and inset linen cuff hide the sleeve cap at high flexion.
         m.shell(
             fore,
-            vec3(0., -0.207, 0.),
-            vec3(0., -0.228, 0.),
-            vec2(0.048, 0.046),
-            &[(0., 1.), (0.83, 0.94), (1., 0.9)],
-            16,
+            -Vec3::Y * 0.202,
+            -Vec3::Y * 0.219,
+            vec2(0.045, 0.043),
+            &[(0., 1.), (0.40, 1.04), (0.8, 1.03), (1., 0.91)],
+            18,
+            0x202d40,
+        );
+        m.shell(
+            fore,
+            -Vec3::Y * 0.211,
+            -Vec3::Y * 0.233,
+            vec2(0.041, 0.040),
+            &[
+                (0., 1.),
+                (0.79, 0.95),
+                (0.86, 0.99),
+                (0.95, 0.99),
+                (1., 0.69),
+            ],
+            18,
             CUFF,
         );
-        // Keep a continuous wrist under the band even when the hand bends.
         m.shell(
             fore,
-            vec3(0., -0.218, 0.),
-            vec3(0., -FOREARM_LENGTH - 0.014, 0.),
+            -Vec3::Y * 0.224,
+            -Vec3::Y * (FOREARM_LENGTH + 0.014),
             Vec2::splat(WRIST_RADIUS),
-            &[(0., 1.1), (0.14, 1.), (0.76, 1.), (1., 0.93)],
+            &[
+                (0., 1.12),
+                (0.12, 1.1),
+                (0.25, 1.),
+                (0.68, 1.),
+                (0.80, 0.96),
+                (0.94, 0.69),
+                (1., 0.02),
+            ],
             20,
-            0x343b3e,
+            0x422f26,
         );
+        if fore == V_RFORE {
+            m.shell(
+                fore,
+                -Vec3::Y * 0.235,
+                -Vec3::Y * 0.261,
+                vec2(0.031, 0.031),
+                &[(0., 0.92), (0.08, 1.), (0.88, 1.), (1., 0.91)],
+                18,
+                0x30221d,
+            );
+            for y in [0.239, 0.256] {
+                m.shell(
+                    fore,
+                    -Vec3::Y * y,
+                    -Vec3::Y * (y + 0.001),
+                    Vec2::splat(0.0315),
+                    &[(0., 1.), (1., 1.)],
+                    18,
+                    0x89684d,
+                );
+            }
+        }
     }
     field_watch(&mut m);
     m
@@ -4393,10 +4068,6 @@ fn vm_model_custom(id: usize, style: &WeaponCustom) -> Model {
 fn weapon_uv(m: &Model, i: usize, id: usize) -> Vec2 {
     let p = m.pos[i];
     let c = m.col[i];
-    if id == SWORD && m.bone[i] == V_RHAND && c.r > 0.65 {
-        // Exposed finger pads should not sample the woven glove texture.
-        return vec2(0.003, 0.006);
-    }
     if (m.bone[i] == V_WEAPON || (m.bone[i] == V_MAG && id == RPG)) && is_throwable(id) {
         let cloth = (id == MOLOTOV && [0xcabf9f, 0x8b7b5c, 0xd0c7ad].iter().any(|&v| c == ink(v)))
             || (id == RPG && c == ink(0x89795e));
@@ -4423,11 +4094,7 @@ fn weapon_uv(m: &Model, i: usize, id: usize) -> Vec2 {
 }
 
 fn standard_uv(m: &Model, i: usize) -> Vec2 {
-    if matches!(
-        m.bone[i],
-        V_LHAND | V_RHAND | V_FINGERS | V_LFORE | V_RFORE | V_LARM | V_RARM
-    ) && m.col[i].g < 0.82
-    {
+    if matches!(m.bone[i], V_LFORE | V_RFORE | V_LARM | V_RARM) && m.col[i].g < 0.82 {
         let p = m.pos[i];
         return vec2(0.25 + 1.25 * (p.x + p.z), 0.23 - 1.95 * p.y + 0.52 * p.z)
             .clamp(vec2(0.02, 0.02), vec2(0.48, 0.98));
@@ -4993,7 +4660,7 @@ pub fn viewmodel(
         (-cam_dir).extend(0.),
         cam_pos.extend(1.),
     );
-    let mut bones = vm_pose(g, time, cam);
+    let (mut bones, grips) = view_pose(g, time, cam);
     if matches!(g.gun, 0 | 1 | SHOTGUN) && style.optic != 0 {
         let scale = if g.gun == 1 {
             0.82
@@ -5011,23 +4678,16 @@ pub fn viewmodel(
     if g.gun == SWORD && g.melee_t > 0. {
         sword_trail(g, cam);
     }
+    let key = (-cam_dir * 0.7 + cam_up * 0.55 - right * 0.35).normalize();
+    let light = key.extend((g.flash / 0.065).clamp(0., 1.));
     VM.with(|cell| {
         let mut cache = cell.borrow_mut();
         cache.sync(g.gun, style);
         let cache = &mut *cache;
         let skin = &mut cache.skins[g.gun];
-        let key = (-cam_dir * 0.7 + cam_up * 0.55 - right * 0.35).normalize();
         if let (Some(mat), Some(rig)) = (&cache.shader, &cache.rigs[g.gun]) {
             let uniforms = crate::customization::SkinUniforms::from_custom(style);
-            crate::weapon_shader::draw(
-                mat,
-                rig,
-                bones,
-                frame,
-                key.extend((g.flash / 0.065).clamp(0., 1.)),
-                uniforms,
-                true,
-            );
+            crate::weapon_shader::draw(mat, rig, bones, frame, light, uniforms, true);
             return;
         }
         let mut vl = lighting.clone();
@@ -5040,9 +4700,20 @@ pub fn viewmodel(
         skin.pose(&cache.models[g.gun], &bones, &vl, cam_pos);
         skin.draw();
     });
+    crate::hands::draw(
+        frame,
+        [bones[V_LHAND as usize], bones[V_RHAND as usize]],
+        grips,
+        light,
+    );
 }
 
+#[cfg(test)]
 fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
+    view_pose(g, time, cam).0
+}
+
+fn view_pose(g: &Game, time: f32, cam: Mat4) -> ([Mat4; VBONES], [Grip; 2]) {
     let aim = sight_alignment(g.aim);
     let rec = (g.recoil / 0.11).clamp(0., 1.);
     let total = GUNS[g.gun].4;
@@ -5081,7 +4752,7 @@ fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
                 * Quat::from_rotation_z(0.39),
         ),
         FRAG | MOLOTOV => {
-            let p = vec3(0.185, -0.150, -0.405);
+            let p = vec3(0.176, -0.135, -0.442);
             (
                 p,
                 p,
@@ -5090,7 +4761,7 @@ fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
             )
         }
         _ => (
-            vec3(0.20, -0.19, -0.49),
+            vec3(0.188, -0.153, -0.526),
             vec3(0.0, -sight_y, VM_ADS_Z),
             1.0,
             // Remove the hip carry cant completely at full ADS so the sight line is true.
@@ -5207,7 +4878,6 @@ fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
     let elapsed = THROW_DURATION - g.throw_t;
     let wind = smooth01(elapsed / 0.12) * smooth01((RELEASE_TIME - elapsed) / 0.09);
     let reach = smooth01((elapsed - 0.13) / 0.09) * smooth01((0.47 - elapsed) / 0.2);
-    let open = smooth01((elapsed - 0.185) / 0.055) * smooth01((0.49 - elapsed) / 0.11);
     if throwable && g.throw_t > 0. {
         (pos, rot) = throw_pose((pos, rot), g.gun, elapsed);
     }
@@ -5308,7 +4978,7 @@ fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
         };
         bolt_pull = travel * 0.62;
     }
-    let cycle = if shotgun {
+    let cycle = if g.gun != 2 {
         0.68
     } else {
         (0.68 - g.bolt).clamp(0., 0.68)
@@ -5328,66 +4998,125 @@ fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
             * Mat4::from_translation(-pivot)
     };
 
-    // Keep the glove on its weapon-local wrist pivot during both cuts.
-    let (rh_pos, rh_rot) = if sword {
-        (wm.transform_point3(SWORD_WRIST), rot)
-    } else if throwable {
-        (
-            wm.transform_point3(vec3(
-                0.038,
-                if g.gun == FRAG { -0.057 } else { -0.069 },
-                0.079,
-            )),
-            rot,
-        )
-    } else if g.gun == RPG {
-        (wm.transform_point3(vec3(0.009, -0.15, 0.149)), rot)
-    } else {
-        (wm.transform_point3(vec3(0.012, -0.068, 0.082)), rot)
+    // Pose contacts are measured in the local frame of the moving object.
+    // Sloping pistol grips, the hilt, bottle and grenade each seat differently.
+    let (socket, pitch, width) = match g.gun {
+        SWORD => (SWORD_WRIST, -std::f32::consts::FRAC_PI_2, 0.),
+        FRAG => (vec3(0.058, -0.009, 0.070), 0., 0.94),
+        MOLOTOV => (vec3(0.059, -0.023, 0.070), 0., 1.),
+        RPG => (vec3(0.045, -0.087, 0.137), -0.26, 0.14),
+        SHOTGUN => (SHOTGUN_WRIST, -0.39, 0.31),
+        1 => (vec3(0.049, -0.048, 0.111), -0.32, 0.31),
+        2 => (vec3(0.049, -0.042, 0.102), -0.31, 0.34),
+        _ => (vec3(0.052, -0.042, 0.102), -0.31, 0.48),
     };
-    let bolt_grip = bolt_mat.transform_point3(vec3(0.092, -0.024, 0.166));
-    let rh = Mat4::from_rotation_translation(
-        rh_rot * Quat::from_rotation_z(work * 0.48),
-        rh_pos.lerp(bolt_grip, work),
-    );
+    let mut right_grip = Grip::wrap(width);
+    let around = if sword {
+        Quat::from_rotation_z(HILT_ROLL)
+    } else {
+        Quat::IDENTITY
+    };
+    let axis = if sword { Vec3::Y * 0.004 } else { Vec3::ZERO };
+    let mut rh_pos = wm.transform_point3(axis + around * (socket - axis));
+    let mut rh_rot = rot * around * Quat::from_rotation_x(pitch) * right_grip.cant(false);
+    let breath = (time * 1.83).sin();
+    if throwable {
+        let opening = smooth01((elapsed - 0.174) / 0.068) * smooth01((0.486 - elapsed) / 0.116);
+        let empty = if g.mags[g.gun] == 0 {
+            smooth01((elapsed - 0.29) / 0.25)
+        } else {
+            0.
+        };
+        right_grip = right_grip
+            .blend(Grip::release(), opening)
+            .blend(Grip::loose(0.36 + breath * 0.06 + sprint * 0.28), empty);
+        // Return to an empty ready stance after the last item leaves the palm.
+        let rest = vec3(
+            0.225 + phase.sin() * 0.012 * bob_amp,
+            -0.186 + breath * 0.005 - sprint * 0.037 - switch * 0.28,
+            -0.395,
+        );
+        rh_pos = rh_pos.lerp(rest, empty);
+        rh_rot = rh_rot.slerp(
+            Quat::from_rotation_y(0.39) * Quat::from_rotation_x(0.26) * Quat::from_rotation_z(0.74),
+            empty,
+        );
+    } else if !sword {
+        right_grip = right_grip.trigger(rec).blend(Grip::pinch(), work);
+        if work > 0. {
+            let bolt_grip = bolt_mat.transform_point3(vec3(0.111, 0.008, 0.163));
+            rh_pos = rh_pos.lerp(bolt_grip, work);
+            rh_rot = rh_rot.slerp(rot * Quat::from_rotation_z(0.91 * lift), work);
+        }
+    }
+    let rh = Mat4::from_rotation_translation(rh_rot, rh_pos);
     let swing_k = if sword {
         (g.melee_t / SWING_DURATION * std::f32::consts::PI)
             .sin()
-            .max(0.)
+            .powi(2)
     } else {
         0.
     };
-    let mut lh_pos = if sword || throwable {
-        let rest = if sword {
-            vec3(-0.242, -0.214, -0.452)
-        } else {
-            vec3(-0.206, -0.19, -0.435)
+    let (mut lh_pos, mut lh_rot, mut left_grip) = if sword || throwable {
+        let rest = match g.gun {
+            SWORD => vec3(-0.231, -0.204, -0.408),
+            FRAG => vec3(-0.175, -0.172, -0.398),
+            _ => vec3(-0.211, -0.192, -0.427),
         };
-        rest + vec3(-0.082, -0.096, 0.053) * swing_k
-            + vec3(0.039, 0.047, -0.122) * wind
-            + vec3(-0.057, -0.063, 0.051) * reach
+        let brace = if sword { aim * (1. - swing_k) } else { 0. };
+        let p = rest
+            + vec3(-0.071, -0.076, 0.035) * swing_k
+            + vec3(0.036, 0.041, -0.109) * wind
+            + vec3(-0.064, -0.065, 0.039) * reach
+            + vec3(0.041, 0.023, -0.046) * brace
             + vec3(
-                phase.sin() * 0.009,
-                (phase * 2.).sin() * 0.006 + air - land * 0.038,
-                -0.017,
+                -phase.sin() * 0.022,
+                (phase * 2.).sin() * 0.012,
+                -phase.cos() * 0.018,
             ) * bob_amp
-            + vec3(-0.018, -0.068, 0.033) * sprint
-            - Vec3::Y * switch * 0.21
-    } else if shotgun {
-        wm.transform_point3(SHOTGUN_SUPPORT + Vec3::Z * (pump * SHOTGUN_PUMP_TRAVEL))
-    } else if g.gun == RPG {
-        wm.transform_point3(vec3(-0.021, -0.146, -0.244))
-    } else if g.gun == 1 {
-        wm.transform_point3(vec3(-0.035, -0.105, 0.1))
+            + vec3(0., breath * 0.003 + air - land * 0.038, 0.)
+            + vec3(0.015, -0.032, -0.034) * sprint
+            - Vec3::Y * switch * 0.26;
+        let r = Quat::from_rotation_y(-0.45 - 0.20 * wind + 0.19 * swing_k)
+            * Quat::from_rotation_x(
+                0.30 + 0.15 * wind - 0.13 * reach - 0.21 * swing_k + breath * 0.023,
+            )
+            * Quat::from_rotation_z(-0.96 + 0.26 * brace + 0.39 * wind + 0.28 * swing_k);
+        let relax = if sword {
+            0.26
+        } else if g.gun == FRAG {
+            0.16
+        } else {
+            0.37
+        };
+        (
+            p,
+            r,
+            Grip::loose(relax + breath * 0.055 + 0.42 * sprint + 0.25 * brace + 0.33 * swing_k)
+                .blend(Grip::release(), wind * 0.80),
+        )
     } else {
-        wm.transform_point3(vec3(-0.018, -0.061, -0.285))
-    };
-    let mut lh_rot = if sword || throwable {
-        Quat::from_rotation_y(-0.39 - 0.19 * wind + 0.17 * swing_k)
-            * Quat::from_rotation_x(0.35 + 0.14 * wind - 0.14 * reach - 0.24 * swing_k)
-            * Quat::from_rotation_z(-0.32 - 0.18 * wind + 0.29 * swing_k)
-    } else {
-        rot
+        let (support, cant, fore, spread) = match g.gun {
+            SHOTGUN => (
+                SHOTGUN_SUPPORT + Vec3::Z * (pump * SHOTGUN_PUMP_TRAVEL),
+                1.42,
+                -1.57,
+                0.92,
+            ),
+            RPG => (vec3(-0.046, -0.106, -0.225), 0., 0.17, 0.15),
+            1 => (vec3(-0.061, -0.085, 0.086), 0.54, -0.19, 0.85),
+            2 => (vec3(-0.075, -0.010, -0.356), 1.32, -1.50, 0.66),
+            _ => (vec3(-0.078, -0.011, -0.337), 1.44, -1.53, 0.79),
+        };
+        let yaw = if matches!(g.gun, 1 | RPG) { 0. } else { 0.36 };
+        (
+            wm.transform_point3(support),
+            rot * Quat::from_rotation_y(yaw)
+                * Quat::from_rotation_z(cant)
+                * Quat::from_rotation_x(fore)
+                * Grip::wrap(spread).cant(true),
+            Grip::wrap(spread),
+        )
     };
     let mut feed = wm * Mat4::from_scale(Vec3::splat(0.00001));
     if reload_t >= 0. {
@@ -5401,10 +5130,11 @@ fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
             let shell = port + vec3(-0.064, -0.094, 0.051) * lift;
             let turn = Quat::from_rotation_x(-lift * 0.48);
             lh_pos = lh_pos.lerp(
-                wm.transform_point3(shell + turn * vec3(-0.021, -0.078, 0.056)),
+                wm.transform_point3(shell + turn * vec3(-0.036, -0.023, 0.083)),
                 k,
             );
-            lh_rot = rot.slerp(rot * turn, k);
+            lh_rot = lh_rot.slerp(rot * turn * Quat::from_rotation_z(0.54), k);
+            left_grip = left_grip.blend(Grip::pinch(), k);
             if (0.08..0.8).contains(&t) {
                 // The shell moves through the loading gate on the return half.
                 let push = smooth01((phase - 0.62) / 0.38);
@@ -5416,13 +5146,19 @@ fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
             }
         } else {
             let grasp = match g.gun {
-                0 => vec3(-0.018, -0.14, 0.049),
-                1 => vec3(-0.017, -0.113, 0.051),
-                _ => vec3(-0.018, -0.092, 0.048),
+                0 => vec3(-0.052, -0.115, 0.084),
+                1 => vec3(-0.048, -0.101, 0.086),
+                _ => vec3(-0.054, -0.061, 0.070),
             };
             let k = smooth01((t - 0.025) / 0.115) * smooth01((0.89 - t) / 0.07);
             lh_pos = lh_pos.lerp(carrier.transform_point3(grasp), k);
-            lh_rot = lh_rot.slerp(rot * mag_rot, k);
+            lh_rot = lh_rot.slerp(
+                rot * mag_rot * Grip::wrap([0.48, 0.24, 0.61][g.gun]).cant(true),
+                k,
+            );
+            left_grip = left_grip
+                .blend(Grip::loose(0.14), 4. * k * (1. - k))
+                .blend(Grip::wrap([0.48, 0.24, 0.61][g.gun]), k);
             if g.reload_empty {
                 let rack = smooth01((t - 0.835) / 0.064) * smooth01((1. - t) / 0.068);
                 let hook = match g.gun {
@@ -5432,6 +5168,7 @@ fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
                 };
                 lh_pos = lh_pos.lerp(bolt_mat.transform_point3(hook), rack);
                 lh_rot = lh_rot.slerp(rot * Quat::from_rotation_z(-0.62), rack);
+                left_grip = left_grip.blend(Grip::pinch(), rack);
             }
         }
     }
@@ -5441,27 +5178,36 @@ fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
             wm.transform_point3(rocket_pos + vec3(-0.044, -0.08, 0.056)),
             k,
         );
-        lh_rot = rot * Quat::from_rotation_z(-0.4 * k);
+        lh_rot = lh_rot.slerp(
+            rot * Quat::from_rotation_z(1.41) * Quat::from_rotation_x(-1.4),
+            k,
+        );
+        left_grip = left_grip.blend(Grip::wrap(0.78), k);
     }
-    if heal_t >= 0. {
-        let k = smooth01((heal_t / 0.18).min(1.)) * smooth01(((1. - heal_t) / 0.18).min(1.));
-        let inj_pt = vec3(-0.085, -0.14 - (heal_t * 9.).sin().max(0.) * 0.012, -0.36);
-        lh_pos = lh_pos.lerp(inj_pt, k);
-        lh_rot = rot.slerp(Quat::from_rotation_z(1.25) * Quat::from_rotation_x(-0.5), k);
+    let heal = smooth01(heal_t / 0.19) * smooth01((1. - heal_t) / 0.20);
+    if heal > 0. {
+        let press = smooth01((heal_t - 0.31) / 0.17) * smooth01((0.76 - heal_t) / 0.14);
+        lh_pos = lh_pos.lerp(
+            vec3(-0.137 + 0.040 * press, -0.119 - 0.033 * press, -0.399),
+            heal,
+        );
+        lh_rot = lh_rot.slerp(
+            Quat::from_rotation_z(-0.58 - 0.47 * press) * Quat::from_rotation_x(0.21),
+            heal,
+        );
+        left_grip = left_grip.blend(Grip::wrap(0.12), heal);
     }
     let lh = Mat4::from_rotation_translation(lh_rot, lh_pos);
-    let inj_mat = if heal_t >= 0. {
-        lh * Mat4::from_translation(vec3(0.015, 0.02, -0.04)) * Mat4::from_rotation_x(-0.7)
-    } else {
-        lh * Mat4::from_scale(Vec3::splat(0.0001))
-    };
+    let inj_mat = lh
+        * Mat4::from_translation(vec3(0.046, -0.071, -0.070))
+        * Mat4::from_scale(Vec3::splat((smooth01((heal - 0.64) / 0.36)).max(0.00001)));
 
     // Arm IK in camera space.
     let mut arm_mats = [Mat4::IDENTITY; 4];
     for (k, side, hand) in [(0usize, -1.0f32, lh), (1, 1.0, rh)] {
         let shoulder = vec3(side * 0.27, -0.32, 0.02);
         let wrist = hand.w_axis.truncate();
-        let pole = vec3(side * 0.8, -0.9, 0.3);
+        let pole = vec3(side * 0.52, -0.95, 0.38);
         // Move the virtual shoulder forward as the support hand reaches along the fore-end.
         let reach = (wrist - shoulder).length();
         let shoulder = shoulder + (wrist - shoulder).normalize_or_zero() * (reach - 0.58).max(0.);
@@ -5473,7 +5219,7 @@ fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
         // Anchor the cuff to the solved wrist, not a nominal arm length.
         // Project the back of the glove onto the plane of the watch band.
         let dorsal = if k == 0 {
-            let back = hand.transform_vector3(Vec3::Y);
+            let back = hand.transform_vector3(-Vec3::X);
             back * 0.43 + Vec3::Y * 0.32 - wrist.normalize_or_zero() * 0.80
         } else {
             -pole
@@ -5490,21 +5236,7 @@ fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
     bones[V_RFORE as usize] = cam * arm_mats[3];
     bones[V_LHAND as usize] = cam * lh;
     bones[V_RHAND as usize] = cam * rh;
-    let knuckle = vec3(0.013, 0., -0.081);
-    bones[V_FINGERS as usize] = cam
-        * rh
-        * Mat4::from_translation(knuckle)
-        * Mat4::from_rotation_y(-open * 1.25)
-        * Mat4::from_translation(-knuckle);
     bones[V_FEED as usize] = cam * feed;
-    if is_firearm(g.gun) {
-        let pivot = vec3(0.034, 0.068, -0.064);
-        bones[V_FINGERS as usize] = cam
-            * rh
-            * Mat4::from_translation(pivot)
-            * Mat4::from_rotation_y(rec * 0.13 - rl_bend * 0.20)
-            * Mat4::from_translation(-pivot);
-    }
     bones[V_INJ as usize] = cam * inj_mat;
     bones[V_BOLT as usize] = if g.gun == MOLOTOV {
         let base = vec3(0.010, 0.157, -0.017);
@@ -5525,7 +5257,7 @@ fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
         bones[V_BOLT as usize] = hidden;
     }
 
-    bones
+    (bones, [left_grip, right_grip])
 }
 
 fn sword_trail(g: &Game, cam: Mat4) {
@@ -5588,10 +5320,14 @@ pub fn vm_muzzle(g: &Game, cam_pos: Vec3, cam_dir: Vec3, cam_up: Vec3) -> Vec3 {
             0.5,
         ),
         FRAG | MOLOTOV => {
-            let p = vec3(0.185, -0.150, -0.405);
+            let p = vec3(0.176, -0.135, -0.442);
             (p, p, 0.0)
         }
-        _ => (vec3(0.20, -0.19, -0.49), vec3(0.0, -sight_y, VM_ADS_Z), 1.0),
+        _ => (
+            vec3(0.188, -0.153, -0.526),
+            vec3(0.0, -sight_y, VM_ADS_Z),
+            1.0,
+        ),
     };
     let pos = hip.lerp(ads, aim * aim_k);
     if g.gun == RPG {
@@ -5651,7 +5387,7 @@ fn hands_and_projectiles_share_release_transforms() {
             last = current;
         }
         assert!(last.0.distance(rest.0) < 1e-5 && last.1.dot(rest.1).abs() > 0.99999);
-        assert!(vm_model(gun).bone.contains(&V_FINGERS));
+        assert!(vm_model(gun).bone.contains(&V_WEAPON));
     }
     let mut round = Model::new();
     rocket(&mut round, V_WEAPON);
@@ -5687,7 +5423,12 @@ fn wrist_and_sabre_keep_their_anchors_through_the_entire_action() {
             assert!((band.distance(wrist) - 0.029).abs() < 0.0001);
             if gun == SWORD {
                 let h = pose[V_RHAND as usize].transform_point3(Vec3::ZERO);
-                assert!(h.distance(pose[V_WEAPON as usize].transform_point3(SWORD_WRIST)) < 0.0001);
+                assert!(
+                    h.distance(pose[V_WEAPON as usize].transform_point3(
+                        Vec3::Y * 0.004
+                            + Quat::from_rotation_z(HILT_ROLL) * (SWORD_WRIST - Vec3::Y * 0.004)
+                    )) < 0.0001
+                );
                 assert!(wrist.distance(h) > 0.14);
             }
         }
@@ -5708,7 +5449,7 @@ fn shotgun_stays_in_both_hands_while_the_pump_cycles() {
     let grip = rest_weapon
         .inverse()
         .transform_point3(rest[V_RHAND as usize].w_axis.truncate());
-    assert!(grip.distance(vec3(0.012, -0.068, 0.082)) < 1e-4);
+    assert!(grip.distance(SHOTGUN_WRIST) < 1e-4);
     assert!(
         rest_weapon
             .inverse()
@@ -5731,7 +5472,7 @@ fn shotgun_stays_in_both_hands_while_the_pump_cycles() {
     let grip = pulled_weapon
         .inverse()
         .transform_point3(pulled[V_RHAND as usize].w_axis.truncate());
-    assert!(grip.distance(vec3(0.012, -0.068, 0.082)) < 1e-4);
+    assert!(grip.distance(SHOTGUN_WRIST) < 1e-4);
 }
 
 #[test]
@@ -5805,5 +5546,29 @@ fn every_fitted_weapon_stays_inside_joint_and_index_ranges() {
             assert!(m.bone.iter().all(|&i| (i as usize) < VBONES));
             assert!(m.nrm.iter().all(|n| n.is_finite()));
         }
+    }
+}
+
+#[test]
+fn fingers_surround_the_sabre_grip_without_crossing_its_core() {
+    let mut g = Game::new(0, 0);
+    g.gun = SWORD;
+    for t in [0., 0.05, CONTACT_TIME, 0.22, 0.39, SWING_DURATION] {
+        g.melee_t = SWING_DURATION - t;
+        let (bones, grips) = view_pose(&g, 0., Mat4::IDENTITY);
+        let local = bones[V_WEAPON as usize].inverse() * bones[V_RHAND as usize];
+        let hand = crate::hands::posed(local, grips[1], false);
+        let mut zones = [false; 4];
+        for p in hand.pos {
+            let r = p.xy().distance(vec2(0., 0.004));
+            assert!(r > 0.017, "finger entered hilt at {p:?}");
+            if r < 0.025 {
+                let band = ((p.z + 0.026) / 0.020).floor() as usize;
+                if band < 4 {
+                    zones[band] = true;
+                }
+            }
+        }
+        assert_eq!(zones, [true; 4]);
     }
 }

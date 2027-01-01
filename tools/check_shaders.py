@@ -33,14 +33,14 @@ def check():
         if not ok.value:
             raise RuntimeError(log.value.decode())
 
-    for name in ["architecture","guard_shader","post","surfaces","weapon_shader"]:
+    for name in ["architecture","guard_shader","hands","post","surfaces","weapon_shader"]:
         source = (Path(__file__).resolve().parents[1]/"src"/(name+".rs")).read_text("utf8")
         pair = re.findall(r'r#"(#version 100.*?)"#',source,re.S)
         assert len(pair)==2
         program = fn("CreateProgram",i)()
         for part, code in zip([0x8B31,0x8B30],pair):
             shader = fn("CreateShader",i,i)(part)
-            data = s(code.replace("BONE_COUNT","12").encode())
+            data = s(code.replace("BONE_COUNT","11").encode())
             fn("ShaderSource",None,i,i,ptr,ptr)(shader,1,c.byref(data),None)
             fn("CompileShader",None,i)(shader)
             status("Shader",shader,0x8B81)

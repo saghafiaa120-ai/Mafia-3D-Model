@@ -150,10 +150,7 @@ pub fn material(count: usize) -> Option<Program> {
         &VERT.replace("BONE_COUNT", &count.to_string()),
         FRAG,
         uniforms,
-        Some((
-            "Leather",
-            crate::surfaces::tile(include_bytes!("../assets/leather_white.png")),
-        )),
+        Some(("Leather", crate::surfaces::leather())),
     )
 }
 pub fn draw<const N: usize>(
@@ -180,4 +177,4 @@ pub fn draw<const N: usize>(
     );
 }
 
-const _: () = assert!(std::mem::size_of::<Pose<12>>() == 13 * 64 + 5 * 16);
+const _: () = assert!(std::mem::size_of::<Pose<11>>() == 12 * 64 + 5 * 16);

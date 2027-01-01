@@ -11,6 +11,7 @@ mod free;
 mod fx;
 mod geometry;
 mod guard_shader;
+mod hands;
 mod interface;
 mod landmarks;
 mod motion;

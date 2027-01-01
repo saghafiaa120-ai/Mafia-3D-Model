@@ -12,6 +12,13 @@ pub fn tile(data: &[u8]) -> Texture2D {
     tex
 }
 
+pub fn leather() -> Texture2D {
+    thread_local! {
+        static TILE: Texture2D = tile(include_bytes!("../assets/leather_white.png"));
+    }
+    TILE.with(Clone::clone)
+}
+
 #[repr(C)]
 pub struct Scene {
     pub project: Mat4,

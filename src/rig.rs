@@ -108,6 +108,9 @@ impl Program {
         }
     }
     pub fn submit<T>(&self, view: &View, rig: &Rig, uniforms: &T) {
+        self.submit_many(view, rig, std::slice::from_ref(uniforms));
+    }
+    pub fn submit_many<T>(&self, view: &View, rig: &Rig, poses: &[T]) {
         assert_eq!(self.bytes, std::mem::size_of::<T>());
         let pass = view.target.render_pass.raw_miniquad_id();
         let mut gl = unsafe { get_internal_gl() };
@@ -116,8 +119,10 @@ impl Program {
         ctx.begin_pass(Some(pass), mq::PassAction::Nothing);
         ctx.apply_pipeline(&self.pipeline);
         ctx.apply_bindings(&rig.bindings);
-        ctx.apply_uniforms(mq::UniformsSource::table(uniforms));
-        ctx.draw(0, rig.count, 1);
+        for uniforms in poses {
+            ctx.apply_uniforms(mq::UniformsSource::table(uniforms));
+            ctx.draw(0, rig.count, 1);
+        }
         ctx.end_render_pass();
     }
 }
