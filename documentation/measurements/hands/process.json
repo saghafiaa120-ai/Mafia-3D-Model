@@ -1,0 +1,13 @@
+{
+  "ExeBytes": 19735552,
+  "ElapsedSeconds": 33.1533784,
+  "CpuSeconds": 25.25,
+  "CpuPercent": 19.04029183342594,
+  "PeakWorkingSet": 399851520,
+  "Samples": 15,
+  "MeanSystemCPU": 85.81304016357348,
+  "MeanGpuEngineSum": 35.75596716369419,
+  "MeanBusiestEngine": 35.75596716369419,
+  "PeakShared": 7018459136.0,
+  "PeakDedicated": 4096.0
+}

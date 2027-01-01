@@ -1,0 +1,7 @@
+1279x720, High detail, 900 frames across five sites
+mean 74.4 FPS
+1% low 22.8 FPS
+median 12.93 ms
+p95 20.22 ms
+p99 28.47 ms
+frames below 30 FPS 4

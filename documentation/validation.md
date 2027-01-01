@@ -1,4 +1,6 @@
-# Night Frequency upgrade and validation report
+# Earlier graphics upgrade and validation report
+
+This report covers the graphics pass before the new hand rig. The [first-person report](hands.md) covers the current version.
 
 **Average FPS fell on this machine.** The slowest combat frames improved substantially, but a typical frame took longer. Peak process memory and the observed CPU and GPU percentages were higher. The results do not establish a general performance or resource saving.
 
