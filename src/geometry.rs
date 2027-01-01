@@ -774,28 +774,33 @@ pub fn operator() -> Vec<(Mesh, OperatorPart)> {
         let t = num(&mut b);
         let nv = num(&mut b);
         let ni = num(&mut b);
+        let [u0, v0, du, dv] = std::array::from_fn(|_| f32::from_le_bytes(take(&mut b)));
         let mut verts = Vec::with_capacity(nv);
         for _ in 0..nv {
-            let [x, y, z, u, v] = std::array::from_fn(|_| f32::from_le_bytes(take(&mut b)));
+            let [x, y, z] =
+                std::array::from_fn(|_| i16::from_le_bytes(take(&mut b)) as f32 / 16384.);
+            let [a, c] = std::array::from_fn(|_| u16::from_le_bytes(take(&mut b)) as f32);
+            let (u, v) = (u0 + a * du, v0 + c * dv);
             let [r, g, bl] = take(&mut b);
             verts.push(Vertex::new(x, y, z, u, v, Color::from_rgba(r, g, bl, 255)));
         }
-        let ids: Vec<usize> = (0..ni)
-            .map(|_| u16::from_le_bytes(take(&mut b)) as usize)
-            .collect();
-        for chunk in ids.chunks(9000) {
-            let mut map = std::collections::HashMap::new();
+        // A dense remap avoids hashing each triangle index during startup.
+        let mut map = vec![u16::MAX; nv];
+        for start in (0..ni).step_by(12000) {
+            map.fill(u16::MAX);
+            let count = (ni - start).min(12000);
             let mut mesh = Mesh {
-                vertices: vec![],
-                indices: vec![],
+                vertices: Vec::with_capacity(nv.min(count)),
+                indices: Vec::with_capacity(count),
                 texture: tex[t].clone(),
             };
-            for &i in chunk {
-                let idx = *map.entry(i).or_insert_with(|| {
+            for _ in 0..count {
+                let i = u16::from_le_bytes(take(&mut b)) as usize;
+                if map[i] == u16::MAX {
+                    map[i] = mesh.vertices.len() as u16;
                     mesh.vertices.push(verts[i]);
-                    (mesh.vertices.len() - 1) as u16
-                });
-                mesh.indices.push(idx);
+                }
+                mesh.indices.push(map[i]);
             }
             grouped[t].push((mesh, OperatorPart::from_source(part)));
         }

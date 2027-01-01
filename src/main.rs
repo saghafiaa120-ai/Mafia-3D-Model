@@ -165,6 +165,31 @@ fn controls(p: &Profile, skip_look: bool) -> Controls {
     }
 }
 
+fn workshop() -> Batch {
+    let mut scene = Batch::new();
+    // Radial pool on the wall behind the turntable, with a dark lower edge.
+    for i in 0..11 {
+        let r = i as f32 * 0.34;
+        let shade = |d: f32| mixc(ink(0x48616a), ink(0x0b151d), smoothstep_workshop(d / 3.));
+        for k in 0..40 {
+            let at = |radius: f32, j: i32| {
+                let a = j as f32 * std::f32::consts::TAU / 40.;
+                vec3(a.cos() * radius, 0.30 + a.sin() * radius * 0.76, -1.7)
+            };
+            let a = shade(r);
+            let b = shade(r + 0.34);
+            scene.quad(
+                [at(r, k), at(r, k + 1), at(r + 0.34, k + 1), at(r + 0.34, k)],
+                [a, a, b, b],
+            );
+        }
+    }
+    scene
+}
+fn smoothstep_workshop(t: f32) -> f32 {
+    let k = t.clamp(0., 1.);
+    k * k * (3. - 2. * k)
+}
 fn studio_mesh() -> Batch {
     let mut b = Batch::new();
     b.unlit = true;
@@ -402,7 +427,7 @@ fn render(
         };
         if g.free {
             free.sync(&view, g.p, &g.site.blocks);
-            free.draw(&view, g.p, &g.site.damage, p, projection, &post.rt);
+            free.draw(&view, cam_pos, &g.site.damage, p, projection, &post.rt);
         } else {
             let surface = surfaces::Scene::new(projection, cam_pos, &scene.lighting, p, g.op != 1);
             architecture::Architecture::draw(
@@ -493,6 +518,9 @@ fn render(
         let style = &p.custom.weapons[g.gun.min(GUN_COUNT - 1)];
         if g.debug_cam.is_none() && g.scope() < 0.5 {
             actors::viewmodel(g, t, &frame, cam_dir, cam_up, lighting, style);
+        }
+        if particles && atmosphere && (g.free || matches!(g.op, 0 | 2 | 3)) {
+            fx::precipitation(cam_pos, cam_dir, g.timer, !g.free && g.op == 3, quality);
         }
         if particles {
             burst::draw(&g.blasts, &g.particles, &camera, detail);
@@ -600,7 +628,9 @@ fn render(
         camera.z_near = 0.05;
         camera.z_far = 40.;
         set_camera(&camera);
-        clear_background(ink(0x131f27));
+        clear_background(ink(0x0b151d));
+        thread_local! {static BACK:Batch=workshop();}
+        BACK.with(Batch::draw);
         let floor = ink(0x2a4650);
         let bright = ink(0x8f6b3d);
         for i in 0..32 {
@@ -782,6 +812,7 @@ async fn main() {
     let mut back = Mode::Desk;
     let mut armory_back = Mode::Desk;
     let mut armory = ArmoryView::default();
+    let mut turntable = armory;
     let mut last_mouse = mouse_position();
     let mut grabbed = false;
     let mut suppress_look = true;
@@ -929,7 +960,9 @@ async fn main() {
                     armory.zoom_by(wheel);
                 }
                 if is_mouse_button_down(MouseButton::Left) {
-                    armory.drag(vec2(mouse.0 - last_mouse.0, mouse.1 - last_mouse.1));
+                    if armory.dragging {
+                        armory.drag(vec2(mouse.0 - last_mouse.0, mouse.1 - last_mouse.1));
+                    }
                     armory.dragging = true;
                 } else {
                     armory.dragging = false;
@@ -939,9 +972,32 @@ async fn main() {
             }
         }
         last_mouse = mouse;
-        render(&g, &mut scene, &mut free_world, &hero, &post, &p, &armory);
+        if g.mode == Mode::Armory {
+            let old = turntable;
+            turntable = armory;
+            if bench.is_none() {
+                let alpha = 1. - (-get_frame_time().min(0.1) * 19.).exp();
+                turntable.yaw = old.yaw + (armory.yaw - old.yaw) * alpha;
+                turntable.pitch = old.pitch + (armory.pitch - old.pitch) * alpha;
+                turntable.zoom = old.zoom + (armory.zoom - old.zoom) * alpha;
+            }
+        }
+        render(
+            &g,
+            &mut scene,
+            &mut free_world,
+            &hero,
+            &post,
+            &p,
+            &turntable,
+        );
         hud.resize();
-        let mut a = hud.overlay(&g, &p, pacing.fps, &mut armory);
+        let mut a = hud.overlay(
+            &g,
+            &p,
+            if bench.is_some() { 0. } else { pacing.fps },
+            &mut armory,
+        );
         if g.mode == Mode::Live && is_key_pressed(KeyCode::F2) {
             a = Action::Settings;
         }
@@ -1072,6 +1128,13 @@ async fn main() {
                 } else {
                     g.mode
                 };
+                if armory_back == Mode::Pause {
+                    armory.select_gun(g.gun);
+                }
+                armory.dragging = false;
+                turntable = armory;
+                turntable.yaw -= 0.42;
+                turntable.zoom *= 0.83;
                 armory.gun = armory.gun.min(GUN_COUNT - 1);
                 armory.slot = customization::slots(armory.gun)[0];
                 g.mode = Mode::Armory;
@@ -1162,7 +1225,7 @@ async fn main() {
                 g.mode = Mode::Armory;
                 armory.gun = 0;
                 armory.slot = customization::SLOT_FINISH;
-                armory.yaw = -0.65;
+                armory.yaw = -1.23;
                 armory.pitch = 0.18;
                 armory.zoom = 1.;
             }
@@ -1177,7 +1240,7 @@ async fn main() {
                 sword.set(customization::SLOT_WRAP, 1);
                 armory.gun = SWORD;
                 armory.slot = customization::SLOT_BLADE;
-                armory.yaw = -0.55;
+                armory.yaw = -1.17;
                 armory.pitch = 0.2;
                 armory.zoom = 0.95;
             }
@@ -1193,7 +1256,7 @@ async fn main() {
                 rifle.set(customization::SLOT_MAG, 1);
                 armory.gun = 0;
                 armory.slot = customization::SLOT_OPTIC;
-                armory.yaw = -0.95;
+                armory.yaw = -1.22;
                 armory.pitch = 0.22;
                 armory.zoom = 1.05;
             }

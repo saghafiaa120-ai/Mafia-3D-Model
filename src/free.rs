@@ -921,13 +921,7 @@ impl World {
     ) {
         let detail = p.fx & crate::profile::FX_TEXTURES != 0;
         let glow = p.fx & crate::profile::FX_ATMOSPHERE != 0;
-        let scene = crate::surfaces::Scene::new(
-            projection,
-            center + Vec3::Y * 1.55,
-            &self.lighting,
-            p,
-            true,
-        );
+        let scene = crate::surfaces::Scene::new(projection, center, &self.lighting, p, true);
         transformed(Mat4::from_translation(center), || draw_mesh(&self.sky));
         transformed(Mat4::from_translation(vec3(center.x, 0., center.z)), || {
             self.outer.draw()

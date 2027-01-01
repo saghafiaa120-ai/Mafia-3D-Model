@@ -323,3 +323,56 @@ pub fn trails(
     }
     batch.draw();
 }
+
+/// Recycle a small world-space weather volume around the eye. Depth-tested
+/// streaks pass behind cover. No simulation entities or per-frame allocations.
+pub fn precipitation(eye: Vec3, dir: Vec3, time: f32, snow: bool, quality: usize) {
+    thread_local! {static WEATHER:std::cell::RefCell<Mesh>=std::cell::RefCell::new(Mesh{
+        vertices:Vec::with_capacity(1024),indices:Vec::with_capacity(1536),texture:None
+    });}
+    WEATHER.with(|cache| {
+        let mut mesh = cache.borrow_mut();
+        mesh.vertices.clear();
+        mesh.indices.clear();
+        let side = dir.cross(Vec3::Y).normalize_or_zero();
+        let drift = if snow {
+            vec3(0.42, -0.92, 0.19)
+        } else {
+            vec3(1.42, -9.2, 0.54)
+        };
+        for i in 0..[64, 96, 144, 256][quality] {
+            let seed = i as f32;
+            let raw = vec3(seed * 7.371, seed * 2.731, seed * 5.137) + drift * time - eye;
+            let wrap = |v: f32, span: f32| (v + span * 0.5).rem_euclid(span) - span * 0.5;
+            let delta = vec3(wrap(raw.x, 12.), wrap(raw.y, 6.), wrap(raw.z, 12.));
+            if delta.dot(dir) < 0.65 || eye.y + delta.y < 0.15 {
+                continue;
+            }
+            let fade = (1. - delta.length_squared() / 36.).max(0.);
+            if fade < 0.01 {
+                continue;
+            }
+            let p = eye + delta;
+            let x = side * if snow { 0.009 } else { 0.0035 };
+            let y = drift * if snow { 0.019 } else { 0.024 };
+            let base = mesh.vertices.len() as u16;
+            for (v, k) in [
+                (p - x, 0.15),
+                (p + x, 0.15),
+                (p + x + y, 1.),
+                (p - x + y, 1.),
+            ] {
+                mesh.vertices.push(Vertex::new2(
+                    v,
+                    Vec2::ZERO,
+                    Color::new(0.78, 0.89, 0.96, k * fade * if snow { 0.8 } else { 0.35 }),
+                ));
+            }
+            mesh.indices
+                .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+        }
+        if !mesh.indices.is_empty() {
+            draw_mesh(&mesh);
+        }
+    });
+}

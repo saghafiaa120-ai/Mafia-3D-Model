@@ -312,11 +312,7 @@ impl Hud {
         if g.mode != Mode::Live || fps <= 0. {
             return action;
         }
-        let label = if fps > 0. {
-            format!("{fps:.1} FPS")
-        } else {
-            "… FPS".into()
-        };
+        let label = format!("{fps:.1} FPS");
         let size = (15. * self.s).max(8.).round() as u16;
         let width = measure_text(&label, self.mono.as_ref(), size, 1.).width;
         let right = screen_width() - 10. * self.s;
@@ -508,7 +504,13 @@ impl Hud {
             if g.hp < 30. { RED } else { 0x98d1b4 },
             1.,
         );
+        for k in 1..10 {
+            self.rect(48. + 20.5 * k as f32, 666., 2., 6., PANEL, 1.);
+        }
         self.rect(945., 610., 303., 100., PANEL, 0.9);
+        for k in 1..10 {
+            self.rect(48. + 20.5 * k as f32, 666., 2., 6., PANEL, 1.);
+        }
         self.rect(945., 610., 4., 100., GOLD, 1.);
         self.small(
             960.,
@@ -676,11 +678,31 @@ impl Hud {
         self.rect(594., 0., 2., 720., 0x304346, 1.);
         self.draw_emblem();
         self.small(100., 49., "SIGNAL SECTION   /   OPERATIONS");
-        self.txt(44., 155., 93., "NIGHT", WHITE_INK, false);
+        self.rect(50., 76., 474., 1., 0x576164, 1.);
+        self.rect(50., 76., 94., 2., GOLD, 1.);
+        self.txt(44., 155., 90., "NIGHT", WHITE_INK, false);
+        self.txt(356., 118., 14., "SINGLE PLAYER", MUTED, true);
+        self.txt(356., 142., 15., "CASE FILE   /  05", GOLD, true);
         self.txt(45., 229., 80., "FREQUENCY", GOLD, false);
         let id = p.op.min(MISSIONS - 1);
         self.plate(id, 50., 259., 476., 105., 0.93);
         self.rect(50., 364., 476., 56., 0x1e3238, 1.);
+        for i in 0..MISSIONS {
+            self.rect(
+                50. + i as f32 * 96.,
+                360.,
+                92.,
+                4.,
+                if p.cleared(i) {
+                    TEAL
+                } else if i == id {
+                    GOLD
+                } else {
+                    0x3f545c
+                },
+                1.,
+            );
+        }
         self.txt(65., 399., 26., OPS[id].title, WHITE_INK, false);
         self.txt(309., 398., 15., OPS[id].site, MUTED, true);
         let cleared = p.best.iter().filter(|&&b| b > 0).count();
@@ -979,7 +1001,7 @@ impl Hud {
             };
             self.rect(619., 627., 629., 65., PANEL, 0.94);
             self.rect(619., 627., 4., 65., GOLD, 1.);
-            self.small(639., 650., "EQUIPPED");
+            self.small(639., 650., &format!("SLOT 0{}    /    EQUIPPED", g.gun + 1));
             self.txt(639., 679., 24., GUNS[g.gun].0, WHITE_INK, false);
             self.txt(957., 665., 17., label, tint, true);
             self.txt(
@@ -1266,6 +1288,48 @@ impl Hud {
         if self.mini_button(1090., 20., 162., 38., "RETURN  ESC", true) {
             return Action::CloseArmory;
         }
+        let class = [
+            "AUTOMATIC",
+            "SIDEARM",
+            "BOLT ACTION",
+            "CLOSE COMBAT",
+            "FRAGMENTATION",
+            "INCENDIARY",
+            "LAUNCHER",
+            "PUMP ACTION",
+        ][gun];
+        self.small(373., 125., &format!("NO. 0{}     /     {}", gun + 1, class));
+        self.txt(370., 164., 34., GUNS[gun].0, WHITE_INK, false);
+        self.rect(372., 178., 70., 2., GOLD, 1.);
+        for (x, y, sx, sy) in [
+            (360., 202., 1., 1.),
+            (919., 202., -1., 1.),
+            (360., 540., 1., -1.),
+            (919., 540., -1., -1.),
+        ] {
+            self.rect(x - 9. + 9. * sx, y, 18., 1., GOLD, 0.7);
+            self.rect(x, y - 9. + 9. * sy, 1., 18., GOLD, 0.7);
+        }
+        let spec = GUNS[gun];
+        for (i, (title, value)) in [
+            (
+                "CAPACITY",
+                if gun == SWORD {
+                    "--".into()
+                } else {
+                    format!("{:02}", spec.1)
+                },
+            ),
+            ("CYCLE", format!("{:.2} s", spec.2)),
+            ("ZOOM", format!("{:.0}%", view.zoom * 100.)),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let x = 381. + i as f32 * 184.;
+            self.small(x, 594., title);
+            self.txt(x, 624., 23., value, WHITE_INK, true);
+        }
         // Left panel: weapon list, presets and factory reset.
         self.rect(24., 92., 318., 600., PANEL, 0.95);
         self.frame(24., 92., 318., 600., 0x2c464f, 0.9, 1.);
@@ -1445,7 +1509,7 @@ impl Hud {
             customization::SLOT_NAMES[slot].to_uppercase(),
             customization::option_label(gun, slot, current).to_uppercase()
         );
-        self.txt(364., 681., 16., &caption, GOLD, true);
+        self.txt(364., 681., 14., &caption, GOLD, true);
         if self.mini_button(806., 659., 108., 32., "RESET VIEW", true) {
             return Action::ArmoryResetView;
         }

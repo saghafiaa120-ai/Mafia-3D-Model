@@ -50,7 +50,12 @@ def visit(i, parent):
                 reflection = np.exp(-((normal[:,1]-0.18)/0.07)**2)[:,None]
                 color = (np.array([0.048,0.072,0.086])+sky*np.array([0.12,0.17,0.19])
                          + reflection*np.array([0.08,0.091,0.09]))
-            rgb = np.clip(color*light*255,0,255).astype("u1")
+            # Cool fill on the hat, shoulders and lapels, warm edge from the studio practical.
+            edge = (1 - np.minimum(1, np.abs(normal[:, 2]))) ** 3
+            cool = np.maximum(0, normal @ np.array([-.81,.52,-.27]))
+            warm = np.maximum(0, normal @ np.array([.86,.46,-.22]))
+            rim = edge[:,None] * (cool[:,None]*[.12,.19,.24] + warm[:,None]*[.19,.12,.06])
+            rgb = np.clip((color*light+rim)*255,0,255).astype("u1")
             uv = values(at["TEXCOORD_0"]) if "TEXCOORD_0" in at else np.zeros((len(pos),2))
             tex = images.index(m["baseColorTexture"]["index"])+1 if "baseColorTexture" in m else 0
             idx = values(p["indices"]).flatten() if "indices" in p else np.arange(len(pos))
@@ -66,12 +71,21 @@ for pos,uv,rgb,tex,idx in parts:
     u32(tex)
     u32(len(pos))
     u32(len(idx))
-    packed = np.zeros(len(pos), dtype=[("p","<f4",3),("uv","<f4",2),("color","u1",3)])
-    packed["p"] = (pos-origin)*1.88/(hi[1]-lo[1])
-    packed["uv"], packed["color"] = uv,rgb
+    packed = np.zeros(len(pos), dtype=[("p","<i2",3),("uv","<u2",2),("color","u1",3)])
+    xyz = (pos-origin)*1.88/(hi[1]-lo[1])
+    assert abs(xyz).max() < 2 and idx.max() < len(pos)
+    packed["p"] = np.rint(xyz*16384)
+    # Preserve tiled UVs outside [0,1] using a local domain per primitive.
+    low = uv.min(axis=0)
+    span = np.maximum(uv.max(axis=0)-low, 1e-6)
+    out.write(struct.pack("<4f", *low, *(span/65535)))
+    packed["uv"] = np.rint((uv-low)/span*65535)
+    packed["color"] = rgb
+    assert np.max(abs(packed["p"]/16384.-xyz)) <= 1/32768.
+    assert np.max(abs(packed["uv"]*span/65535+low-uv)) < 0.00011
     out.write(packed.tobytes())
     out.write(idx.astype("<u2").tobytes())
 (root/"assets/midnight.mesh").write_bytes(out.getvalue())
-(root/"assets/CREDITS.txt").write_text("Midnight, supplied noir.glb. Static geometry transformed and lighting baked for Night Frequency.\n"+doc["asset"]["copyright"]+"\n"+"\n".join(doc["asset"]["extras"]["sources"])+"\nhttps://creativecommons.org/licenses/by/3.0/\n"+'Guard faces: MakeHuman CC0 base mesh, fitted and cropped to the head; young_lightskinned_male_diffuse and middleage_darkskinned_male_diffuse. Sources: https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj and https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html .\nWeapon finishes: ambientCG Metal 011 and Metal 028 (CC0), packed from color, normal and roughness maps. https://ambientcg.com/view?id=Metal011 and https://ambientcg.com/view?id=Metal028\nOrdnance materials: Green Metal Rust and Hessian 230, Poly Haven (CC0), cropped and packed into armory.png. https://polyhaven.com/a/green_metal_rust and https://polyhaven.com/a/hessian_230\n')
+# Credits are maintained separately to preserve the full third-party notices.
 print(len(parts),len(out.getvalue()),lo,hi)
 
