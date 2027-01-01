@@ -1210,8 +1210,6 @@ const SLEEVE: u32 = 0x2c3c55;
 const CUFF: u32 = 0xa8a294;
 /// Height of each weapon's sight line in weapon-local space.
 const VM_SIGHT_Y: [f32; GUN_COUNT] = [0.09, 0.087, 0.125, 0.0, 0.0, 0.0, 0.105, 0.108];
-/// Extra forward reach from the camera to each weapon's muzzle.
-const VM_MUZZLE_Z: [f32; GUN_COUNT] = [0.82, 0.275, 0.97, 0.3, 0.1, 0.1, 0.48, 0.88];
 /// Forward offset of the weapon in full ADS (camera space, negative = forward).
 const VM_ADS_Z: f32 = -0.62;
 /// Wrist anchor for the support hand wrapped around the shotgun pump.
@@ -4183,11 +4181,7 @@ fn display_mesh(model: &Model, id: usize, style: &WeaponCustom) -> Mesh {
         texture: None,
     };
     let mut ids = vec![u16::MAX; model.pos.len()];
-    let mount = match id {
-        RPG => vec3(0., 0., -0.569),
-        1 => vec3(0., -0.075, 0.045),
-        _ => vec3(0., -0.04, -0.16),
-    };
+    let mount = magazine_origin(id);
     for (i, &bone) in model.bone.iter().enumerate() {
         if !matches!(bone, V_WEAPON | V_MAG | V_BOLT) {
             continue;
@@ -4250,7 +4244,7 @@ pub fn display_weapon(id: usize, style: &WeaponCustom) {
 fn magazine_origin(id: usize) -> Vec3 {
     match id {
         RPG => vec3(0., 0., -0.569),
-        1 => vec3(0., -0.075, 0.045),
+        1 => vec3(0., -0.025, 0.036),
         _ => vec3(0., -0.04, -0.16),
     }
 }
@@ -4380,7 +4374,30 @@ pub fn armory_preview(
     });
 }
 
+#[derive(Clone, Copy)]
+struct Carry {
+    gun: usize,
+    style: WeaponCustom,
+    bones: [Mat4; VBONES],
+    grips: [Grip; 2],
+}
+const DRAW_TIME: f32 = 0.18;
+
+impl Carry {
+    fn lower(self, remaining: f32) -> Self {
+        let k = smooth01((0.26 - remaining) / (0.26 - DRAW_TIME));
+        let dip = Mat4::from_translation(vec3(0.07, -0.44, -0.015) * k)
+            * Mat4::from_rotation_x(-0.77 * k);
+        Self {
+            bones: self.bones.map(|m| dip * m),
+            ..self
+        }
+    }
+}
+
 struct VmCache {
+    held: Option<Carry>,
+    hands: crate::hands::Renderer,
     display: Option<(usize, u64, Mesh)>,
     airborne: [Mesh; 3],
     models: [Model; GUN_COUNT],
@@ -4446,12 +4463,15 @@ thread_local! {
     static VM: std::cell::RefCell<VmCache> = {
         let atlas=Texture2D::from_file_with_format(include_bytes!("../assets/armory.png"),Some(ImageFormat::Png));
         atlas.set_filter(FilterMode::Linear);
-        let shader = crate::weapon_shader::material(VBONES);
+        let mut shader = crate::weapon_shader::material(VBONES);
+        // Both passes must share the same depth convention on old drivers.
+        let hands=crate::hands::Renderer::new(shader.is_some());
+        if !hands.on_gpu(){shader=None;}
         let custom = [WeaponCustom::default(); GUN_COUNT];
         let models = std::array::from_fn(|_| Model::new());
         let skins=std::array::from_fn(|_| Skin{mesh:Mesh{vertices:vec![],indices:vec![],texture:None},spec:0.34});
         let airborne=std::array::from_fn(|i|airborne_mesh(i as u8,atlas.clone()));
-        std::cell::RefCell::new(VmCache {bounds:[(Vec3::ZERO,1.);GUN_COUNT],rigs:std::array::from_fn(|_|None), display:None, models, skins, custom, airborne, shader, preview:None, atlas })
+        std::cell::RefCell::new(VmCache {hands,held:None,bounds:[(Vec3::ZERO,1.);GUN_COUNT],rigs:std::array::from_fn(|_|None), display:None, models, skins, custom, airborne, shader, preview:None, atlas })
     };
 }
 
@@ -4471,33 +4491,33 @@ fn sword_swing(rest: Vec3, grip: Quat, side: f32, overhead: bool, elapsed: f32) 
     };
     let idle = (rest, grip);
     let (ready, touch, follow) = if overhead {
-        let cut = pose(-0.22, 0.08 * side, -0.26 * side);
+        let cut = pose(-0.080, 0.093 + 0.02 * side, -0.08 * side);
         (
             (
-                vec3(0.126 * side + 0.086, 0.026, -0.384),
-                pose(0.94, 0.30 * side, -0.10 + 0.42 * side),
+                vec3(0.043 * side + 0.124, 0.094, -0.427),
+                pose(1.16, 0.13 * side, -0.02 + 0.20 * side),
             ),
-            (vec3(0.02 * side, -0.13, -1.26) - cut * SWORD_TIP, cut),
+            (vec3(0.02 * side, -0.136, -1.382) - cut * SWORD_TIP, cut),
             (
-                vec3(-0.170 * side + 0.060, -0.215, -0.430),
-                pose(-0.62, -0.20 * side, -0.10 - 0.30 * side),
+                vec3(-0.052 * side + 0.097, -0.196, -0.503),
+                pose(-0.48, 0.22 - 0.14 * side, -0.13 - 0.16 * side),
             ),
         )
     } else {
-        let cut = pose(0.21, 0.12 * side + 0.076, -0.48 * side);
+        let cut = pose(0.112, 0.033 * side + 0.100, -0.40 * side);
         (
             (
-                vec3(0.165 * side + 0.091, -0.062 + side * 0.037, -0.385),
-                pose(0.79, -0.61 * side, -0.29 + 0.54 * side),
+                vec3(0.158 * side + 0.109, -0.042 + side * 0.031, -0.437),
+                pose(0.65, -0.61 * side, 0.16 * side),
             ),
-            (vec3(0., 0., -1.32) - cut * SWORD_TIP, cut),
+            (vec3(0., 0., -1.385) - cut * SWORD_TIP, cut),
             (
-                vec3(-0.205 * side + 0.064, -0.177 - 0.041 * side, -0.43),
-                pose(-0.28 - 0.13 * side, 1.14 * side, -0.35 - side * 0.54),
+                vec3(-0.196 * side + 0.081, -0.174 - 0.032 * side, -0.465),
+                pose(-0.18 - 0.14 * side, 1.10 * side, -0.11 - side * 0.62),
             ),
         )
     };
-    let wind = 0.079;
+    let wind = 0.072;
     let through = 0.258;
     if elapsed < wind || elapsed >= through {
         let (a, b, t) = if elapsed < wind {
@@ -4510,7 +4530,17 @@ fn sword_swing(rest: Vec3, grip: Quat, side: f32, overhead: bool, elapsed: f32) 
             )
         };
         let t = smooth01(t.clamp(0., 1.));
-        return (a.0.lerp(b.0, t), a.1.slerp(b.1, t));
+        let arc = if elapsed < wind {
+            vec3(0.018, 0.014, 0.021)
+        } else {
+            vec3(0.051, -0.045, 0.053)
+        } * (4. * t * (1. - t));
+        let lag = if elapsed >= through {
+            0.12 * t * (1. - t)
+        } else {
+            0.
+        };
+        return (a.0.lerp(b.0, t) + arc, a.1.slerp(b.1, t - lag));
     }
     // A shared tangent through contact keeps the wrist moving continuously.
     let tangent = (follow.0 - ready.0) * 1.45 / (through - wind);
@@ -4532,7 +4562,13 @@ fn sword_swing(rest: Vec3, grip: Quat, side: f32, overhead: bool, elapsed: f32) 
         u * (1. - u) * (1. - u)
     };
     let pos = a.0.lerp(b.0, smooth01(u)) + tangent * dt * k;
-    let angle = if first { u * u } else { u * (2. - u) };
+    // Ease in and out at the extremes, matching forward angular speed
+    // across contact instead of pausing at the centre of the screen.
+    let angle = if first {
+        smooth01(u) + 1.22 * u * u * (u - 1.)
+    } else {
+        smooth01(u) + 1.34 * u * (1. - u) * (1. - u)
+    };
     (pos, a.1.slerp(b.1, angle))
 }
 
@@ -4660,7 +4696,7 @@ pub fn viewmodel(
         (-cam_dir).extend(0.),
         cam_pos.extend(1.),
     );
-    let (mut bones, grips) = view_pose(g, time, cam);
+    let (mut bones, grips) = view_pose(g, time, style.rail == 1);
     if matches!(g.gun, 0 | 1 | SHOTGUN) && style.optic != 0 {
         let scale = if g.gun == 1 {
             0.82
@@ -4670,7 +4706,7 @@ pub fn viewmodel(
             1.
         };
         let lens = optic_mount(g.gun).y + scale * if style.optic == 1 { 0.030 } else { 0.050 };
-        let offset = up * ((VM_SIGHT_Y[g.gun] - lens) * sight_alignment(g.aim));
+        let offset = Vec3::Y * ((VM_SIGHT_Y[g.gun] - lens) * sight_alignment(g.aim));
         for bone in &mut bones {
             bone.w_axis += offset.extend(0.);
         }
@@ -4680,40 +4716,57 @@ pub fn viewmodel(
     }
     let key = (-cam_dir * 0.7 + cam_up * 0.55 - right * 0.35).normalize();
     let light = key.extend((g.flash / 0.065).clamp(0., 1.));
+    // Lower the last visible rig in camera space before raising the next
+    // one. The simulation still switches immediately and owns the cooldown.
     VM.with(|cell| {
         let mut cache = cell.borrow_mut();
-        cache.sync(g.gun, style);
+        let incoming = Carry {
+            gun: g.gun,
+            style: *style,
+            bones,
+            grips,
+        };
+        let carry = match cache.held {
+            Some(old) if g.switch_t > DRAW_TIME && old.gun != g.gun => old.lower(g.switch_t),
+            _ => {
+                cache.held = Some(incoming);
+                incoming
+            }
+        };
+        let id = carry.gun;
+        let bones = carry.bones.map(|m| cam * m);
+        cache.sync(id, &carry.style);
         let cache = &mut *cache;
-        let skin = &mut cache.skins[g.gun];
-        if let (Some(mat), Some(rig)) = (&cache.shader, &cache.rigs[g.gun]) {
-            let uniforms = crate::customization::SkinUniforms::from_custom(style);
+        if let (Some(mat), Some(rig)) = (&cache.shader, &cache.rigs[id]) {
+            let uniforms = crate::customization::SkinUniforms::from_custom(&carry.style);
             crate::weapon_shader::draw(mat, rig, bones, frame, light, uniforms, true);
-            return;
+        } else {
+            let skin = &mut cache.skins[id];
+            let mut vl = lighting.clone();
+            vl.key_dir = key;
+            vl.key_color = Color::new(0.86, 0.82, 0.76, 1.);
+            vl.sky = Color::new(0.32, 0.35, 0.4, 1.);
+            vl.ground = Color::new(0.16, 0.18, 0.2, 1.);
+            vl.lights.clear();
+            vl.fog_density = 0.;
+            skin.pose(&cache.models[id], &bones, &vl, cam_pos);
+            skin.draw();
         }
-        let mut vl = lighting.clone();
-        vl.key_dir = key;
-        vl.key_color = Color::new(0.86, 0.82, 0.76, 1.);
-        vl.sky = Color::new(0.32, 0.35, 0.4, 1.);
-        vl.ground = Color::new(0.16, 0.18, 0.2, 1.);
-        vl.lights.clear();
-        vl.fog_density = 0.;
-        skin.pose(&cache.models[g.gun], &bones, &vl, cam_pos);
-        skin.draw();
+        cache.hands.draw(
+            frame,
+            [bones[V_LHAND as usize], bones[V_RHAND as usize]],
+            carry.grips,
+            light,
+        );
     });
-    crate::hands::draw(
-        frame,
-        [bones[V_LHAND as usize], bones[V_RHAND as usize]],
-        grips,
-        light,
-    );
 }
 
 #[cfg(test)]
 fn vm_pose(g: &Game, time: f32, cam: Mat4) -> [Mat4; VBONES] {
-    view_pose(g, time, cam).0
+    view_pose(g, time, false).0.map(|m| cam * m)
 }
 
-fn view_pose(g: &Game, time: f32, cam: Mat4) -> ([Mat4; VBONES], [Grip; 2]) {
+fn view_pose(g: &Game, time: f32, foregrip: bool) -> ([Mat4; VBONES], [Grip; 2]) {
     let aim = sight_alignment(g.aim);
     let rec = (g.recoil / 0.11).clamp(0., 1.);
     let total = GUNS[g.gun].4;
@@ -4727,7 +4780,7 @@ fn view_pose(g: &Game, time: f32, cam: Mat4) -> ([Mat4; VBONES], [Grip; 2]) {
     } else {
         -1.
     };
-    let switch = smooth01(g.switch_t / 0.26);
+    let switch = smooth01(g.switch_t / DRAW_TIME);
     let sprint = g.sprint_f * (1. - aim);
     let crouch = g.crouch_f * (1. - aim);
     let slide = g.slide_f;
@@ -4742,46 +4795,34 @@ fn view_pose(g: &Game, time: f32, cam: Mat4) -> ([Mat4; VBONES], [Grip; 2]) {
     let throwable = matches!(g.gun, FRAG | MOLOTOV);
     let shotgun = g.gun == SHOTGUN;
     let sight_y = VM_SIGHT_Y[g.gun];
-    let (hip, ads, aim_k, mut rot) = match g.gun {
-        SWORD => (
-            vec3(0.223, -0.084, -0.412),
-            vec3(0.085, -0.094, -0.501),
-            0.5,
-            Quat::from_rotation_z(-0.28 + 0.45 * aim)
-                * Quat::from_rotation_x(1.48 - 0.53 * aim)
-                * Quat::from_rotation_z(0.39),
-        ),
-        FRAG | MOLOTOV => {
-            let p = vec3(0.176, -0.135, -0.442);
-            (
-                p,
-                p,
-                0.0,
-                Quat::from_rotation_y(0.2) * Quat::from_rotation_z(-0.12),
-            )
-        }
-        _ => (
-            vec3(0.188, -0.153, -0.526),
-            vec3(0.0, -sight_y, VM_ADS_Z),
-            1.0,
-            // Remove the hip carry cant completely at full ADS so the sight line is true.
-            Quat::from_rotation_y(0.14 * (1. - aim)) * Quat::from_rotation_z(-0.055 * (1. - aim)),
-        ),
-    };
-    let mut pos = hip.lerp(ads, aim * aim_k);
+    let hip = carry_origin(g.gun);
+    let mut pos = hip;
+    let mut rot;
     if sword {
-        // Cross-body guard. The wrist stays on the hilt, including a short impact yield.
         let yield_back = smooth01(g.parry / 0.24);
-        pos = pos.lerp(vec3(0.196, -0.124, -0.51 + 0.065 * yield_back), aim);
-        rot = rot.slerp(
-            Quat::from_rotation_z(1.02 - 0.21 * yield_back)
-                * Quat::from_rotation_x(1.28)
-                * Quat::from_rotation_z(-0.45),
-            aim,
-        );
+        let ready = Quat::from_rotation_z(-0.245)
+            * Quat::from_rotation_x(1.19)
+            * Quat::from_rotation_z(0.12);
+        let guard = Quat::from_rotation_z(1.08 - 0.18 * yield_back)
+            * Quat::from_rotation_x(1.12 - 0.14 * yield_back)
+            * Quat::from_rotation_z(0.22);
+        pos = hip.lerp(vec3(0.165, -0.096, -0.49 + 0.054 * yield_back), aim);
+        rot = ready.slerp(guard, aim);
+    } else if throwable {
+        let bottle = g.gun == MOLOTOV;
+        rot = Quat::from_rotation_y(if bottle { -0.30 } else { -0.19 })
+            * Quat::from_rotation_z(if bottle { -0.09 } else { 0.16 });
+    } else {
+        pos = hip.lerp(vec3(0., -sight_y, VM_ADS_Z), aim);
+        let yaw = if g.gun == 1 { 0.22 } else { 0.16 };
+        rot = Quat::from_rotation_y(yaw * (1. - aim)) * Quat::from_rotation_z(-0.058 * (1. - aim));
     }
     // Breathing
     pos += vec3((time * 0.8).sin() * 0.004, (time * 1.5).sin() * 0.005, 0.) * (1. - aim);
+    let weight = [0.72, 1.12, 0.58, 1.14, 1.05, 0.75, 0.46, 0.70][g.gun];
+    let ease = weight * (1. - aim);
+    rot *= Quat::from_rotation_x((time * 1.53 - 0.47).sin() * 0.013 * ease)
+        * Quat::from_rotation_z((time * 0.83).sin() * 0.018 * ease);
     // Walk bob
     let phase = g.walk;
     let bob_amp = (1. - aim) * (0.55 + 0.45 * sprint) * smooth01(g.vel.length() / 2.8);
@@ -4796,12 +4837,32 @@ fn view_pose(g: &Game, time: f32, cam: Mat4) -> ([Mat4; VBONES], [Grip; 2]) {
     rot = rot
         * Quat::from_rotation_y(g.sway_x.value * 1.7 * sway_k)
         * Quat::from_rotation_x(-g.sway_y.value * 1.7 * sway_k);
-    // Sprint carry
-    pos += vec3(-0.05, -0.065, 0.03) * sprint;
-    rot = rot
-        * Quat::from_rotation_y(0.5 * sprint)
-        * Quat::from_rotation_x(-0.18 * sprint)
-        * Quat::from_rotation_z(0.34 * sprint);
+    // The grip leads the tip by a fraction of a step. Running tucks
+    // the blade to the right while long guns come across the chest.
+    let stride = (phase - 0.52).sin() * bob_amp;
+    pos.z += stride * 0.017 * weight;
+    rot *= Quat::from_rotation_y(stride * 0.048 * weight);
+    if sword {
+        pos += vec3(
+            0.018 + phase.sin() * 0.030,
+            -0.063 + (phase * 2.).sin() * 0.013,
+            -0.019,
+        ) * sprint;
+        rot = rot.slerp(
+            Quat::from_rotation_z(-0.46 + stride * 0.08)
+                * Quat::from_rotation_x(0.75 + stride * 0.13)
+                * Quat::from_rotation_z(-0.12),
+            sprint,
+        );
+    } else {
+        let short = throwable || g.gun == 1;
+        let cross = if short { 0.17 } else { 0.46 };
+        pos += vec3(if short { 0.013 } else { -0.052 }, -0.059, 0.015) * sprint;
+        rot = rot
+            * Quat::from_rotation_y(cross * sprint)
+            * Quat::from_rotation_x(-0.21 * sprint)
+            * Quat::from_rotation_z(0.28 * sprint);
+    }
     // Crouch / slide
     pos.y -= crouch * 0.012;
     rot *= Quat::from_rotation_z(slide * -0.26 + crouch * 0.04);
@@ -4820,13 +4881,16 @@ fn view_pose(g: &Game, time: f32, cam: Mat4) -> ([Mat4; VBONES], [Grip; 2]) {
     // Flinch
     pos.y -= hurt_k * 0.03;
     rot = rot * Quat::from_rotation_z(hurt_k * 0.14) * Quat::from_rotation_x(hurt_k * 0.06);
-    // Weapon switch dip
-    pos.y -= switch * 0.24;
-    pos.z += switch * 0.06;
-    rot = rot * Quat::from_rotation_x(-switch * 0.55) * Quat::from_rotation_z(switch * 0.25);
+    let settle = (switch * std::f32::consts::PI).sin();
     if sword {
-        pos += vec3(0.16, -0.10, 0.03) * switch;
-        rot = Quat::from_rotation_z(-0.76 * switch) * rot * Quat::from_rotation_x(-1.4 * switch);
+        pos += vec3(0.125, -0.38, 0.03) * switch + vec3(-0.017, 0.030, 0.) * settle;
+        rot = Quat::from_rotation_z(-0.71 * switch)
+            * rot
+            * Quat::from_rotation_x(-1.65 * switch + 0.08 * settle);
+    } else {
+        let lateral = if throwable { 0.055 } else { -0.039 };
+        pos += vec3(lateral, -0.32, 0.023) * switch + Vec3::Y * 0.014 * settle;
+        rot = rot * Quat::from_rotation_x(-0.69 * switch) * Quat::from_rotation_z(0.39 * switch);
     }
     let inspect = smooth01(g.inspect);
     if inspect > 0. {
@@ -4855,7 +4919,7 @@ fn view_pose(g: &Game, time: f32, cam: Mat4) -> ([Mat4; VBONES], [Grip; 2]) {
     } else {
         0.
     };
-    pos += vec3(-0.05, -0.085, 0.02) * heal_bend;
+    pos += vec3(0.065, -0.129, 0.02) * heal_bend;
     rot = rot * Quat::from_rotation_z(-0.35 * heal_bend) * Quat::from_rotation_x(0.18 * heal_bend);
     // Reload tilt
     let rl_bend = if reload_t >= 0. {
@@ -5029,11 +5093,11 @@ fn view_pose(g: &Game, time: f32, cam: Mat4) -> ([Mat4; VBONES], [Grip; 2]) {
         };
         right_grip = right_grip
             .blend(Grip::release(), opening)
-            .blend(Grip::loose(0.36 + breath * 0.06 + sprint * 0.28), empty);
+            .blend(Grip::loose(0.54 + breath * 0.06 + sprint * 0.27), empty);
         // Return to an empty ready stance after the last item leaves the palm.
         let rest = vec3(
-            0.225 + phase.sin() * 0.012 * bob_amp,
-            -0.186 + breath * 0.005 - sprint * 0.037 - switch * 0.28,
+            0.211 + phase.sin() * 0.019 * bob_amp,
+            -0.208 + breath * 0.005 - sprint * 0.021 - switch * 0.28,
             -0.395,
         );
         rh_pos = rh_pos.lerp(rest, empty);
@@ -5096,7 +5160,9 @@ fn view_pose(g: &Game, time: f32, cam: Mat4) -> ([Mat4; VBONES], [Grip; 2]) {
                 .blend(Grip::release(), wind * 0.80),
         )
     } else {
+        let angled = foregrip && g.gun == 0;
         let (support, cant, fore, spread) = match g.gun {
+            0 if angled => (rail_mount(0) + vec3(-0.044, -0.058, 0.057), 0., 0.46, 0.),
             SHOTGUN => (
                 SHOTGUN_SUPPORT + Vec3::Z * (pump * SHOTGUN_PUMP_TRAVEL),
                 1.42,
@@ -5108,7 +5174,11 @@ fn view_pose(g: &Game, time: f32, cam: Mat4) -> ([Mat4; VBONES], [Grip; 2]) {
             2 => (vec3(-0.075, -0.010, -0.356), 1.32, -1.50, 0.66),
             _ => (vec3(-0.078, -0.011, -0.337), 1.44, -1.53, 0.79),
         };
-        let yaw = if matches!(g.gun, 1 | RPG) { 0. } else { 0.36 };
+        let yaw = if angled || matches!(g.gun, 1 | RPG) {
+            0.
+        } else {
+            0.36
+        };
         (
             wm.transform_point3(support),
             rot * Quat::from_rotation_y(yaw)
@@ -5123,17 +5193,16 @@ fn view_pose(g: &Game, time: f32, cam: Mat4) -> ([Mat4; VBONES], [Grip; 2]) {
         if shotgun {
             let count = g.feed_count();
             let beat = ((t - 0.08) * count as f32 / 0.72).clamp(0., count as f32);
-            let k = smooth01(t / 0.12) * smooth01((0.94 - t) / 0.12);
+            let k = smooth01(t / 0.08) * smooth01((0.88 - t) / 0.08);
             let phase = beat.fract();
             let lift = (std::f32::consts::PI * phase).sin().powi(2);
             let port = vec3(-0.006, -0.039, -0.115);
             let shell = port + vec3(-0.064, -0.094, 0.051) * lift;
             let turn = Quat::from_rotation_x(-lift * 0.48);
-            lh_pos = lh_pos.lerp(
-                wm.transform_point3(shell + turn * vec3(-0.036, -0.023, 0.083)),
-                k,
-            );
-            lh_rot = lh_rot.slerp(rot * turn * Quat::from_rotation_z(0.54), k);
+            let cradle = Quat::from_rotation_z(0.89) * Quat::from_rotation_x(-1.32);
+            let wrist = shell + turn * cradle * vec3(-0.037, 0.008, 0.079);
+            lh_pos = lh_pos.lerp(wm.transform_point3(wrist), k);
+            lh_rot = lh_rot.slerp(rot * turn * cradle, k);
             left_grip = left_grip.blend(Grip::pinch(), k);
             if (0.08..0.8).contains(&t) {
                 // The shell moves through the loading gate on the return half.
@@ -5151,38 +5220,38 @@ fn view_pose(g: &Game, time: f32, cam: Mat4) -> ([Mat4; VBONES], [Grip; 2]) {
                 _ => vec3(-0.054, -0.061, 0.070),
             };
             let k = smooth01((t - 0.025) / 0.115) * smooth01((0.89 - t) / 0.07);
-            lh_pos = lh_pos.lerp(carrier.transform_point3(grasp), k);
+            let away = 4. * k * (1. - k);
+            lh_pos = lh_pos.lerp(carrier.transform_point3(grasp), k)
+                + rot * vec3(-0.065, -0.054, 0.) * away;
             lh_rot = lh_rot.slerp(
                 rot * mag_rot * Grip::wrap([0.48, 0.24, 0.61][g.gun]).cant(true),
                 k,
             );
             left_grip = left_grip
-                .blend(Grip::loose(0.14), 4. * k * (1. - k))
+                .blend(Grip::loose(0.14), away)
                 .blend(Grip::wrap([0.48, 0.24, 0.61][g.gun]), k);
             if g.reload_empty {
                 let rack = smooth01((t - 0.835) / 0.064) * smooth01((1. - t) / 0.068);
                 let hook = match g.gun {
-                    1 => vec3(-0.021, 0.003, 0.065),
-                    2 => vec3(0.062, -0.037, 0.126),
-                    _ => vec3(0.032, -0.019, 0.062),
+                    1 => vec3(-0.049, 0.080, 0.042),
+                    2 => vec3(0.032, 0.054, 0.155),
+                    _ => vec3(0.006, 0.082, 0.071),
                 };
-                lh_pos = lh_pos.lerp(bolt_mat.transform_point3(hook), rack);
-                lh_rot = lh_rot.slerp(rot * Quat::from_rotation_z(-0.62), rack);
+                lh_pos = lh_pos.lerp(bolt_mat.transform_point3(hook), rack)
+                    + rot * vec3(-0.068, 0.08, 0.) * (4. * rack * (1. - rack));
+                lh_rot = lh_rot.slerp(rot * Quat::from_rotation_z(-0.94), rack);
                 left_grip = left_grip.blend(Grip::pinch(), rack);
             }
         }
     }
     if g.gun == RPG && g.mags[RPG] > 0 && load > 0. {
         let k = smooth01((rocket_cycle - 0.16) / 0.19) * smooth01((0.9 - rocket_cycle) / 0.17);
-        lh_pos = lh_pos.lerp(
-            wm.transform_point3(rocket_pos + vec3(-0.044, -0.08, 0.056)),
-            k,
-        );
-        lh_rot = lh_rot.slerp(
-            rot * Quat::from_rotation_z(1.41) * Quat::from_rotation_x(-1.4),
-            k,
-        );
-        left_grip = left_grip.blend(Grip::wrap(0.78), k);
+        let turn = Quat::from_rotation_y((1. - insert) * 0.46);
+        let cradle = Quat::from_rotation_z(1.57) * Quat::from_rotation_x(-1.57);
+        let wrist = rocket_pos + turn * vec3(-0.071, -0.075, -0.019);
+        lh_pos = lh_pos.lerp(wm.transform_point3(wrist), k);
+        lh_rot = lh_rot.slerp(rot * turn * cradle, k);
+        left_grip = left_grip.blend(Grip::loose(0.31), k);
     }
     let heal = smooth01(heal_t / 0.19) * smooth01((1. - heal_t) / 0.20);
     if heal > 0. {
@@ -5192,13 +5261,16 @@ fn view_pose(g: &Game, time: f32, cam: Mat4) -> ([Mat4; VBONES], [Grip; 2]) {
             heal,
         );
         lh_rot = lh_rot.slerp(
-            Quat::from_rotation_z(-0.58 - 0.47 * press) * Quat::from_rotation_x(0.21),
+            Quat::from_rotation_z(-0.47 - 0.35 * press)
+                * Quat::from_rotation_x(0.05)
+                * Grip::wrap(0.12).cant(true),
             heal,
         );
         left_grip = left_grip.blend(Grip::wrap(0.12), heal);
     }
     let lh = Mat4::from_rotation_translation(lh_rot, lh_pos);
     let inj_mat = lh
+        * Mat4::from_quat(Grip::wrap(0.12).cant(true).inverse())
         * Mat4::from_translation(vec3(0.046, -0.071, -0.070))
         * Mat4::from_scale(Vec3::splat((smooth01((heal - 0.64) / 0.36)).max(0.00001)));
 
@@ -5228,31 +5300,30 @@ fn view_pose(g: &Game, time: f32, cam: Mat4) -> ([Mat4; VBONES], [Grip; 2]) {
     }
 
     let mut bones = [Mat4::IDENTITY; VBONES];
-    bones[V_WEAPON as usize] = cam * wm;
-    bones[V_MAG as usize] = cam * mag_mat;
-    bones[V_LARM as usize] = cam * arm_mats[0];
-    bones[V_LFORE as usize] = cam * arm_mats[1];
-    bones[V_RARM as usize] = cam * arm_mats[2];
-    bones[V_RFORE as usize] = cam * arm_mats[3];
-    bones[V_LHAND as usize] = cam * lh;
-    bones[V_RHAND as usize] = cam * rh;
-    bones[V_FEED as usize] = cam * feed;
-    bones[V_INJ as usize] = cam * inj_mat;
+    bones[V_WEAPON as usize] = wm;
+    bones[V_MAG as usize] = mag_mat;
+    bones[V_LARM as usize] = arm_mats[0];
+    bones[V_LFORE as usize] = arm_mats[1];
+    bones[V_RARM as usize] = arm_mats[2];
+    bones[V_RFORE as usize] = arm_mats[3];
+    bones[V_LHAND as usize] = lh;
+    bones[V_RHAND as usize] = rh;
+    bones[V_FEED as usize] = feed;
+    bones[V_INJ as usize] = inj_mat;
     bones[V_BOLT as usize] = if g.gun == MOLOTOV {
         let base = vec3(0.010, 0.157, -0.017);
         let pulse = (time * 19.).sin() * 0.13 + (time * 27.).cos() * 0.09;
-        cam * wm
-            * Mat4::from_translation(base)
+        wm * Mat4::from_translation(base)
             * Mat4::from_rotation_z(pulse)
             * Mat4::from_scale(vec3(1., 1. + pulse, 1.))
             * Mat4::from_translation(-base)
     } else {
-        cam * bolt_mat
+        bolt_mat
     };
 
     if throwable && (g.mags[g.gun] == 0 || (RELEASE_TIME..0.475).contains(&elapsed)) {
         // Keep the glove on its follow-through after the held object leaves.
-        let hidden = cam * wm * Mat4::from_scale(Vec3::splat(0.00001));
+        let hidden = wm * Mat4::from_scale(Vec3::splat(0.00001));
         bones[V_WEAPON as usize] = hidden;
         bones[V_BOLT as usize] = hidden;
     }
@@ -5307,34 +5378,32 @@ fn cut_time(t: f32, hit: bool) -> f32 {
     t - lag * smooth01((SWING_DURATION - t) / 0.2)
 }
 
-/// Muzzle position in world space for the first-person weapon glow.
+fn carry_origin(id: usize) -> Vec3 {
+    match id {
+        SWORD => vec3(0.234, -0.101, -0.451),
+        FRAG => vec3(0.178, -0.128, -0.424),
+        MOLOTOV => vec3(0.185, -0.127, -0.461),
+        RPG => vec3(0.197, -0.147, -0.545),
+        1 => vec3(0.152, -0.120, -0.501),
+        2 => vec3(0.197, -0.151, -0.564),
+        SHOTGUN => vec3(0.188, -0.137, -0.558),
+        _ => vec3(0.185, -0.141, -0.532),
+    }
+}
+
+/// Stable world-space ray origin independent of the rendering frame rate.
 pub fn vm_muzzle(g: &Game, cam_pos: Vec3, cam_dir: Vec3, cam_up: Vec3) -> Vec3 {
     let right = cam_dir.cross(cam_up).normalize();
     let up = right.cross(cam_dir).normalize();
     let aim = sight_alignment(g.aim);
-    let sight_y = VM_SIGHT_Y[g.gun];
-    let (hip, ads, aim_k) = match g.gun {
-        SWORD => (
-            vec3(0.223, -0.084, -0.412),
-            vec3(0.085, -0.094, -0.501),
-            0.5,
-        ),
-        FRAG | MOLOTOV => {
-            let p = vec3(0.176, -0.135, -0.442);
-            (p, p, 0.0)
-        }
-        _ => (
-            vec3(0.188, -0.153, -0.526),
-            vec3(0.0, -sight_y, VM_ADS_Z),
-            1.0,
-        ),
-    };
-    let pos = hip.lerp(ads, aim * aim_k);
+    let hip = carry_origin(g.gun);
+    let pos = hip.lerp(vec3(0., -VM_SIGHT_Y[g.gun], VM_ADS_Z), aim);
     if g.gun == RPG {
         return cam_pos + right * 0.133 - up * 0.19 + cam_dir * 0.965;
     }
-    let len = VM_MUZZLE_Z[g.gun];
-    cam_pos + right * (pos.x + 0.03 * (1. - aim)) + up * (pos.y + 0.03) + cam_dir * (0.5 + len)
+    let yaw = if g.gun == 1 { 0.22 } else { 0.16 };
+    let tip = pos + Quat::from_rotation_y(yaw * (1. - aim)) * muzzle_mount(g.gun);
+    cam_pos + right * tip.x + up * tip.y - cam_dir * tip.z
 }
 
 #[cfg(test)]
@@ -5555,7 +5624,7 @@ fn fingers_surround_the_sabre_grip_without_crossing_its_core() {
     g.gun = SWORD;
     for t in [0., 0.05, CONTACT_TIME, 0.22, 0.39, SWING_DURATION] {
         g.melee_t = SWING_DURATION - t;
-        let (bones, grips) = view_pose(&g, 0., Mat4::IDENTITY);
+        let (bones, grips) = view_pose(&g, 0., false);
         let local = bones[V_WEAPON as usize].inverse() * bones[V_RHAND as usize];
         let hand = crate::hands::posed(local, grips[1], false);
         let mut zones = [false; 4];
@@ -5570,5 +5639,56 @@ fn fingers_surround_the_sabre_grip_without_crossing_its_core() {
             }
         }
         assert_eq!(zones, [true; 4]);
+    }
+}
+
+#[test]
+fn first_person_poses_stay_finite_and_track_both_cuffs() {
+    for (gun, spec) in GUNS.iter().enumerate() {
+        let mut g = Game::new(0, 0);
+        g.gun = gun;
+        for i in 0..=50 {
+            let t = i as f32 / 50.;
+            g.walk = t * std::f32::consts::TAU;
+            g.vel = Vec3::Z * 4.;
+            for mode in 0..6 {
+                g.sprint_f = if mode == 0 { t } else { 0. };
+                g.switch_t = if mode == 1 { 0.26 * t } else { 0. };
+                g.inspect = if mode == 2 { t } else { 0. };
+                g.aim = if mode == 3 { t } else { 0. };
+                g.healing = if mode == 4 { 1.2 * t } else { 0. };
+                g.loading = if mode == 5 { spec.4 * t } else { 0. };
+                g.throw_t = if mode == 5 && is_throwable(gun) {
+                    t * if gun == RPG { spec.2 } else { THROW_DURATION }
+                } else {
+                    0.
+                };
+                let (bones, _) = view_pose(&g, t, gun == 0 && mode == 3);
+                assert!(bones.iter().all(|b| b.is_finite()));
+                for (arm, hand) in [(V_LFORE, V_LHAND), (V_RFORE, V_RHAND)] {
+                    let p = bones[hand as usize].w_axis.truncate();
+                    assert!(
+                        p.distance(bones[arm as usize].transform_point3(-Vec3::Y * FOREARM_LENGTH))
+                            < 1e-5
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn spent_throwables_release_the_grip_and_keep_the_equipment_hidden() {
+    for gun in [FRAG, MOLOTOV] {
+        let mut g = Game::new(0, 0);
+        g.gun = gun;
+        let held = view_pose(&g, 0., false).0;
+        g.mags[gun] = 0;
+        let (empty, grips) = view_pose(&g, 0., false);
+        assert!(empty[V_WEAPON as usize].determinant().abs() < 1e-9);
+        let wrist = empty[V_RHAND as usize];
+        assert!(wrist.w_axis.distance(held[V_RHAND as usize].w_axis) > 0.05);
+        let posed = crate::hands::posed(wrist, grips[1], false);
+        assert!(posed.pos.iter().all(|p| p.z < -0.2 && p.is_finite()));
     }
 }

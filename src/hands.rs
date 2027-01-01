@@ -179,10 +179,12 @@ impl Hand {
         };
         let bind = std::array::from_fn(|i| xyz(&bytes[4 + i * 6..]));
         let (data, faces) = bytes[4 + 6 * COUNT..].split_at(word(bytes) as usize * 17);
-        let indices: Vec<_> = faces.chunks_exact(2).map(word).collect();
+        let indices: Vec<_> = faces.as_chunks::<2>().0.iter().map(|b| word(b)).collect();
         assert_eq!(indices.len(), word(&bytes[2..]) as usize);
         let vertices = data
-            .chunks_exact(17)
+            .as_chunks::<17>()
+            .0
+            .iter()
             .map(|v| {
                 // Reuse the existing 28-byte rig layout. UV contains two exact
                 // unsigned 16-bit words, each carrying a pair of UNORM8 weights.
@@ -222,25 +224,29 @@ struct Uniforms {
     key: Vec4,
 }
 
-struct Renderer {
+pub struct Renderer {
     bind: [Vec3; COUNT],
     gpu: Option<(Program, Rig)>,
     fallback: Option<(Mesh, Mesh)>,
 }
 impl Renderer {
-    fn new() -> Self {
+    pub fn new(use_gpu: bool) -> Self {
         let Hand { bind, mut mesh } = Hand::decode();
-        let program = Program::new(
-            VERT,
-            FRAG,
-            vec![
-                UniformDesc::new("Projection", UniformType::Mat4),
-                UniformDesc::new("Bones", UniformType::Mat4).array(COUNT),
-                UniformDesc::new("Eye", UniformType::Float4),
-                UniformDesc::new("KeyDir", UniformType::Float4),
-            ],
-            None,
-        );
+        let program = if use_gpu {
+            Program::new(
+                VERT,
+                FRAG,
+                vec![
+                    UniformDesc::new("Projection", UniformType::Mat4),
+                    UniformDesc::new("Bones", UniformType::Mat4).array(COUNT),
+                    UniformDesc::new("Eye", UniformType::Float4),
+                    UniformDesc::new("KeyDir", UniformType::Float4),
+                ],
+                None,
+            )
+        } else {
+            None
+        };
         if let Some(program) = program {
             mesh.texture = Some(crate::surfaces::leather());
             let rig = program.upload(&mesh);
@@ -264,12 +270,12 @@ impl Renderer {
     }
 }
 
-thread_local! {
-    static RENDERER: std::cell::RefCell<Renderer> = std::cell::RefCell::new(Renderer::new());
-}
-pub fn draw(view: &View, wrists: [Mat4; 2], grips: [Grip; 2], key: Vec4) {
-    RENDERER.with(|cache| {
-        let mut r = cache.borrow_mut();
+impl Renderer {
+    pub fn on_gpu(&self) -> bool {
+        self.gpu.is_some()
+    }
+    pub fn draw(&mut self, view: &View, wrists: [Mat4; 2], grips: [Grip; 2], key: Vec4) {
+        let r = self;
         let uniforms = [0, 1].map(|i| Uniforms {
             projection: view.projection,
             bones: palette(wrists[i], grips[i], &r.bind, i == 0),
@@ -293,7 +299,7 @@ pub fn draw(view: &View, wrists: [Mat4; 2], grips: [Grip; 2], key: Vec4) {
                 draw_mesh(output);
             }
         }
-    });
+    }
 }
 
 const VERT: &str = r#"#version 100
