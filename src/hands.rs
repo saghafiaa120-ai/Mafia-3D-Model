@@ -189,7 +189,16 @@ impl Hand {
                 // Reuse the existing 28-byte rig layout. UV contains two exact
                 // unsigned 16-bit words, each carrying a pair of UNORM8 weights.
                 Vertex {
-                    position: xyz(v),
+                    position: {
+                        // Recess the open end inside the rounded sleeve cap
+                        // even when the wrist bends away from the forearm.
+                        let mut p = xyz(v);
+                        let taper = 1. - 0.74 * (p.z / 0.022).clamp(0., 1.).powi(2);
+                        p.x *= taper;
+                        p.y *= taper;
+                        p.z = p.z.min(0.012);
+                        p
+                    },
                     color: v[9..13].try_into().unwrap(),
                     uv: vec2(word(&v[13..]) as f32, word(&v[15..]) as f32),
                     normal: vec4(v[6] as i8 as f32, v[7] as i8 as f32, v[8] as i8 as f32, 0.)

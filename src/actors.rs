@@ -1261,28 +1261,61 @@ fn gun_into(m: &mut Model, id: usize) {
             8,
             0x262e31,
         );
-        m.shell(
+        // Close the gap between the receiver and the raked grip. The
+        // seated round stays inside this bridge while the slide cycles.
+        m.boxc(
             V_WEAPON,
-            vec3(0., -0.025, 0.03),
-            vec3(0., -0.13, 0.065),
-            vec2(0.022, 0.032),
-            &[(0., 1.), (0.5, 0.95), (1., 1.05)],
-            8,
+            vec3(0., -0.006, 0.021),
+            vec3(0.042, 0.049, 0.095),
+            dark,
+        );
+        m.obox(
+            V_WEAPON,
+            vec3(0., 0.006, 0.060),
+            vec3(0.039, 0.016, 0.041),
+            Quat::from_rotation_x(-0.15),
             0x30393c,
         );
-        for i in 0..4 {
-            m.boxc(
-                V_WEAPON,
-                vec3(0., -0.045 - i as f32 * 0.022, 0.04 + i as f32 * 0.008),
-                vec3(0.045, 0.014, 0.062),
-                0x283033,
-            );
+        let rake = Quat::from_rotation_x(-0.322);
+        let spine = vec3(0., -0.074, 0.047);
+        m.obox(V_WEAPON, spine, vec3(0.044, 0.116, 0.064), rake, 0x252d30);
+        for side in [-1., 1.] {
+            let panel = spine + Vec3::X * side * 0.021;
+            m.obox(V_WEAPON, panel, vec3(0.006, 0.096, 0.057), rake, 0x44332a);
+            for y in [-0.035, 0.035] {
+                m.ellipsoid(
+                    V_WEAPON,
+                    panel + rake * vec3(side * 0.003, y, 0.),
+                    vec3(0.0015, 0.004, 0.004),
+                    8,
+                    4,
+                    0x687075,
+                );
+            }
+        }
+        for i in 0..7 {
+            let at = spine + rake * vec3(0., -0.039 + i as f32 * 0.012, 0.032);
+            m.obox(V_WEAPON, at, vec3(0.037, 0.003, 0.003), rake, 0x354044);
         }
         m.boxc(
             V_WEAPON,
-            vec3(0., -0.03, -0.035),
-            vec3(0.018, 0.012, 0.075),
+            vec3(0., -0.036, -0.035),
+            vec3(0.014, 0.007, 0.079),
             dark,
+        );
+        m.obox(
+            V_WEAPON,
+            vec3(0., -0.022, -0.072),
+            vec3(0.014, 0.032, 0.008),
+            Quat::from_rotation_x(0.16),
+            dark,
+        );
+        m.obox(
+            V_WEAPON,
+            vec3(0., -0.019, -0.021),
+            vec3(0.008, 0.021, 0.007),
+            Quat::from_rotation_x(-0.31),
+            metal,
         );
         // A notched rear sight, fibre inserts, stepped rear plate and slide cuts.
         for side in [-1., 1.] {
@@ -4963,7 +4996,7 @@ fn view_pose(g: &Game, time: f32, foregrip: bool) -> ([Mat4; VBONES], [Grip; 2])
     };
     let insert = smooth01((rocket_cycle - 0.41) / 0.31);
     if g.gun == RPG {
-        pos += vec3(0.004, -0.057, 0.093) * load;
+        pos += vec3(0.004, 0.029, 0.042) * load;
         rot = rot
             * Quat::from_rotation_z(0.53 * load)
             * Quat::from_rotation_x(0.17 * load)
@@ -5016,7 +5049,7 @@ fn view_pose(g: &Game, time: f32, foregrip: bool) -> ([Mat4; VBONES], [Grip; 2])
     let carrier = Mat4::from_translation(vec3(-0.10, -0.43, 0.07) * stow)
         * wm
         * Mat4::from_rotation_translation(mag_rot, mag_seat + mag_off);
-    let rocket_pos = vec3(0., 0., -0.569) + vec3(-0.27, -0.46, -0.16) * (1. - insert);
+    let rocket_pos = vec3(0., 0., -0.569) + vec3(-0.27, -0.31, -0.16) * (1. - insert);
     let mag_mat = if g.gun == RPG && g.mags[RPG] > 0 && rocket_cycle >= 0.39 {
         wm * Mat4::from_translation(rocket_pos) * Mat4::from_rotation_y((1. - insert) * 0.46)
     } else if g.gun < SWORD {
@@ -5094,6 +5127,15 @@ fn view_pose(g: &Game, time: f32, foregrip: bool) -> ([Mat4; VBONES], [Grip; 2])
         right_grip = right_grip
             .blend(Grip::release(), opening)
             .blend(Grip::loose(0.54 + breath * 0.06 + sprint * 0.27), empty);
+        // After separation the palm may turn independently of the projectile.
+        // Roll outward so the sleeve no longer masks the extended fingers.
+        let follow = smooth01((elapsed - RELEASE_TIME) / 0.054) * smooth01((0.46 - elapsed) / 0.15);
+        rh_rot = rh_rot.slerp(
+            Quat::from_rotation_y(0.52)
+                * Quat::from_rotation_x(-0.23)
+                * Quat::from_rotation_z(0.74),
+            follow,
+        );
         // Return to an empty ready stance after the last item leaves the palm.
         let rest = vec3(
             0.211 + phase.sin() * 0.019 * bob_amp,
@@ -5170,11 +5212,13 @@ fn view_pose(g: &Game, time: f32, foregrip: bool) -> ([Mat4; VBONES], [Grip; 2])
                 0.92,
             ),
             RPG => (vec3(-0.046, -0.106, -0.225), 0., 0.17, 0.15),
-            1 => (vec3(-0.061, -0.085, 0.086), 0.54, -0.19, 0.85),
+            1 => (vec3(-0.054, -0.096, 0.077), 0.31, -0.16, 0.65),
             2 => (vec3(-0.075, -0.010, -0.356), 1.32, -1.50, 0.66),
             _ => (vec3(-0.078, -0.011, -0.337), 1.44, -1.53, 0.79),
         };
-        let yaw = if angled || matches!(g.gun, 1 | RPG) {
+        let yaw = if g.gun == 1 {
+            -0.15
+        } else if angled || g.gun == RPG {
             0.
         } else {
             0.36
@@ -5690,5 +5734,26 @@ fn spent_throwables_release_the_grip_and_keep_the_equipment_hidden() {
         assert!(wrist.w_axis.distance(held[V_RHAND as usize].w_axis) > 0.05);
         let posed = crate::hands::posed(wrist, grips[1], false);
         assert!(posed.pos.iter().all(|p| p.z < -0.2 && p.is_finite()));
+    }
+}
+
+#[test]
+fn throw_follow_through_keeps_the_fingers_beside_the_sleeve() {
+    for gun in [FRAG, MOLOTOV] {
+        let mut g = Game::new(0, 0);
+        g.gun = gun;
+        g.throw_t = THROW_DURATION - 0.265;
+        let (pose, grips) = view_pose(&g, 0., false);
+        let wrist = pose[V_RHAND as usize];
+        let hand = crate::hands::posed(wrist, grips[1], false);
+        let screen_x = |v: Vec3| v.x / -v.z;
+        let centre = screen_x(wrist.w_axis.truncate());
+        assert!(
+            hand.pos
+                .iter()
+                .filter(|&&p| screen_x(p) < centre - 0.08)
+                .count()
+                > 50
+        );
     }
 }
