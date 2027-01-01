@@ -22,6 +22,7 @@ mod props;
 mod scenery;
 mod sim;
 mod sound;
+mod surfaces;
 #[cfg(test)]
 mod tests;
 mod weapon_shader;
@@ -387,21 +388,33 @@ fn render(
         set_camera(&camera);
         clear_background(ink(sky));
         let projection = macroquad::camera::Camera::matrix(&camera);
-        let view = Frustum::from_matrix(projection);
+        // Shorten the culling volume without clipping the enclosing sky.
+        let view = if p.video.distance() < camera.z_far {
+            let far = camera.z_far;
+            camera.z_far = p.video.distance();
+            let v = Frustum::from_matrix(macroquad::camera::Camera::matrix(&camera));
+            camera.z_far = far;
+            v
+        } else {
+            Frustum::from_matrix(projection)
+        };
         if g.free {
             free.sync(&view, g.p, &g.site.blocks);
-            free.draw(&view, g.p, detail, atmosphere, &g.site.damage);
+            free.draw(&view, g.p, &g.site.damage, p, projection, &post.rt);
         } else {
-            scene.base.draw(&view, &projection, &post.rt);
-            if detail {
-                scene.trim.draw(&view, &projection, &post.rt);
-            }
+            let surface = surfaces::Scene::new(projection, cam_pos, &scene.lighting, p, g.op != 1);
+            architecture::Architecture::draw(
+                std::iter::once(&scene.base).chain(detail.then_some(&scene.trim)),
+                &view,
+                &surface,
+                &post.rt,
+            );
             if reflections {
                 if let Some(w) = &scene.water {
                     w.draw();
                 }
             }
-            scene.paving.draw(&g.site.damage.craters);
+            surface.road(|| scene.paving.draw(&g.site.damage.craters));
             scene.crates.draw(&view, detail, &g.site.damage);
             if scene.lighting.solids.as_ref() != g.site.blocks.as_slice() {
                 scene.lighting.solids = g.site.blocks.as_slice().into();
@@ -494,7 +507,7 @@ fn render(
             gain: theme.grade[1],
             hurt,
         };
-        post.present(&params, quality as u8);
+        post.present(&params, quality as u8, p.video.0[1]);
         if particles {
             // Screen-space light bloom and particles.
             let steady = if g.free { &free.glows } else { &scene.glows };
@@ -613,7 +626,7 @@ fn render(
             gain: 1.04,
             hurt: 0.,
         };
-        post.present(&params, quality as u8);
+        post.present(&params, quality as u8, p.video.0[1]);
     } else {
         camera.position = vec3(-0.88, 1.35, 5.48);
         camera.target = vec3(-0.88, 1.01, 2.0);
@@ -635,7 +648,7 @@ fn render(
             gain: 1.03,
             hurt: 0.,
         };
-        post.present(&params, 2);
+        post.present(&params, p.quality, p.video.0[1]);
     }
 }
 fn bright2(c: Color, k: f32) -> Color {
@@ -727,6 +740,7 @@ async fn main() {
             }
         }
         p.fx = profile::preset_flags(p.quality);
+        p.video = profile::Video::preset(p.quality);
     }
     if p.small {
         request_new_screen_size(960. / screen_dpi_scale(), 540. / screen_dpi_scale());
@@ -827,6 +841,7 @@ async fn main() {
         // `--gear` captures the arsenal first, then continues into the full
         // render check so one launch produces both sets of evidence.
     }
+    let mut last_present = std::time::Instant::now();
     loop {
         let was_live = app.world().resource::<Game>().mode == Mode::Live;
         if was_live && bench.is_none() && !focused() {
@@ -860,10 +875,27 @@ async fn main() {
             scene_id = g.op;
             scene = scenery::build(g.op, &g.site);
         }
-        let adaptive = !fixed && g.mode == Mode::Live;
+        let limit = if bench.is_some() {
+            0
+        } else if !focused() {
+            15
+        } else if g.mode != Mode::Live {
+            match p.video.limit() {
+                0 => 60,
+                n => n.min(60),
+            }
+        } else {
+            p.video.limit()
+        };
+        let adaptive =
+            !fixed && g.mode == Mode::Live && p.video.0[0] == 0 && (limit == 0 || limit >= 60);
         pacing.sample(get_frame_time(), adaptive);
         let (w, h) = macroquad::miniquad::window::screen_size();
-        let scale = if adaptive { pacing.scale() } else { 1. };
+        let scale = if matches!(g.mode, Mode::Live | Mode::Down) {
+            p.video.scale(if adaptive { pacing.scale() } else { 1. })
+        } else {
+            1.
+        };
         post.resize(
             (w * scale).round().max(1.) as u32,
             (h * scale).round().max(1.) as u32,
@@ -1000,6 +1032,7 @@ async fn main() {
                         p.quality = (p.quality + 1) % 4;
                         // A new base preset resets any granular overrides.
                         p.fx = profile::preset_flags(p.quality);
+                        p.video = profile::Video::preset(p.quality);
                     }
                     Action::Volume => {
                         p.volume = (p.volume + 1) % 5;
@@ -1068,14 +1101,19 @@ async fn main() {
                 save_error = p.write(&path).is_err();
             }
             Action::ArmoryResetView => armory.reset_view(),
+            Action::Video(i) => {
+                p.video.cycle(i);
+                save_error = p.write(&path).is_err();
+            }
             Action::Fx(i) => {
-                if i < 5 {
+                if i < profile::FX_LABELS.len() {
                     p.fx ^= 1 << i;
                     save_error = p.write(&path).is_err();
                 }
             }
             Action::FxReset => {
                 p.fx = profile::preset_flags(p.quality);
+                p.video = profile::Video::preset(p.quality);
                 save_error = p.write(&path).is_err();
             }
             Action::None => {}
@@ -1429,6 +1467,13 @@ async fn main() {
             grabbed = live;
             suppress_look = true;
         }
+        if limit > 0 {
+            let interval = std::time::Duration::from_secs_f64(1. / limit as f64);
+            if let Some(wait) = interval.checked_sub(last_present.elapsed()) {
+                std::thread::sleep(wait);
+            }
+        }
+        last_present = std::time::Instant::now();
         next_frame().await;
     }
 }

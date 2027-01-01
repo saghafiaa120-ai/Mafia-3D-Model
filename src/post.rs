@@ -101,7 +101,7 @@ void main() {
     // Damage vignette.
     vec2 border = 4.0 * uv * (1.0-uv);
     float wound = hurt * (1.0-smoothstep(0.0,0.63,border.x*border.y));
-    col = mix(col,vec3(0.61,0.035,0.014),wound*0.86);
+    col = mix(col,vec3(0.61,0.035,0.014),wound*0.58);
 
     // Drifting dust motes in the desert light.
     if (dust > 0.001) {
@@ -161,6 +161,7 @@ impl Post {
                 textures: vec![],
             },
         )
+        .map_err(|e| eprintln!("Post shader: {e:?}"))
         .ok();
         Self { rt, mat, w, h }
     }
@@ -187,7 +188,7 @@ impl Post {
         (self.w as f32, self.h as f32)
     }
     /// Blit the scene target to the window with the cinematic grade applied.
-    pub fn present(&self, p: &PostParams, quality: u8) {
+    pub fn present(&self, p: &PostParams, quality: u8, aa: u8) {
         let sw = screen_width();
         let sh = screen_height();
         let params = DrawTextureParams {
@@ -195,11 +196,11 @@ impl Post {
             flip_y: true,
             ..Default::default()
         };
-        if quality > 0 {
+        if quality > 0 || aa != 0 || p.hurt > 0. {
             if let Some(m) = &self.mat {
                 m.set_uniform("time", p.time);
-                let native = self.w as f32 >= sw - 1.;
-                m.set_uniform("antialias", if native { quality as f32 - 1. } else { 0. });
+                let native = self.w as f32 >= macroquad::miniquad::window::screen_size().0 - 1.;
+                m.set_uniform("antialias", if native { aa as f32 } else { 0. });
                 m.set_uniform("dust", if native && quality >= 2 { p.dust } else { 0. });
                 m.set_uniform("ca", if native && quality >= 3 { 1.0f32 } else { 0.0 });
                 m.set_uniform("grain", if quality >= 3 { 0.028f32 } else { 0.0 });

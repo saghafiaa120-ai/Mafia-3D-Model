@@ -23,27 +23,54 @@ fn pipeline() -> Option<mq::Pipeline> {
         attribute vec2 texcoord;
         attribute vec4 color0;
         uniform mat4 Project;
+        uniform highp vec4 Eye,Fog,Sun;
+        varying highp vec3 detail;
+        varying lowp vec3 mist;
         varying lowp vec4 tint;
         varying mediump vec2 uv;
         void main(){
             tint=color0/255.0;
             uv=texcoord;
+            float d=length(Eye.xyz-position);
+            float contact=1.0-smoothstep(0.0,1.35,position.y);
+            tint.rgb*=1.0-Eye.w*contact*0.22;
+            // Oblique planar projection avoids stretched grain on end walls.
+            detail=vec3((position.x+position.z*0.83)*0.33,
+                 position.y*0.32+(position.z-position.x)*0.09,Fog.w*(1.0-smoothstep(9.0,37.0,d)));
+            mist=Fog.rgb;
+            float haze=0.49*smoothstep(14.0,90.0,d);
+            mist*=haze;
+            tint.rgb*=1.0-haze;
             gl_Position=Project*vec4(position,1.0);
         }"#,
                 fragment: r#"#version 100
         precision mediump float;
         varying lowp vec4 tint;
         varying mediump vec2 uv;
-        uniform sampler2D Surface;
-        void main(){gl_FragColor=tint*texture2D(Surface,uv);}"#,
+        varying highp vec3 detail;
+        varying lowp vec3 mist;
+        uniform sampler2D Surface,Masonry;
+        uniform highp vec4 Sun;
+        void main(){
+            vec4 grit=texture2D(Masonry,detail.xy);
+            float relief=dot(grit.rg-0.5,Sun.xy)*0.68;
+            float dirt=1.0+detail.z*((grit.b-0.45)*1.12+relief);
+            gl_FragColor=vec4(tint.rgb*texture2D(Surface,uv).rgb*dirt+mist,tint.a);
+        }"#,
             },
             ShaderMeta {
-                images: vec!["Surface".into()],
+                images: vec!["Surface".into(), "Masonry".into()],
                 uniforms: UniformBlockLayout {
-                    uniforms: vec![UniformDesc::new("Project", UniformType::Mat4)],
+                    uniforms: vec![
+                        UniformDesc::new("Project", UniformType::Mat4),
+                        UniformDesc::new("Eye", UniformType::Float4),
+                        UniformDesc::new("Fog", UniformType::Float4),
+                        UniformDesc::new("Sun", UniformType::Float4),
+                    ],
                 },
             },
         )
+        .map_err(|e| eprintln!("Architecture shader: {e:?}"))
         .ok()?;
     Some(ctx.new_pipeline(
         &[BufferLayout::default()],
@@ -66,6 +93,7 @@ fn pipeline() -> Option<mq::Pipeline> {
     ))
 }
 thread_local! {
+    static MASONRY:Texture2D=crate::surfaces::tile(include_bytes!("../assets/concrete_wall_004.png"));
     static PIPE:Option<mq::Pipeline>=pipeline();
     static WHITE_TILE:Texture2D=Texture2D::from_rgba8(1,1,&[255;4]);
 }
@@ -153,26 +181,36 @@ impl Architecture {
                     mq::BufferUsage::Immutable,
                     mq::BufferSource::slice(&indices),
                 ),
-                images: vec![tex],
+                images: vec![tex, MASONRY.with(Texture2D::raw_miniquad_id)],
             };
             layer.pages.push(Page { bindings, ranges });
         }
         layer
     }
-    pub fn draw(&self, view: &Frustum, projection: &Mat4, rt: &RenderTarget) {
-        if let Some(fallback) = &self.fallback {
-            return fallback.draw(view);
-        }
+    pub fn draw<'a>(
+        layers: impl IntoIterator<Item = &'a Self>,
+        view: &Frustum,
+        scene: &crate::surfaces::Scene,
+        rt: &RenderTarget,
+    ) {
+        let Some(pipeline) = PIPE.with(|p| *p) else {
+            for layer in layers {
+                if let Some(fallback) = &layer.fallback {
+                    fallback.draw(view);
+                }
+            }
+            return;
+        };
         let pass = rt.render_pass.raw_miniquad_id();
-        let pipeline = PIPE.with(|p| p.unwrap());
+
         // Flush Macroquad before entering the shared depth target.
         let mut gl = unsafe { get_internal_gl() };
         gl.flush();
         let ctx = gl.quad_context;
         ctx.begin_pass(Some(pass), mq::PassAction::Nothing);
         ctx.apply_pipeline(&pipeline);
-        ctx.apply_uniforms(mq::UniformsSource::table(projection));
-        for page in &self.pages {
+        ctx.apply_uniforms(mq::UniformsSource::table(scene));
+        for page in layers.into_iter().flat_map(|layer| &layer.pages) {
             ctx.apply_bindings(&page.bindings);
             let mut start = 0;
             let mut count = 0;

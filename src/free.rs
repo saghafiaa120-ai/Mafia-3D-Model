@@ -3,6 +3,7 @@
 //! the player, with low fortifications, shelters, lamps, puddles and cover.
 
 use crate::{
+    architecture::Architecture,
     atmosphere::{self, Theme},
     campaign::Block,
     geometry::{
@@ -567,8 +568,8 @@ pub fn blocks_around(p: Vec3) -> Vec<Block> {
 struct ChunkView {
     ground: crate::damage::Ground,
     crates: crate::damage::Crates,
-    base: StaticLayer,
-    trim: StaticLayer,
+    base: Architecture,
+    trim: Architecture,
     glow: StaticLayer,
     halo: StaticLayer,
     lights: Vec<PointLight>,
@@ -768,8 +769,8 @@ fn build_view(
     ChunkView {
         ground: crate::damage::Ground::new(ground),
         crates,
-        base: StaticLayer::new(base),
-        trim: StaticLayer::new(trim),
+        base: Architecture::new(base, Some(grain.clone())),
+        trim: Architecture::new(trim, None),
         glow: StaticLayer::new(glow),
         halo: StaticLayer::new(halo),
         lights,
@@ -913,10 +914,20 @@ impl World {
         &mut self,
         view: &Frustum,
         center: Vec3,
-        detail: bool,
-        glow: bool,
         damage: &crate::damage::Damage,
+        p: &crate::profile::Profile,
+        projection: Mat4,
+        rt: &RenderTarget,
     ) {
+        let detail = p.fx & crate::profile::FX_TEXTURES != 0;
+        let glow = p.fx & crate::profile::FX_ATMOSPHERE != 0;
+        let scene = crate::surfaces::Scene::new(
+            projection,
+            center + Vec3::Y * 1.55,
+            &self.lighting,
+            p,
+            true,
+        );
         transformed(Mat4::from_translation(center), || draw_mesh(&self.sky));
         transformed(Mat4::from_translation(vec3(center.x, 0., center.z)), || {
             self.outer.draw()
@@ -926,23 +937,28 @@ impl World {
             let c = cell_center(*key);
             view.intersects(vec3(c.x, 4., c.z), extent)
         };
-        for (key, chunk) in &mut self.chunks {
-            if visible(key) {
-                chunk.ground.draw(&damage.craters);
-            }
-        }
-        for (key, chunk) in &self.chunks {
-            if visible(key) {
-                chunk.base.draw(view);
-                chunk.crates.draw(view, detail, damage);
-            }
-        }
-        if detail {
-            for (key, chunk) in &self.chunks {
+        scene.road(|| {
+            for (key, chunk) in &mut self.chunks {
                 if visible(key) {
-                    chunk.trim.draw(view);
+                    chunk.ground.draw(&damage.craters);
                 }
             }
+        });
+        let chunks = self
+            .chunks
+            .iter()
+            .filter(|(key, _)| visible(key))
+            .map(|(_, c)| c);
+        Architecture::draw(
+            chunks
+                .clone()
+                .flat_map(|c| std::iter::once(&c.base).chain(detail.then_some(&c.trim))),
+            view,
+            &scene,
+            rt,
+        );
+        for chunk in chunks {
+            chunk.crates.draw(view, detail, damage);
         }
         if glow {
             for (key, chunk) in &self.chunks {

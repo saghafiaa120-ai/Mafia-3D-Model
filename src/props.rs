@@ -1343,7 +1343,24 @@ pub fn shrub(base: &mut Batch, p: Vec3, size: f32, color: u32) {
         let a = i as f32 * 1.047 + size * 3.1;
         let d = vec3(a.cos(), 0., a.sin());
         let tip = p + d * size + Vec3::Y * size * (0.55 + 0.25 * (i as f32).sin());
-        base.beam(p + Vec3::Y * 0.05, tip, 0.07 * size, 0.045 * size, color);
+        let root = p + Vec3::Y * 0.05;
+        base.beam(root, tip, 0.04 * size, 0.022 * size, color);
+        for j in 0..5 {
+            let at = root.lerp(tip, 0.25 + j as f32 * 0.14);
+            let across = d.cross(Vec3::Y) * if j % 2 == 0 { 1. } else { -1. };
+            let mid = at + size * (d * 0.08 + across * 0.14 + Vec3::Y * 0.15);
+            let end = mid + size * (d * 0.14 + across * 0.16 + Vec3::Y * 0.03);
+            let width = d * size * 0.064;
+            base.quad(
+                [at, mid - width, end, mid + width],
+                [
+                    ink(shade_u32(color, 0.38)),
+                    ink(color),
+                    ink(shade_u32(color, 1.32)),
+                    ink(shade_u32(color, 0.67)),
+                ],
+            );
+        }
         base.beam(
             tip,
             tip + d * size * 0.3 - Vec3::Y * 0.08,

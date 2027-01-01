@@ -2078,3 +2078,28 @@ fn segment_occlusion_keeps_nearest_and_rejects_solids_beyond_endpoint() {
     );
     assert_eq!(obstruction(&[], Vec3::ZERO, Vec3::Z * 300.), None);
 }
+
+#[test]
+fn video_choices_are_bounded_and_do_not_consume_preset_tokens() {
+    let mut p = Profile::default();
+    p.custom.save_preset(1);
+    for (i, (_, choices)) in profile::VIDEO.iter().enumerate() {
+        let original = p.video;
+        for _ in *choices {
+            p.video.cycle(i);
+        }
+        assert_eq!(p.video, original);
+        p.video.cycle(i);
+    }
+    let path = std::env::temp_dir().join(format!("night-video-{}.txt", std::process::id()));
+    p.write(&path).unwrap();
+    assert_eq!(Profile::read(&path), p);
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    let prefix = text.split(" v1-").next().unwrap();
+    for tail in ["", " v1-9999", " v1-?", " v1-⚠!"] {
+        let restored = Profile::parse(&format!("{prefix}{tail}")).unwrap();
+        assert_eq!(restored.video, profile::Video::preset(p.quality));
+        assert_eq!(restored.custom, p.custom);
+    }
+}

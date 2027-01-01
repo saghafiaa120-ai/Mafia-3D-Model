@@ -15,16 +15,16 @@ pub const FX_TEXTURES: u8 = 2;
 pub const FX_REFLECTIONS: u8 = 4;
 pub const FX_PARTICLES: u8 = 8;
 pub const FX_ATMOSPHERE: u8 = 16;
-pub const FX_ALL: u8 = FX_SHADOWS | FX_TEXTURES | FX_REFLECTIONS | FX_PARTICLES | FX_ATMOSPHERE;
-pub const FX_LABELS: [(&str, &str); 5] = [
-    ("Dynamic shadows", "Blob contact shadows under hostiles"),
-    (
-        "Texture detail",
-        "Full character skin weights and surface layers",
-    ),
+pub const FX_AO: u8 = 32;
+pub const FX_ALL: u8 =
+    FX_AO | FX_SHADOWS | FX_TEXTURES | FX_REFLECTIONS | FX_PARTICLES | FX_ATMOSPHERE;
+pub const FX_LABELS: [(&str, &str); 6] = [
+    ("Contact shadows", "Directional ground shadows"),
+    ("Texture detail", "Surface layers and character detail"),
     ("Wet reflections", "Water and harbour reflection pass"),
     ("Particles", "Sparks, tracers, glows and post dust"),
     ("Environment FX", "Lamp bloom, halos and landmark lighting"),
+    ("Ambient occlusion", "Ground and facade contact shading"),
 ];
 
 /// Low keeps only the authored base surfaces, Medium enables textures and
@@ -44,6 +44,7 @@ pub struct Profile {
     pub started: bool,
     pub quality: u8,
     pub fx: u8,
+    pub video: Video,
     pub volume: u8,
     pub sens: u8,
     pub small: bool,
@@ -60,6 +61,7 @@ impl Default for Profile {
             started: false,
             quality: 2,
             fx: preset_flags(2),
+            video: Video::preset(2),
             volume: 3,
             sens: 2,
             small: false,
@@ -141,6 +143,17 @@ impl Profile {
             p.fx = flags & FX_ALL;
             rest.remove(0);
         }
+        p.video = Video::preset(p.quality);
+        if let Some(t) = rest.last().and_then(|s| s.strip_prefix("v1-")) {
+            if let Ok(values) = <[u8; 4]>::try_from(t.as_bytes()) {
+                for (i, v) in values.into_iter().enumerate() {
+                    if v.is_ascii_digit() && ((v - b'0') as usize) < VIDEO[i].1.len() {
+                        p.video.0[i] = v - b'0';
+                    }
+                }
+            }
+            rest.pop();
+        }
         // Cosmetic loadout and saved presets are appended last so records
         // written before customization existed still load with factory gear.
         if !rest.is_empty() {
@@ -175,6 +188,10 @@ impl Profile {
         for token in self.custom.tokens() {
             line.push(' ');
             line.push_str(&token);
+        }
+        line.push_str(" v1-");
+        for v in self.video.0 {
+            line.push(char::from(b'0' + v));
         }
         line.push('\n');
         f.write_all(line.as_bytes())?;
@@ -211,5 +228,37 @@ impl Profile {
             self.best[op] = self.best[op].max(score);
         }
         self.xp = self.total_best();
+    }
+}
+
+pub const VIDEO: [(&str, &[&str]); 4] = [
+    (
+        "Render scale",
+        &["Adaptive", "100%", "87.5%", "75%", "62.5%"],
+    ),
+    ("Anti-aliasing", &["Off", "Soft", "Edge"]),
+    ("Draw distance", &["64 m", "82 m", "Full"]),
+    (
+        "Frame limit",
+        &["Off", "30", "45", "60", "90", "120", "144"],
+    ),
+];
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Video(pub [u8; 4]);
+impl Video {
+    pub fn preset(q: u8) -> Self {
+        Self([0, q.saturating_sub(1).min(2), q.min(2), 0])
+    }
+    pub fn cycle(&mut self, i: usize) {
+        self.0[i] = (self.0[i] + 1) % VIDEO[i].1.len() as u8;
+    }
+    pub fn scale(self, automatic: f32) -> f32 {
+        [automatic, 1., 0.875, 0.75, 0.625][self.0[0] as usize]
+    }
+    pub fn distance(self) -> f32 {
+        [64., 82., 152.][self.0[2] as usize]
+    }
+    pub fn limit(self) -> u32 {
+        [0, 30, 45, 60, 90, 120, 144][self.0[3] as usize]
     }
 }

@@ -34,3 +34,11 @@ Guard faces: MakeHuman CC0 base mesh, fitted and cropped to the head; young_ligh
 Weapon finishes: ambientCG Metal 011 and Metal 028 (CC0), packed from color, normal and roughness maps. https://ambientcg.com/view?id=Metal011 and https://ambientcg.com/view?id=Metal028
 Ordnance materials: Green Metal Rust and Hessian 230, Poly Haven (CC0), cropped and packed into armory.png. https://polyhaven.com/a/green_metal_rust and https://polyhaven.com/a/hessian_230
 Audio: Original instrumental score and sound effects generated for Night Frequency with OpenAI Sound, plus synthesized shotgun report and pump-action cues. Edited, layered and encoded as Ogg Vorbis at 44.1 kHz.
+Poly Haven CC0 1.0 (https://polyhaven.com/license), downsampled and repacked normal, diffuse and ARM maps using tools/bake_detail.py:
+Asphalt 02 https://polyhaven.com/a/asphalt_02
+Concrete Wall 004 https://polyhaven.com/a/concrete_wall_004
+Leather White https://polyhaven.com/a/leather_white
+Quaternius, Public Domain (CC0), selected geometry recolored and quantized using tools/bake_arms.py:
+Sword https://poly.pizza/m/ajOJ2NLz5m
+Claymore https://poly.pizza/m/BBhN1O6TOL
+Scope https://poly.pizza/m/Y9DSevnvGq

@@ -55,6 +55,7 @@ pub enum Action {
     ArmoryResetView,
     Fx(usize),
     FxReset,
+    Video(usize),
 }
 pub fn grade_of(score: u32) -> char {
     if score >= 1500 {
@@ -179,7 +180,14 @@ impl Hud {
         );
         let c = if hover || primary { PANEL } else { WHITE_INK };
         self.txt(x + 15., y + 29., 23., label, c, false);
-        self.txt(x + w - 62., y + 27., 15., shortcut, c, true);
+        self.txt(
+            x + w - if shortcut.len() > 5 { 100. } else { 62. },
+            y + 27.,
+            15.,
+            shortcut,
+            c,
+            true,
+        );
         hover && self.clicked()
     }
     fn pill(&self, x: f32, y: f32, w: f32, label: &str, active: bool) -> bool {
@@ -1142,55 +1150,28 @@ impl Hud {
             return Action::OpenArmory;
         }
         self.small(50., 694., "NIGHT FREQUENCY    /    SIGNAL SECTION");
-        // Granular effects column. Presets fill these switches; each row can
-        // then be toggled independently without changing the base preset.
-        self.rect(628., 136., 604., 482., PANEL, 0.92);
-        self.rect(628., 136., 4., 482., GOLD, 1.);
-        self.small(648., 164., "EFFECT OVERRIDES   /   PRESET DEFAULTS");
-        self.txt(
-            648.,
-            198.,
-            22.,
-            &format!(
-                "{} preset profile",
-                crate::profile::QUALITY[p.quality as usize]
-            ),
-            WHITE_INK,
-            false,
-        );
-        for i in 0..5 {
+        self.rect(590., 93., 642., 570., PANEL, 0.95);
+        self.rect(590., 93., 3., 570., GOLD, 1.);
+        self.small(616., 124., "PICTURE   /   INDIVIDUAL SETTINGS");
+        for (i, &(title, hint)) in crate::profile::FX_LABELS.iter().enumerate() {
             let on = p.fx & (1 << i) != 0;
-            let y = 216. + i as f32 * 50.;
-            let hov = self.hover(648., y, 564., 44.);
+            let y = 143. + i as f32 * 46.;
+            let hov = self.hover(615., y, 593., 42.);
             self.rect(
-                648.,
+                615.,
                 y,
-                564.,
-                44.,
-                if hov { 0x20383f } else { 0x162a32 },
-                0.97,
+                593.,
+                42.,
+                if hov { 0x294146 } else { 0x1a2d32 },
+                0.95,
             );
-            self.rect(648., y, 4., 44., if on { TEAL } else { 0x44565b }, 1.);
+            self.rect(615., y, 3., 42., if on { GOLD } else { MUTED }, 0.88);
+            self.txt(631., y + 26., 18., title, WHITE_INK, false);
+            self.txt(813., y + 26., 13., hint, MUTED, false);
             self.txt(
-                664.,
-                y + 21.,
-                20.,
-                crate::profile::FX_LABELS[i].0,
-                WHITE_INK,
-                false,
-            );
-            self.txt(
-                664.,
-                y + 37.,
-                13.,
-                crate::profile::FX_LABELS[i].1,
-                MUTED,
-                true,
-            );
-            self.txt(
-                1128.,
-                y + 29.,
-                17.,
+                1154.,
+                y + 26.,
+                16.,
                 if on { "ON" } else { "OFF" },
                 if on { GOLD } else { MUTED },
                 true,
@@ -1199,21 +1180,17 @@ impl Hud {
                 return Action::Fx(i);
             }
         }
-        if self.button(
-            648.,
-            486.,
-            564.,
-            &format!(
-                "Match {} preset defaults",
-                crate::profile::QUALITY[p.quality as usize]
-            ),
-            "R",
-            false,
-        ) || is_key_pressed(KeyCode::R)
+        for (i, (title, values)) in crate::profile::VIDEO.iter().enumerate() {
+            let y = 426. + i as f32 * 44.;
+            if self.button(615., y, 593., title, values[p.video.0[i] as usize], false) {
+                return Action::Video(i);
+            }
+        }
+        if self.button(615., 610., 593., "Restore preset defaults", "R", false)
+            || is_key_pressed(KeyCode::R)
         {
             return Action::FxReset;
         }
-        self.small(650., 562., "TOGGLE AN EFFECT TO OVERRIDE THE ACTIVE PRESET");
         Action::None
     }
 
