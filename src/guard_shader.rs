@@ -120,3 +120,5 @@ pub fn draw(
         },
     );
 }
+
+const _: () = assert!(std::mem::size_of::<Pose>() == 14 * 64 + 9 * 16);

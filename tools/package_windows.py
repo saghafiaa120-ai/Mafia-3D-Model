@@ -17,11 +17,19 @@ def main():
     run("clippy", "--locked", "--release", "--all-targets", "--", "-D", "warnings")
     run("test", "--locked", "--release")
     run("build", "--release", "--locked")
+    bundle_release()
+
+def bundle_release():
     meta = json.loads(run("metadata", "--locked", "--format-version", "1", "--filter-platform", TARGET))
     output = ROOT / "dist" / "NightFrequency"
     output.mkdir(parents=True, exist_ok=True)
     shutil.copy2(Path(meta["target_directory"]) / "release/night-frequency.exe", output / "NightFrequency.exe")
     guide = (ROOT / "README.md").read_text(encoding="utf-8").replace("assets/logo.png", "logo.png")
+    # Keep the portable guide offline and omit the repository-only media gallery.
+    if "<!-- gallery -->" in guide:
+        intro, _, body = guide.partition("<!-- gallery -->")
+        guide = intro + body.partition("<!-- /gallery -->")[2]
+    guide = guide.partition("<!-- report -->")[0].replace("assets/CREDITS.txt", "Notices.txt")
     (output / "Guide.md").write_text(guide, encoding="utf-8")
     shutil.copyfile(ROOT / "assets/logo.png", output / "logo.png")
     parts = [(ROOT / "assets/CREDITS.txt").read_text(encoding="utf-8")]

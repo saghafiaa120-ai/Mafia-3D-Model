@@ -807,3 +807,35 @@ pub fn operator() -> Vec<(Mesh, OperatorPart)> {
     }
     grouped.into_iter().flatten().collect()
 }
+
+#[test]
+fn packed_midnight_ranges_decode_without_the_renderer() {
+    let mut data = include_bytes!("../assets/midnight.mesh").as_slice();
+    fn word(bytes: &mut &[u8]) -> usize {
+        let (word, tail) = bytes.split_first_chunk::<4>().unwrap();
+        *bytes = tail;
+        u32::from_le_bytes(*word) as usize
+    }
+    let textures = word(&mut data);
+    for _ in 0..textures {
+        let n = word(&mut data);
+        assert!(data.starts_with(b"\x89PNG"));
+        data = &data[n..];
+    }
+    assert_eq!(word(&mut data), 132);
+    for _ in 0..132 {
+        assert!(word(&mut data) <= textures);
+        let vertices = word(&mut data);
+        let indices = word(&mut data);
+        assert_eq!(indices % 3, 0);
+        data = &data[16 + vertices * 13..];
+        let (triangles, tail) = data.split_at(indices * 2);
+        assert!(triangles
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .all(|&v| (u16::from_le_bytes(v) as usize) < vertices));
+        data = tail;
+    }
+    assert!(data.is_empty());
+}

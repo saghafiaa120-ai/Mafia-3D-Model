@@ -774,7 +774,8 @@ async fn main() {
     } else {
         Profile::read(&path)
     };
-    if bench.is_some() {
+    if let Some(dir) = &bench {
+        std::fs::create_dir_all(dir).expect("capture directory");
         keep_awake();
     }
     if bench.is_some() && std::env::args_os().any(|a| a == "--reduced") {
@@ -819,6 +820,7 @@ async fn main() {
     let mut save_error = false;
     let mut frame = 0;
     let mut times = Vec::new();
+    let gallery = bench.is_some() && std::env::args_os().any(|a| a == "--gallery");
     let fixed = bench.is_some() && std::env::args_os().any(|a| a == "--fixed");
     let mut bench_ctrl = Controls::default();
     if let Some(dir) = bench
@@ -1391,6 +1393,7 @@ async fn main() {
             }
             if frame == 289 {
                 // Third strike of the combo: the overhead chop at contact.
+                g.loading = 0.;
                 g.gun = SWORD;
                 g.combo = 3;
                 g.overhead = true;
@@ -1401,6 +1404,7 @@ async fn main() {
             if frame == 290 {
                 get_screen_data().export_png(dir.join("sword-overhead.png").to_str().unwrap());
                 g.gun = 0;
+                g.loading = GUNS[0].4 * 0.60;
                 g.melee_t = 0.;
                 g.overhead = false;
                 g.combo = 0;
@@ -1556,5 +1560,99 @@ async fn main() {
         }
         last_present = std::time::Instant::now();
         next_frame().await;
+    }
+
+    // Additional real simulation frames. These cannot contaminate either timing sample.
+    if let Some(dir) = bench.as_ref().filter(|_| gallery) {
+        next_frame().await;
+        let mut duel = Game::new(0, 0);
+        duel.mode = Mode::Live;
+        duel.guards.truncate(1);
+        duel.gun = SWORD;
+        let position = duel.p - Vec3::Z * 2.2;
+        let guard = &mut duel.guards[0];
+        guard.p = position;
+        guard.yaw = std::f32::consts::PI;
+        guard.stride.reset(position, guard.yaw);
+        guard.cd = 1.4;
+        scene = scenery::build(0, &duel.site);
+        for frame in 0..36 {
+            for step in 0..6 {
+                let input = Controls {
+                    dt: 1. / 120.,
+                    aim: frame < 7,
+                    fire: (9..=27).contains(&frame),
+                    walk: if (4..12).contains(&frame) {
+                        Vec2::Y
+                    } else {
+                        Vec2::ZERO
+                    },
+                    look: if (5..11).contains(&frame) {
+                        vec2(-0.003, 0.)
+                    } else {
+                        Vec2::ZERO
+                    },
+                    ..Default::default()
+                };
+                sim::tick(&mut duel, &input);
+                if step == 5 {
+                    audio.update(&duel, p.volume, 0.05);
+                    duel.cues.clear();
+                }
+            }
+            render(
+                &duel,
+                &mut scene,
+                &mut free_world,
+                &hero,
+                &post,
+                &p,
+                &armory,
+            );
+            hud.overlay(&duel, &p, 0., &mut armory);
+            get_screen_data()
+                .export_png(dir.join(format!("duel-{frame:02}.png")).to_str().unwrap());
+            next_frame().await;
+        }
+        std::fs::write(
+            dir.join("duel.txt"),
+            format!("{} hits, {} eliminations", duel.hits, duel.kills),
+        )
+        .unwrap();
+        let mut roam = Game::new_freeroam(1);
+        roam.mode = Mode::Live;
+        for i in 0..20 {
+            if i >= 16 {
+                p.quality = i - 16;
+                p.fx = profile::preset_flags(p.quality);
+                p.video = profile::Video::preset(p.quality);
+            }
+            sim::tick(
+                &mut roam,
+                &Controls {
+                    dt: 1. / 60.,
+                    inspect: i >= 14,
+                    ..Default::default()
+                },
+            );
+            render(
+                &roam,
+                &mut scene,
+                &mut free_world,
+                &hero,
+                &post,
+                &p,
+                &armory,
+            );
+            hud.overlay(&roam, &p, 0., &mut armory);
+            if i >= 16 {
+                get_screen_data().export_png(
+                    dir.join(format!("roam-{}.png", p.quality))
+                        .to_str()
+                        .unwrap(),
+                );
+            }
+            next_frame().await;
+        }
     }
 }
