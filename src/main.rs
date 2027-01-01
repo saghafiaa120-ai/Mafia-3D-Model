@@ -863,6 +863,73 @@ async fn main() {
             g.drone.active = false;
             capture(&g, "grip");
             next_frame().await;
+            // Staged poses use the normal player camera, materials and HUD.
+            // Keep all readbacks outside the settled and combat timing windows.
+            if gallery {
+                g.switch_t = 0.083;
+                capture(&g, "draw");
+                next_frame().await;
+                g.switch_t = 0.;
+                g.inspect = 1.;
+                capture(&g, "inspect");
+                next_frame().await;
+                g.inspect = 0.;
+                if id == SWORD {
+                    g.walk = 1.23;
+                    g.vel = Vec3::NEG_Z * 3.5;
+                    capture(&g, "walk");
+                    next_frame().await;
+                    g.sprint_f = 1.;
+                    capture(&g, "run");
+                    next_frame().await;
+                    g.sprint_f = 0.;
+                    g.vel = Vec3::ZERO;
+                    g.aim = 1.;
+                    capture(&g, "guard");
+                    next_frame().await;
+                    g.parry = 0.19;
+                    capture(&g, "parry");
+                    next_frame().await;
+                    g.parry = 0.;
+                    g.aim = 0.;
+                    g.melee_t = 0.143;
+                    capture(&g, "recover");
+                    next_frame().await;
+                    g.melee_t = 0.;
+                } else if matches!(id, FRAG | MOLOTOV) {
+                    g.throw_t = THROW_DURATION - 0.108;
+                    capture(&g, "wind");
+                    next_frame().await;
+                    g.throw_t = THROW_DURATION - 0.265;
+                    g.mags[id] = 0;
+                    capture(&g, "release");
+                    next_frame().await;
+                    g.throw_t = 0.;
+                    capture(&g, "empty");
+                    next_frame().await;
+                    g.mags[id] = GUNS[id].1;
+                } else if id == RPG {
+                    g.throw_t = 0.46;
+                    g.mags[id] = 1;
+                    capture(&g, "rocket");
+                    next_frame().await;
+                    g.throw_t = 0.;
+                    g.mags[id] = GUNS[id].1;
+                } else {
+                    g.mags[id] = GUNS[id].1 / 2;
+                    g.loading = GUNS[id].4 * if id == SHOTGUN { 0.55 } else { 0.285 };
+                    capture(&g, "feed");
+                    next_frame().await;
+                    g.loading = 0.;
+                    g.mags[id] = GUNS[id].1;
+                    if id == SHOTGUN {
+                        g.bolt = 0.38;
+                        capture(&g, "pump");
+                        next_frame().await;
+                        g.bolt = 0.;
+                    }
+                }
+            }
             if id < SWORD || id == SHOTGUN {
                 continue;
             }
