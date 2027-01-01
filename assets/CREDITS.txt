@@ -42,3 +42,7 @@ Quaternius, Public Domain (CC0), selected geometry recolored and quantized using
 Sword https://poly.pizza/m/ajOJ2NLz5m
 Claymore https://poly.pizza/m/BBhN1O6TOL
 Scope https://poly.pizza/m/Y9DSevnvGq
+First-person glove base mesh and weights: WebXR Input Profiles generic-hand/right.glb, MIT, Copyright (c) 2019 Amazon (full license above).
+https://github.com/immersive-web/webxr-input-profiles/blob/main/packages/assets/profiles/generic-hand/right.glb
+https://github.com/immersive-web/webxr-input-profiles/blob/main/packages/assets/LICENSE.md
+Source blob 215f50d70fb7a5a884025b508cf5c58230913371. Recentered, reduced palette, welded seams and quantized with tools/bake_hand.py. Mirrored and posed at runtime.
