@@ -1,0 +1,11 @@
+{
+    "ExeBytes":  20284928,
+    "ElapsedSeconds":  55,
+    "CpuSeconds":  35.98,
+    "CpuPercent":  16.4,
+    "PeakWorkingSetMB":  358.2,
+    "Samples":  20,
+    "MeanGpuPercent":  16.02,
+    "PeakSharedMB":  5909.8,
+    "PeakDedicatedMB":  0
+}
