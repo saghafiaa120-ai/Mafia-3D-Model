@@ -2062,3 +2062,19 @@ fn drone_leaves_time_for_the_player_between_bursts() {
     }
     assert_eq!(g.guards[0].hp, 22.);
 }
+
+#[test]
+fn segment_occlusion_keeps_nearest_and_rejects_solids_beyond_endpoint() {
+    use campaign::{obstruction, Block};
+    let blocks = [6., 3.].map(|x| Block::obstacle(vec3(x, -1., 0.), Vec3::splat(2.)));
+    assert_eq!(obstruction(&blocks, Vec3::ZERO, Vec3::X * 2.), None);
+    assert_eq!(
+        obstruction(&blocks, Vec3::ZERO, Vec3::X * 8.),
+        Some(Vec3::X * 2.)
+    );
+    assert_eq!(
+        obstruction(&blocks, Vec3::Y * 2., Vec3::X * 240. + Vec3::Y * 2.),
+        None
+    );
+    assert_eq!(obstruction(&[], Vec3::ZERO, Vec3::Z * 300.), None);
+}

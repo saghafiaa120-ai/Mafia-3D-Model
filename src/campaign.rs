@@ -78,7 +78,7 @@ pub const OPS: [Brief; 5] = [
 
     },
 ];
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Block {
     pub p: Vec3,
     pub size: Vec3,
@@ -127,12 +127,22 @@ pub fn obstruction(blocks: &[Block], from: Vec3, to: Vec3) -> Option<Vec3> {
     if length <= 0.002 {
         return None;
     }
-    let dir = delta / length;
-    let distance = blocks
-        .iter()
-        .map(|b| b.ray(from, dir))
-        .fold(length, f32::min);
-    (distance < length - 0.002).then(|| from + dir * distance)
+    // Reject solids outside the segment bounds before doing slab divisions.
+    // Test the unnormalised vector, so 1 is always the endpoint, even past 200 m.
+    let lo = from.min(to);
+    let hi = from.max(to);
+    let mut t = 1.0_f32;
+    for b in blocks {
+        let extent = b.size * 0.5;
+        if (b.p - extent).cmpgt(hi).any() || (b.p + extent).cmplt(lo).any() {
+            continue;
+        }
+        t = t.min(b.ray(from, delta));
+        if t == 0. {
+            break;
+        }
+    }
+    (t * length < length - 0.002).then(|| from + delta * t)
 }
 
 // Only skip a draw when one solid structure blocks the entire bounding

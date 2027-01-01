@@ -4504,7 +4504,7 @@ impl VmCache {
     fn sync(&mut self, id: usize, style: &WeaponCustom) {
         let mut normalized = *style;
         normalized.normalize();
-        if self.custom[id] != normalized {
+        if self.models[id].pos.is_empty() || self.custom[id] != normalized {
             self.custom[id] = normalized;
             self.rebuild(id);
         }
@@ -4517,15 +4517,12 @@ impl VmCache {
             .collect();
         // The shader skins the GPU mesh from raw colours; the fallback
         // material needs the finish/pattern baked into its vertex colours.
-        let mesh_model = if self.shader.is_none() {
-            bake_cpu_skin(&model, style)
+        let mesh = if self.shader.is_none() {
+            bake_cpu_skin(&model, style).skinned_mesh(&uv, self.atlas.clone())
         } else {
-            model.clone()
+            model.skinned_mesh(&uv, self.atlas.clone())
         };
-        self.skins[id] = Skin {
-            mesh: mesh_model.skinned_mesh(&uv, self.atlas.clone()),
-            spec: 0.34,
-        };
+        self.skins[id] = Skin { mesh, spec: 0.34 };
         self.models[id] = model;
         if self.display.as_ref().is_some_and(|(gun, _, _)| *gun == id) {
             self.display = None;
@@ -4541,12 +4538,8 @@ thread_local! {
         atlas.set_filter(FilterMode::Linear);
         let shader = crate::weapon_shader::material(VBONES);
         let custom = [WeaponCustom::default(); GUN_COUNT];
-        let models: [Model; GUN_COUNT] = std::array::from_fn(|id| vm_model_custom(id, &custom[id]));
-        let skins=std::array::from_fn(|id|{
-            let model=&models[id];
-            let uv:Vec<_>=(0..model.pos.len()).map(|i|weapon_uv(model,i,id)).collect();
-            Skin{mesh:model.skinned_mesh(&uv,atlas.clone()),spec:0.34}
-        });
+        let models = std::array::from_fn(|_| Model::new());
+        let skins=std::array::from_fn(|_| Skin{mesh:Mesh{vertices:vec![],indices:vec![],texture:None},spec:0.34});
         let airborne=std::array::from_fn(|i|airborne_mesh(i as u8,atlas.clone()));
         std::cell::RefCell::new(VmCache { display:None, models, skins, custom, airborne, shader, preview:None, atlas })
     };

@@ -785,6 +785,8 @@ pub struct World {
     sky: Mesh,
     outer: Batch,
     grain: Texture2D,
+    data: HashMap<(i32, i32), ChunkData>,
+    light_origin: Vec3,
     chunks: HashMap<(i32, i32), ChunkView>,
     cell: (i32, i32),
 }
@@ -813,6 +815,8 @@ impl World {
             sky,
             outer,
             grain,
+            data: HashMap::new(),
+            light_origin: Vec3::splat(f32::INFINITY),
             chunks: HashMap::new(),
             cell: (i32::MIN, i32::MIN),
         }
@@ -826,6 +830,9 @@ impl World {
             let keep = VIEW_RADIUS + 1;
             self.chunks
                 .retain(|k, _| (k.0 - cell.0).abs().max((k.1 - cell.1).abs()) <= keep);
+            self.data
+                .retain(|k, _| (k.0 - cell.0).abs().max((k.1 - cell.1).abs()) <= keep);
+            self.light_origin = Vec3::splat(f32::INFINITY);
             self.cell = cell;
         }
         let extent = vec3(SIZE * 0.5 + 2., 9., SIZE * 0.5 + 2.);
@@ -849,14 +856,16 @@ impl World {
         pending.sort_by(|a, b| a.1.total_cmp(&b.1));
         let budget = if self.chunks.is_empty() { 6 } else { 2 };
         for &(key, _) in pending.iter().take(budget) {
-            let data = generate(key.0, key.1);
             // Bake against neighbouring lamps and solids so light pools
             // and shadows continue seamlessly across chunk seams.
             let mut baked_lights = Vec::new();
             let mut baked_solids = Vec::new();
             for nz in -1..=1 {
                 for nx in -1..=1 {
-                    let near = generate(key.0 + nx, key.1 + nz);
+                    let near = self
+                        .data
+                        .entry((key.0 + nx, key.1 + nz))
+                        .or_insert_with_key(|&(x, z)| generate(x, z));
                     for l in &near.lamps {
                         baked_lights.push(PointLight {
                             p: l.lens(),
@@ -868,27 +877,36 @@ impl World {
                     baked_solids.extend_from_slice(&near.blocks);
                 }
             }
-            let chunk = build_view(&data, &self.theme, &self.grain, baked_lights, &baked_solids);
+            let chunk = build_view(
+                &self.data[&key],
+                &self.theme,
+                &self.grain,
+                baked_lights,
+                &baked_solids,
+            );
             self.chunks.insert(key, chunk);
         }
-        let mut near: Vec<(f32, PointLight)> = Vec::new();
+        if self.lighting.solids.as_ref() != blocks {
+            self.lighting.solids = blocks.into();
+        }
+        if pending.is_empty() && self.light_origin.distance_squared(center) < 0.25 {
+            return;
+        }
+        self.light_origin = center;
+        self.lighting.lights.clear();
+        self.glows.clear();
         for (key, chunk) in &self.chunks {
             if (key.0 - cell.0).abs().max((key.1 - cell.1).abs()) > 2 {
                 continue;
             }
-            for &l in &chunk.lights {
-                near.push(((l.p - center).length_squared(), l));
-            }
+            self.lighting.lights.extend_from_slice(&chunk.lights);
+            self.glows.extend_from_slice(&chunk.glows);
         }
-        near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let lights: Vec<PointLight> = near.into_iter().take(10).map(|(_, l)| l).collect();
-        self.lighting = atmosphere::lighting(&self.theme, lights, blocks);
-        self.glows.clear();
-        for (key, chunk) in &self.chunks {
-            if (key.0 - cell.0).abs().max((key.1 - cell.1).abs()) <= 2 {
-                self.glows.extend_from_slice(&chunk.glows);
-            }
-        }
+        self.lighting.lights.sort_unstable_by(|a, b| {
+            a.p.distance_squared(center)
+                .total_cmp(&b.p.distance_squared(center))
+        });
+        self.lighting.lights.truncate(10);
     }
 
     pub fn draw(

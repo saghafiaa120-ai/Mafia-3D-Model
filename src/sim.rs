@@ -206,6 +206,7 @@ pub struct Game {
     pub hurt: f32,
     pub quiet: f32,
     pub guards: Vec<Guard>,
+    positions: Vec<(Vec3, bool)>,
     pub timer: f32,
     pub uplink: f32,
     pub hold: f32,
@@ -309,6 +310,7 @@ impl Game {
             hurt: 0.,
             quiet: 0.,
             guards: Vec::new(),
+            positions: Vec::with_capacity(10),
             timer: 0.,
             uplink: 0.,
             hold: 0.,
@@ -1699,7 +1701,9 @@ pub fn tick(g: &mut Game, c: &Controls) {
         let difficulty = g.difficulty;
         let dmg_mult = DIFFICULTY[difficulty.min(2) as usize].1;
         let guards = &mut g.guards;
-        let spots: Vec<(Vec3, bool)> = guards.iter().map(|g| (g.p, g.hp > 0.)).collect();
+        let spots = &mut g.positions;
+        spots.clear();
+        spots.extend(guards.iter().map(|g| (g.p, g.hp > 0.)));
         for (i, e) in guards.iter_mut().enumerate() {
             if e.hp <= 0. {
                 if e.dead_t == 0. && e.p.distance_squared(player) < 30. * 30. {
@@ -1776,8 +1780,9 @@ pub fn tick(g: &mut Game, c: &Controls) {
                     continue;
                 }
                 let d = e.p - opos;
-                let l = vec2(d.x, d.z).length();
-                if l < 2.4 && l > 0.001 {
+                let l2 = d.x * d.x + d.z * d.z;
+                if l2 < 2.4 * 2.4 && l2 > 0.000001 {
+                    let l = l2.sqrt();
                     push += vec3(d.x, 0., d.z) / l * (2.4 - l);
                 }
             }

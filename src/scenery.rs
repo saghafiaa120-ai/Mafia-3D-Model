@@ -19,6 +19,7 @@ pub struct Environment {
     pub water: Option<Water>,
     pub theme: Theme,
     pub lighting: Lighting,
+    pub transient: Vec<(Vec3, f32, Color)>,
     pub glows: Vec<(Vec3, f32, Color)>,
 }
 
@@ -427,6 +428,7 @@ pub fn build(id: usize, map: &Site) -> Environment {
         water,
         theme: t,
         lighting: light,
+        transient: Vec::new(),
         glows,
     }
 }

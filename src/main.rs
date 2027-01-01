@@ -374,7 +374,7 @@ fn render(
         ..Default::default()
     };
     if live {
-        if !g.free {
+        if !g.free && reflections {
             scene.update(t);
         }
         let (cam_pos, cam_dir, cam_up, _, fov_deg) = g.camera();
@@ -403,7 +403,7 @@ fn render(
             }
             scene.paving.draw(&g.site.damage.craters);
             scene.crates.draw(&view, detail, &g.site.damage);
-            if scene.lighting.solids.len() != g.site.blocks.len() {
+            if scene.lighting.solids.as_ref() != g.site.blocks.as_slice() {
                 scene.lighting.solids = g.site.blocks.as_slice().into();
             }
             for sign in &scene.signs {
@@ -497,11 +497,10 @@ fn render(
         post.present(&params, quality as u8);
         if particles {
             // Screen-space light bloom and particles.
-            let mut glows = if g.free {
-                free.glows.clone()
-            } else {
-                scene.glows.clone()
-            };
+            let steady = if g.free { &free.glows } else { &scene.glows };
+            fx::draw_glows(steady, &camera, &g.site.blocks);
+            let glows = &mut scene.transient;
+            glows.clear();
             for e in &g.guards {
                 if e.flash > 0. && e.hp > 0. {
                     let mp = e.muzzle();
@@ -567,7 +566,7 @@ fn render(
                 let k = (g.flash / 0.065).clamp(0., 1.);
                 glows.push((mp, 0.4, Color::new(1., 0.85, 0.55, k * 0.95)));
             }
-            fx::draw_glows(&glows, &camera, &g.site.blocks);
+            fx::draw_glows(glows, &camera, &g.site.blocks);
             fx::draw_overlay(&g.particles, &camera, &g.site.blocks);
             if g.gun == SWORD && g.melee_t > 0. && g.debug_cam.is_none() {
                 fx::sword_flash(SWING_DURATION - g.melee_t, g.blade_contact);
